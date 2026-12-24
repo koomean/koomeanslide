@@ -1,0 +1,237 @@
+# Architecture and module contracts
+
+`src/model/types.ts` is the document model. Everything reads and writes that shape. This page fixes the public functions of each module, so modules can be built and tested separately. Do not change a signature here without updating every caller.
+
+## Ground rules
+
+- TypeScript strict, ES modules, React 19 function components. No default exports except lazy route components.
+- One file does one job. Prefer under 400 lines.
+- Text is handled per grapheme cluster (`Intl.Segmenter`), never per code unit. Thai must stay intact.
+- Colours in the model go through `resolveColor(theme, color)`.
+- Matrices and element geometry come from `model/transform.ts`. Never re-derive the transform order.
+- `structuredClone` fails on Immer drafts. Use `current(draft)` first.
+- Anything read from a file or the network is untrusted and goes through `model/validate.ts`.
+- Visible text goes through `t()` with both English and Thai. Sentence case, plain verbs.
+- Tests sit in `tests/`, named `<module>.test.ts`, run with Vitest in Node, or happy-dom where a DOM is needed.
+
+## Modules
+
+```
+src/model/      types, factories, colour, transforms, validation
+src/engine/     timeline, effects, transitions: pure functions of time
+src/render/     shapes, text layout, element and slide components
+src/geometry/   path editing maths, boolean operations
+src/fonts/      font list, loading, embedding
+src/storage/    IndexedDB, assets, .kslide files, templates
+src/importers/  pptx, pdf
+src/exporters/  jpg, png, pdf
+src/share/      client for the share API
+src/ui/         buttons, fields, dialogs, colour picker, i18n
+src/editor/     canvas, tools, inspector, timeline panel
+src/player/     playback, presenter console, shared-link viewer
+src/home/       home screen, built-in templates
+worker/         Cloudflare Worker: share API, session, static assets
+```
+
+## engine (pure, no React, no DOM except `apply.ts`)
+
+```ts
+// engine/easing.ts
+ease(easing: Easing, t: number): number            // t clamped to 0..1; may overshoot
+EASING_NAMES: EasingName[]
+
+// engine/presets.ts
+interface EffectOption { key: string; kind: 'direction' | 'number' | 'color' | 'choice' | 'toggle'; default: string | number | boolean;
+  choices?: string[]; min?: number; max?: number; step?: number }
+interface EffectDef { id: string; cls: 'entrance' | 'emphasis' | 'exit'; label: { en: string; th: string };
+  icon: string /* lucide icon name */; defaults: Partial<Animation>; options: EffectOption[];
+  /** p is eased progress 0..1 (may overshoot). Entrance: 1 = at rest. Exit: 0 = at rest. Emphasis: 0 = at rest. */
+  frame(p: number, ctx: EffectCtx): PartialFrame }
+interface EffectCtx { options: Animation['options']; box: Rect; slide: { w: number; h: number }; color(c: Color): string;
+  index: number; count: number /* text part position when split */ }
+EFFECTS: Record<string, EffectDef>;  effectsFor(cls): EffectDef[];  createEffect(cls, effectId, target): Animation
+PATH_PRESETS: { id: string; label: { en; th }; nodes: PathNode[]; closed: boolean }[]   // line, arc, turn, circle, loop, zigzag, wave, spiral...
+
+// engine/frame.ts
+interface Frame { visible: boolean; opacity: number; x: number; y: number; scaleX: number; scaleY: number; rotate: number;
+  rotateX: number; rotateY: number; skewX: number; skewY: number; blur: number; brightness: number; saturate: number;
+  clip?: string /* CSS clip-path in percentages */; draw?: number; fill?: string; stroke?: string; textColor?: string;
+  letterSpacing?: number; origin?: Pt; parts?: { by: TextSplit['by']; frames: Frame[] } }
+type PartialFrame = Partial<Omit<Frame, 'parts'>>
+restFrame(): Frame;  combine(base: Frame, add: PartialFrame): void   // offsets add, factors multiply, clip and colours replace
+
+// engine/timeline.ts
+interface TimedAnim { anim: Animation; start: number; end: number; pass: number; infinite: false | 'until-next' | 'until-slide-end' }
+  // start includes delay. pass = one cycle, doubled by autoReverse, plus split stagger. end is finite; an infinite one ends after one pass for scheduling.
+interface Step { index: number; trigger: 'auto' | 'click'; items: TimedAnim[]; duration: number }
+interface ObjectSequence { elementId: Id; steps: Step[] }
+interface Timeline { steps: Step[] /* steps[0] is always the automatic one, possibly empty */; sequences: ObjectSequence[]; hidden: Set<Id> }
+buildTimeline(slide: Slide, partCount?: (elementId: Id, by: TextSplit['by']) => number): Timeline
+/** starts[i] is when step i began, ms on any clock. A missing entry has not begun. */
+interface Playhead { now: number; starts: number[]; sequences: Record<Id, { step: number; starts: number[] }> }
+evaluate(tl: Timeline, slide: Slide, deck: Pick<Deck, 'size' | 'theme' | 'settings'>, head: Playhead): Map<Id, Frame>  // only animated elements
+isStepDone(tl, head, step): boolean
+headAt(tl: Timeline, step: number, ms: number): Playhead   // editor scrubbing: earlier steps finished, `step` at ms
+finalHead(tl): Playhead
+
+// engine/path.ts
+pathLength, pointAt(path: MotionPath, t: number): { x; y; angle }     // arc-length parameterised, cached per path object
+
+// engine/transition.ts
+interface SideFrame { frame: PartialFrame; z: number; perspective?: number }
+transitionFrame(tr: Transition, p: number, size): { from: SideFrame | null; to: SideFrame; cover?: string /* black overlay opacity colour */ }
+matchMorph(from: Slide, to: Slide): { pairs: [SlideElement, SlideElement][]; leaving: SlideElement[]; entering: SlideElement[] }
+morphElement(a: SlideElement, b: SlideElement, p: number, theme: Theme): SlideElement   // interpolated element to draw
+
+// engine/apply.ts   writes a Frame onto the DOM made by render/ElementView
+applyFrame(node: HTMLElement, el: SlideElement, frame: Frame | undefined): void   // undefined clears back to rest
+```
+
+Scheduling rules:
+
+- Animations are read in order. `click` opens a new step. `with` starts at the reference's start, `after` at its scheduled end. Each joins the step (or object sequence) of its reference. A reference that is missing, later in a cycle, or self falls back to the previous animation; with no previous animation it joins the automatic step at 0.
+- An element is hidden before its first entrance starts, if that entrance comes before any exit in play order.
+- `with`/`after` without `ref` refer to the previous animation in the list.
+- `until-next` loops stop at the end of the pass that is running when the next step begins. `until-slide-end` loops never stop.
+- With `overlapClicks` false, starting a step puts every finite effect of earlier steps at its end state.
+- The latest-started motion path sets the path offset. Everything else combines.
+
+## render
+
+```ts
+// render/shapes.ts
+SHAPES: { id: string; label: { en; th }; group: 'basic' | 'polygon' | 'star' | 'arrow' | 'bubble' | 'flow' | 'symbol'; aspect?: number;
+  adj: { key: string; default: number; min: number; max: number; step: number; label: { en; th } }[] }[]
+presetPath(preset: string, w: number, h: number, adj: Record<string, number>): string      // SVG path data, unknown preset -> rect
+presetInset(preset, w, h, adj): { t; r; b; l }          // text area inside the shape
+geometryPath(geom: Geometry, w: number, h: number): string
+linePath(el: LineElement): string;  lineHeads(...)
+// render/pathdata.ts
+toPathData(subpaths: SubPath[], sx?: number, sy?: number): string
+parsePathData(d: string): SubPath[]                      // full SVG grammar, arcs become cubics
+
+// render/text/layout.ts   (pure given a Measurer)
+interface GlyphRun { text: string; x: number; width: number; style: ResolvedStyle; cluster: number /* first cluster index */ }
+interface Line { y: number /* baseline */; x: number; width: number; ascent: number; descent: number; runs: GlyphRun[]; bullet?: GlyphRun; paragraph: number }
+interface TextLayout { lines: Line[]; width: number; height: number; scaleX: number; scaleY: number; fontScale: number; clusters: number }
+layoutText(body: TextBody, w: number, h: number, theme: Theme): TextLayout      // cached; invalidated by fontsReady
+textHeight(body, w, theme): number                       // for fit 'height'
+countParts(body, by: 'paragraph' | 'word' | 'letter'): number
+// render/text/TextView.tsx  <TextView body w h theme split?: 'paragraph'|'word'|'letter' id />   pure SVG
+
+// render/ElementView.tsx
+<ElementView el theme split? hideText? onRef? />
+// render/SlideView.tsx
+<SlideView slide deck mode="edit"|"play"|"static" hideTextId? splits?: Map<Id, TextSplit['by']> elementRef?: (id: Id, node: HTMLElement | null) => void />
+// render/assets.tsx
+<AssetProvider value={(id: Id) => string | undefined}>;  useAssetUrl(id): string | undefined
+```
+
+Shape preset ids and adjustments (fractions unless noted), fixed so importers, templates and the picker agree:
+
+| Group | Presets |
+|---|---|
+| basic | `rect`, `roundRect{r 0..0.5}`, `ellipse`, `triangle{apex}`, `rightTriangle`, `diamond`, `parallelogram{slant}`, `trapezoid{inset}`, `plus{thickness}`, `donut{hole}`, `frame{thickness}`, `halfCircle`, `pie{start,end deg}`, `chord{start,end deg}`, `arcBand{start,end deg,thickness}`, `lShape{x,y}`, `diagStripe{x}`, `snipRect{s}`, `roundTop{r}`, `teardrop`, `cube{depth}`, `can{depth}` |
+| polygon | `polygon{sides 3..24}` |
+| star | `star{points 3..40, inner 0.05..0.95}`, `burst{points,inner}` |
+| arrow | `arrowRight{head,shaft}`, `arrowLeft`, `arrowUp`, `arrowDown`, `arrowLeftRight`, `arrowUpDown`, `arrowQuad`, `arrowNotched`, `arrowBent`, `arrowUTurn`, `arrowCurved`, `chevron{point}`, `pentagonArrow{point}` |
+| bubble | `bubbleRect{tipX,tipY}`, `bubbleRound{tipX,tipY,r}`, `bubbleEllipse{tipX,tipY}`, `bubbleCloud{tipX,tipY}` |
+| flow | `flowTerminator`, `flowDocument`, `flowManualInput`, `flowPredefined`, `flowDelay`, `flowDisplay` |
+| symbol | `heart`, `cloud`, `lightning`, `moon{phase}`, `sun{rays}`, `gear{teeth}`, `drop`, `ribbon`, `wave{depth}`, `flag`, `check`, `cross{thickness}`, `smile`, `bracketLeft`, `bracketRight`, `braceLeft`, `braceRight` |
+
+DOM contract, which `engine/apply.ts` relies on:
+
+```html
+<div class="ks-slide" style="width:1280px;height:720px">
+  <div class="ks-bg">…</div>
+  <div class="ks-el" data-id="ID" style="left;top;width;height">            <!-- applyFrame: transform, opacity, visibility, filter -->
+    <div class="ks-anim">                                                   <!-- applyFrame: clip-path only -->
+      <div class="ks-body" style="transform: rotate/skew/flip; opacity; filter; mix-blend-mode">
+        <svg class="ks-svg" overflow="visible">…</svg>                     <!-- shapes, pictures, lines, text -->
+        <!-- groups: nested .ks-el children instead of the svg -->
+```
+
+- Shape fill is `var(--ks-fill, X)`, stroke `var(--ks-stroke, X)`, text `var(--ks-text, X)`; `applyFrame` sets these on `.ks-el`.
+- Outlines that can be drawn carry `class="ks-draw" pathLength="1"`.
+- With `split`, each part is `<g class="ks-part" data-i="0">` in reading order, `transform-box: fill-box`.
+- Transforms on `.ks-el` act about the box centre in the parent's axes, so a fly-in from the left goes left even when the shape is rotated.
+- Content inside `.ks-svg` is pure SVG with inline attributes, so export can place it in one SVG document.
+
+## fonts
+
+```ts
+// fonts/index.ts
+FONTS: { family: string; category: 'sans' | 'serif' | 'display' | 'hand' | 'mono'; thai: boolean; weights: number[]; italic: boolean }[]
+fontStack(family: string, theme: Theme): string          // resolves @heading / @body, quotes, adds a Thai fallback
+ensureFonts(deck: Deck): Promise<void>                   // loads every family, weight and style the deck uses, including uploaded fonts
+onFontsChanged(cb): () => void                           // layout caches listen to this
+embedFontCss(deck, slideIndexes?): Promise<string>       // @font-face rules with data URLs, only the subsets that are used
+```
+
+## geometry
+
+```ts
+// geometry/boolean.ts   (Paper.js, loaded on demand)
+type BooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude' | 'fragment'
+combineElements(op: BooleanOp, elements: SlideElement[], theme: Theme): Promise<SlideElement[]>   // back-to-front input; [] when nothing is left
+elementOutline(el): SubPath[]                            // outline in the parent's space
+// geometry/edit.ts      node editing helpers
+insertNode, deleteNode, moveNode, moveHandle, toggleSmooth, nearestOnPath, freehandToNodes(points: Pt[], tolerance): PathNode[], normalizePath(subpaths): { geom, rect }
+```
+
+## storage
+
+```ts
+// storage/db.ts
+listDecks(kind?: 'deck' | 'template', trashed?: boolean): Promise<DeckMeta[]>   // newest first
+loadDeck(id): Promise<Deck | null>;  saveDeck(deck: Deck, opts?: { thumb?: Blob; kind?: 'deck' | 'template' }): Promise<void>
+renameDeck, duplicateDeck(id): Promise<Id>, trashDeck, restoreDeck, deleteDeckForever, setShare(id, ShareInfo | undefined)
+listVersions(id), restoreVersion(id, versionId)            // a snapshot at most every 10 minutes, newest 20 kept
+saveAsTemplate(deck, name): Promise<Id>;  deckFromTemplate(id): Promise<Deck>
+requestPersistence(): Promise<boolean>
+// storage/assets.ts
+addImageAsset(file: Blob, name?: string): Promise<AssetMeta>       // hashes, measures, stores; downsizes pictures over 4096 px
+addFontAsset(file: File): Promise<AssetMeta>
+getAssetBlob(id): Promise<Blob | undefined>;  putAssetBlob(meta, blob)
+class AssetUrls { url(id): string | undefined; preload(ids): Promise<void>; dispose() }
+// storage/file.ts
+packDeck(deck: Deck, getBlob, thumb?): Promise<Blob>               // only assets that are used
+unpackDeck(data: Blob | ArrayBuffer): Promise<{ deck: Deck; blobs: Map<Id, Blob> }>   // validates, checks hashes and sizes
+importDeckFile(data): Promise<Deck>                                 // stores assets and the deck under a new id
+// model/validate.ts
+validateDeck(input: unknown): Deck                                  // rebuilds from known fields; throws DeckError with a code
+usedAssets(deck): Set<Id>
+```
+
+## importers and exporters
+
+```ts
+importPptx(file: Blob, onProgress?): Promise<{ deck: Deck; notes: ImportNote[] }>   // stores image assets through addImageAsset
+importPdf(file: Blob, mode: 'editable' | 'pictures', onProgress?): Promise<{ deck; notes }>
+interface ImportNote { slide: number; code: string; detail?: string }               // what was simplified; the UI translates codes
+renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? }): Promise<Blob>
+renderThumb(deck, index, width): Promise<Blob>
+exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
+exportPdf(deck, indexes, opts): Promise<Blob>
+```
+
+## share API (worker)
+
+Every body is JSON unless noted. Errors are `{ error: code }`.
+
+| Request | Who | Result |
+|---|---|---|
+| `GET /api/me` | anyone | `{ user: null \| { name, picture, canShare } , clientId }` |
+| `POST /api/session` `{ idToken }` | anyone | sets the cookie, same body as `/api/me` |
+| `DELETE /api/session` | signed in | clears it |
+| `GET /api/shares` | canShare | `{ shares: ShareSummary[], usedBytes, limitBytes }` |
+| `POST /api/shares?title=&allowCopy=1` body = `.kslide` | canShare | `{ share }` |
+| `PUT /api/shares/:id?title=` body = `.kslide` | owner | `{ share }` |
+| `PATCH /api/shares/:id` `{ allowCopy }` | owner | `{ share }` |
+| `PUT /api/shares/:id/thumb` body = JPEG, max 512 KB | owner | `204` |
+| `DELETE /api/shares/:id` | owner | `204`, removes the files |
+| `GET /api/public/:id` | anyone | `{ title, allowCopy, updatedAt, size, author }` |
+| `GET /api/public/:id/file` | anyone | the `.kslide` bytes |
+| `GET /api/public/:id/thumb` | anyone | the JPEG |
+
+Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
