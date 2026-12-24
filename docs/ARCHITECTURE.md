@@ -235,3 +235,43 @@ Every body is JSON unless noted. Errors are `{ error: code }`.
 | `GET /api/public/:id/thumb` | anyone | the JPEG |
 
 Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
+
+## Interface modules
+
+State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
+
+```ts
+// editor/canvas (prefix cv-)
+<Stage />                                    // fills its parent: slide, selection, tools, text editing, context menu
+useShortcuts(): void                         // keyboard and clipboard for the whole editor page
+insertPictures(files: Blob[], at?: Pt): Promise<Id[]>
+// editor/canvas/textCommands.ts   act on the open text selection when there is one, else on whole elements
+applyTextStyle(patch: Partial<TextStyle>): void
+applyParagraph(patch: Partial<Omit<Paragraph, 'runs'>>): void
+useTextFormat(): { style: Partial<TextStyle>; para: Partial<Omit<Paragraph, 'runs'>> } | null   // missing key = mixed values
+
+// editor/animate (prefix an-)
+<AnimatePanel />                             // inspector tab: add, list and tune animations, slide transition
+<TimelinePanel />                            // bottom panel
+<CanvasPreview />                            // no output; plays store.scrub on the canvas nodes. Stage mounts it
+<MotionPathOverlay />                        // SVG in slide coordinates. Stage mounts it in its overlay
+playPreview(from?: { step: number; ms: number }): void;  stopPreview(): void
+
+// editor (prefix ed-)
+EditorPage (default export, prop id)         // loads the deck and lays everything out
+// share/ShareDialog.tsx, exporters/ExportDialog.tsx: <ShareDialog open onClose />, <ExportDialog open onClose />
+
+// home (prefix hm-)
+HomePage (default export)
+home/templates: BUILTIN_TEMPLATES: { id: string; label: Label; group: Label; build(): Deck }[];  <TemplateGrid onPick(deck: Deck): void />
+home/layouts:   SLIDE_LAYOUTS: { id: string; label: Label; build(deck: Pick<Deck, 'theme' | 'size'>): Slide }[]
+home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, .pdf with progress and import notes; returns the new deck id
+
+// player (prefix pl-)
+PlayPage, ConsolePage, SharedPage (default exports, prop id)
+player/present.ts: present(options: { deckId: Id; slide: number; console: boolean }): void   // call from a click
+player/SlidePlayer.tsx: <SlidePlayer deck slide ... ref />    // one deck playing, driven by a controller
+
+// shared hooks
+render/useDeck.ts: useDeckAssets(deck: Deck | null): (id: Id) => string | undefined;  useDeckFonts(deck: Deck | null): number
+```

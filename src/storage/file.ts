@@ -1,0 +1,123 @@
+import { uid } from '../model/factory';
+import type { AssetMeta, Deck, Id } from '../model/types';
+import { DeckError, usedAssets, validateDeck, visitImageRefs } from '../model/validate';
+import { putAssetBlobs } from './assets';
+import { sha256Hex, type Bytes } from './bytes';
+import { saveDeck } from './db';
+import { AssetError } from './errors';
+import { readFont } from './fontfile';
+import { sniffImage, toJpegThumb } from './images';
+import { decodeSvg, sanitizeSvg } from './svg';
+import { writeZip, ZIP_LIMITS, ZipReader, type ZipInput } from './zip';
+
+export { DeckError } from '../model/validate';
+
+export const DECK_MIME = 'application/vnd.koomean.slide+zip';
+export const DECK_EXT = '.kslide';
+
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif',
+  'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf',
+};
+const MAX_THUMB = 2 * 1024 * 1024;
+
+const encode = (value: unknown): Bytes => new TextEncoder().encode(JSON.stringify(value));
+
+export type GetBlob = (id: Id) => Promise<Blob | undefined> | Blob | undefined;
+
+/**
+ * Writes a .kslide file with the assets the deck uses. The deck is validated first, so a file that was written can always
+ * be opened again; DeckError tells what is over a limit. `onMissing` hears about assets whose bytes are gone.
+ */
+export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMissing?: (id: Id) => void): Promise<Blob> {
+  const clean = validateDeck(deck), assets: Record<Id, AssetMeta> = {}, files: ZipInput[] = [];
+  let total = 0;
+  for (const id of usedAssets(clean)) {
+    const blob = await getBlob(id);
+    const meta = blob && (clean.assets[id] ?? (await describe(id, blob)));
+    if (!meta) { onMissing?.(id); continue; }
+    if (blob.size > ZIP_LIMITS.entry) throw new DeckError('too-large', meta.name);
+    total += blob.size;
+    assets[id] = meta;
+    files.push({ name: `assets/${id}.${EXTENSIONS[meta.mime]}`, data: blob });
+  }
+  const json = encode({ ...clean, assets });
+  if (json.length > ZIP_LIMITS.entry || total + json.length > ZIP_LIMITS.total) throw new DeckError('too-large', 'file');
+  const cover = thumb && (await toJpegThumb(thumb));
+  return writeZip([
+    // First and uncompressed, so tools can tell the type from the first bytes.
+    { name: 'mimetype', data: new TextEncoder().encode(DECK_MIME) },
+    { name: 'manifest.json', data: encode({ format: 'kslide', version: 1, app: 'Koo Mean Slide', createdAt: new Date().toISOString() }), compress: true },
+    { name: 'deck.json', data: json, compress: true },
+    ...(cover ? [{ name: 'thumb.jpg', data: cover }] : []),
+    ...files,
+  ], DECK_MIME);
+}
+
+/** Fills in for an asset that a slide shows but the deck does not list. */
+async function describe(id: Id, blob: Blob): Promise<AssetMeta | undefined> {
+  const mime = sniffImage(new Uint8Array(await blob.slice(0, 4096).arrayBuffer()));
+  return mime && EXTENSIONS[mime] ? { id, kind: 'image', mime, name: '', size: blob.size } : undefined;
+}
+
+export interface UnpackedDeck { deck: Deck; blobs: Map<Id, Blob>; thumb?: Blob }
+
+async function readJson(zip: ZipReader, name: string): Promise<unknown> {
+  const bytes = await zip.read(name);
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new DeckError('damaged', name); }
+}
+
+/** The type comes from the bytes, never from what the file says about itself. */
+function inspect(meta: AssetMeta, bytes: Bytes): { mime: string; bytes: Bytes } {
+  try {
+    if (meta.kind === 'font') return { mime: readFont(bytes, meta.name).mime, bytes };
+    const mime = sniffImage(bytes);
+    if (!mime || !EXTENSIONS[mime]) throw new AssetError('unsupported-type');
+    if (mime !== 'image/svg+xml') return { mime, bytes };
+    const svg = sanitizeSvg(decodeSvg(bytes));
+    return { mime, bytes: svg.changed ? new TextEncoder().encode(svg.text) : bytes };
+  } catch (e) {
+    if (e instanceof AssetError) throw new DeckError('unsafe', `asset ${meta.id}`);
+    throw e;
+  }
+}
+
+/** Opens a .kslide file from anywhere. Nothing in it is trusted. Throws DeckError. */
+export async function unpackDeck(data: Blob | ArrayBuffer): Promise<UnpackedDeck> {
+  const zip = await ZipReader.open(data instanceof Blob ? data : new Blob([data]));
+  if (!zip.has('manifest.json') || !zip.has('deck.json')) throw new DeckError('not-a-deck', 'manifest');
+  if (zip.has('mimetype') && new TextDecoder().decode(await zip.read('mimetype', 256)).trim() !== DECK_MIME) throw new DeckError('not-a-deck', 'mimetype');
+  const manifest = await readJson(zip, 'manifest.json') as { format?: unknown; version?: unknown } | null;
+  if (manifest?.format !== 'kslide' || typeof manifest.version !== 'number') throw new DeckError('not-a-deck', 'manifest');
+  if (manifest.version > 1) throw new DeckError('newer-version');
+
+  const deck = validateDeck(await readJson(zip, 'deck.json')), blobs = new Map<Id, Blob>(), renamed = new Map<Id, Id>();
+  const paths = new Map(zip.names().flatMap(name => { const m = /^assets\/([0-9a-f]{64})\.[a-z0-9]{1,5}$/.exec(name); return m ? [[m[1], name] as const] : []; }));
+  const assets: Record<Id, AssetMeta> = {};
+  for (const meta of Object.values(deck.assets)) {
+    const path = paths.get(meta.id);
+    if (!path) continue;   // shown as a missing picture; the rest of the deck still opens
+    const bytes = await zip.read(path);
+    if ((await sha256Hex(bytes)) !== meta.id) throw new DeckError('damaged', path);
+    const found = inspect(meta, bytes), id = found.bytes === bytes ? meta.id : await sha256Hex(found.bytes);
+    if (id !== meta.id) renamed.set(meta.id, id);
+    assets[id] = { ...meta, id, mime: found.mime, size: found.bytes.length };
+    blobs.set(id, new Blob([found.bytes], { type: found.mime }));
+  }
+  deck.assets = assets;
+  if (renamed.size) visitImageRefs(deck, holder => { holder.assetId = renamed.get(holder.assetId) ?? holder.assetId; });
+
+  const cover = zip.has('thumb.jpg') ? await zip.read('thumb.jpg', MAX_THUMB).catch(() => undefined) : undefined;
+  const thumb = cover && sniffImage(cover) === 'image/jpeg' ? new Blob([cover], { type: 'image/jpeg' }) : undefined;
+  return { deck, blobs, ...(thumb && { thumb }) };
+}
+
+/** Opens a file and stores it as a new deck, so importing the same file twice gives two decks. */
+export async function importDeckFile(data: Blob | ArrayBuffer): Promise<Deck> {
+  const { deck, blobs, thumb } = await unpackDeck(data);
+  deck.id = uid(16);
+  deck.updatedAt = Date.now();
+  await putAssetBlobs([...blobs].map(([id, blob]) => ({ meta: deck.assets[id], blob })));
+  await saveDeck(deck, { thumb });
+  return deck;
+}

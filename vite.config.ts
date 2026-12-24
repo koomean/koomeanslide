@@ -17,12 +17,13 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webp}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,webp}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/s\//],
         runtimeCaching: [
           { urlPattern: /\/fonts\/.*\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 400 } } },
+          { urlPattern: /\/assets\/.*\.(bcmap|pfb|ttf|wasm)$/, handler: 'CacheFirst', options: { cacheName: 'pdf-parts', expiration: { maxEntries: 220 } } },
         ],
       },
     }),

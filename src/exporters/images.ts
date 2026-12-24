@@ -1,0 +1,107 @@
+import type { Deck, Id, Slide } from '../model/types';
+import { embedFontCss } from '../fonts';
+import type { GlassRegion } from '../render/staticSvg';
+import { getAssetBlob } from '../storage/assets';
+import { usedAssets } from '../model/validate';
+
+export interface RenderOptions { scale: number; format: 'png' | 'jpeg'; quality?: number }
+
+/** Data URLs are kept between slides of one export, because decks reuse pictures and fonts. */
+export interface RenderCache { assets: Map<Id, Promise<string>>; fontCss?: Promise<string> }
+export const createCache = (): RenderCache => ({ assets: new Map() });
+
+/** Pictures larger than this many pixels fail on phones, so the scale is reduced to fit. */
+const MAX_PIXELS = 24_000_000;
+
+export async function renderSlide(deck: Deck, index: number, options: RenderOptions, cache = createCache()): Promise<Blob> {
+  const canvas = await renderCanvas(deck, index, options.scale, cache);
+  const type = options.format === 'png' ? 'image/png' : 'image/jpeg';
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('export-failed'))), type, options.quality ?? 0.92));
+}
+
+export async function renderThumb(deck: Deck, index: number, width: number): Promise<Blob> {
+  return renderSlide(deck, index, { scale: width / deck.size.w, format: 'jpeg', quality: 0.82 });
+}
+
+export async function renderCanvas(deck: Deck, index: number, wanted: number, cache = createCache()): Promise<HTMLCanvasElement> {
+  const slide = deck.slides[index];
+  const { w, h } = deck.size;
+  const scale = Math.min(wanted, Math.sqrt(MAX_PIXELS / (w * h)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  cache.fontCss ??= embedFontCss(deck);
+  const fontCss = await cache.fontCss;
+  const hrefs = await assetHrefs(deck, slide, cache);
+  // react-dom/server is only needed here, so it stays out of the main bundle.
+  const { glassRegions, renderSlideSvg } = await import('../render/staticSvg');
+  const assetHref = (id: Id) => hrefs.get(id);
+  const paint = (from: number, to: number) =>
+    drawSvg(ctx, renderSlideSvg(slide, deck, { assetHref, css: fontCss, background: from === 0, range: [from, to] }), canvas.width, canvas.height);
+  // Glass blurs whatever lies under it, which SVG cannot do. The slide is drawn up to each glass element, then the canvas is blurred inside it.
+  let drawn = 0;
+  for (const region of glassRegions(slide)) {
+    if (region.index > drawn || drawn === 0) await paint(drawn, region.index);
+    drawn = region.index;
+    blurInside(ctx, region, scale);
+  }
+  await paint(drawn, slide.elements.length);
+  return canvas;
+}
+
+function blurInside(ctx: CanvasRenderingContext2D, region: GlassRegion, scale: number): void {
+  if (!('filter' in ctx)) return; // older Safari: the tint and edge still show
+  const copy = document.createElement('canvas');
+  copy.width = ctx.canvas.width; copy.height = ctx.canvas.height;
+  copy.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  const m = region.matrix;
+  ctx.save();
+  ctx.setTransform(m[0] * scale, m[1] * scale, m[2] * scale, m[3] * scale, m[4] * scale, m[5] * scale);
+  ctx.clip(new Path2D(region.d), region.evenOdd ? 'evenodd' : 'nonzero');
+  ctx.resetTransform();
+  ctx.globalAlpha = region.opacity;
+  ctx.filter = `blur(${region.blur * scale}px) saturate(${region.saturation})`;
+  ctx.drawImage(copy, 0, 0);
+  ctx.restore();
+}
+
+async function drawSvg(ctx: CanvasRenderingContext2D, svg: string, w: number, h: number): Promise<void> {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image(w, h);
+    img.src = url;
+    await img.decode();
+    ctx.drawImage(img, 0, 0, w, h);
+    // Safari decodes fonts and pictures inside an SVG after the first draw, so it is drawn again once they are ready.
+    if (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) {
+      await new Promise(r => setTimeout(r, 120));
+      ctx.drawImage(img, 0, 0, w, h);
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function assetHrefs(deck: Deck, slide: Slide, cache: RenderCache): Promise<Map<Id, string>> {
+  const ids = [...usedAssets({ ...deck, slides: [slide] })].filter(id => deck.assets[id]?.kind === 'image');
+  const out = new Map<Id, string>();
+  await Promise.all(ids.map(async id => {
+    if (!cache.assets.has(id)) cache.assets.set(id, getAssetBlob(id).then(b => (b ? toDataUrl(b) : '')));
+    const href = await cache.assets.get(id)!;
+    if (href) out.set(id, href);
+  }));
+  return out;
+}
+
+const toDataUrl = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result as string);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});

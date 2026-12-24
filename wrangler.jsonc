@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "koomean-slide",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "slide.koomean.com", "custom_domain": true }],
+
+  // Everything except /api and /s is served as a static file without running the worker.
+  // Those files get their headers from public/_headers.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/s/*"]
+  },
+
+  "vars": {
+    // Public by design: it is part of every page that shows the Google button.
+    "GOOGLE_CLIENT_ID": "906677442222-kmjgsmta70n24aoaq7osm9c1l7g1fb89.apps.googleusercontent.com",
+    "SHARE_ROLES": "admin,slide",
+    "MAX_DECK_BYTES": 52428800,
+    "MAX_TOTAL_BYTES": 2147483648,
+    "PUBLIC_ORIGIN": "https://slide.koomean.com"
+  },
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "koomean-slide", "database_id": "REPLACE_WITH_DATABASE_ID", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "DECKS", "bucket_name": "koomean-slide-decks" }],
+
+  // Asked only which roles a signed-in person has.
+  "services": [{ "binding": "PORTAL", "service": "koomean-proxy" }],
+
+  // Namespace ids are shared across the whole account, so these are chosen not to meet another worker's.
+  "ratelimits": [
+    { "name": "RL_PUBLIC", "namespace_id": "7543301", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_SIGNIN", "namespace_id": "7543302", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_WRITE", "namespace_id": "7543303", "simple": { "limit": 30, "period": 60 } }
+  ],
+
+  // 02:17 in Bangkok
+  "triggers": { "crons": ["17 19 * * *"] },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+
+  // The host must be localhost, because the development sign-in only works there.
+  "dev": { "port": 8788, "ip": "127.0.0.1", "local_protocol": "http", "host": "localhost:8788" }
+}
