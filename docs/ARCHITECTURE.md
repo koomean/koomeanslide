@@ -168,6 +168,8 @@ onFontsChanged(cb): () => void                           // layout caches listen
 embedFontCss(deck, slideIndexes?): Promise<string>       // @font-face rules with data URLs, only the subsets that are used
 ```
 
+All decks and previews on a page share one set of family names. A deck's font that is named like one of ours only adds what ours lacks, a weight or more characters. The interface has a family of its own in `ui/tokens.css`, whose name `safeFamily` can never return.
+
 ## geometry
 
 ```ts
@@ -195,24 +197,33 @@ addFontAsset(file: File): Promise<AssetMeta>
 getAssetBlob(id): Promise<Blob | undefined>;  putAssetBlob(meta, blob)
 class AssetUrls { url(id): string | undefined; preload(ids): Promise<void>; dispose() }
 // storage/file.ts
-packDeck(deck: Deck, getBlob, thumb?): Promise<Blob>               // only assets that are used
-unpackDeck(data: Blob | ArrayBuffer): Promise<{ deck: Deck; blobs: Map<Id, Blob> }>   // validates, checks hashes and sizes
-importDeckFile(data): Promise<Deck>                                 // stores assets and the deck under a new id
+packDeck(deck: Deck, getBlob, thumb?): Promise<Blob>               // only assets that are used, without private data
+unpackDeck(data: Blob | ArrayBuffer): Promise<{ deck: Deck; blobs: Map<Id, Blob>; leftOut: string[] }>   // validates, checks hashes and sizes; leftOut: pictures too complex to draw
+importDeckFile(data, onLeftOut?): Promise<Deck>                     // stores assets and the deck under a new id
+// storage/drawing.ts
+beginDrawing(id): () => void;  gotStuck(id): boolean                // a mark that stays behind when drawing a deck froze the page
 // model/validate.ts
 validateDeck(input: unknown): Deck                                  // rebuilds from known fields; throws DeckError with a code
 usedAssets(deck): Set<Id>
 ```
 
+Files come from strangers, so three rules hold for every way in (`.kslide`, pictures, pasted text, pptx, pdf):
+
+- Work is bounded by what costs time, not by bytes. `svgCost.ts` adds up what drawing an SVG picture takes, through `use`, patterns, masks, markers, clip paths and filters, and refuses one that is out of proportion (`AssetError('too-complex')`). `pptx/package.ts` counts tags. Patterns that read such text take linear time.
+- Pictures lose place, time, camera and other private data before they are hashed (`metadata.ts`), without being compressed again where the format allows it. The colour profile and the way up stay. `packDeck` does the same for pictures stored earlier.
+- Whatever draws a deck nobody asked for, such as the covers on the home screen, wraps it in `beginDrawing` and leaves out decks that `gotStuck`. Then a deck that freezes the page does so once, and can still be deleted.
+
 ## importers and exporters
 
 ```ts
-importPptx(file: Blob, onProgress?): Promise<{ deck: Deck; notes: ImportNote[] }>   // stores image assets through addImageAsset
-importPdf(file: Blob, mode: 'editable' | 'pictures', onProgress?): Promise<{ deck; notes }>
+importPptx(file: Blob, onProgress?, deps?): Promise<{ deck: Deck; notes: ImportNote[] }>   // stores image assets through addImageAsset
+importPdf(file: Blob, mode: 'editable' | 'pictures', onProgress?, deps?): Promise<{ deck; notes }>
+                                                     // deps.signal stops either between two pieces of work, with an AbortError
 interface ImportNote { slide: number; code: string; detail?: string }               // what was simplified; the UI translates codes
 renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? }): Promise<Blob>
 renderThumb(deck, index, width): Promise<Blob>
 exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
-exportPdf(deck, indexes, opts): Promise<Blob>
+exportPdf(deck, indexes, opts): Promise<Blob>        // JPEG pages by our own writer (pdf.ts), with the text over them, unseen but searchable (textLayer.ts)
 // player/keySlide.ts
 keySlide(deck, slide): Slide                         // the slide at the end of its show, for every still picture
 ```
@@ -228,8 +239,7 @@ Every body is JSON unless noted. Errors are `{ error: code }`.
 | `DELETE /api/session` | signed in | clears it |
 | `GET /api/shares` | canShare | `{ shares: ShareSummary[], usedBytes, limitBytes }` |
 | `POST /api/shares?title=&allowCopy=1` body = `.kslide` | canShare | `{ share }` |
-| `PUT /api/shares/:id?title=` body = `.kslide` | owner | `{ share }` |
-| `PATCH /api/shares/:id` `{ allowCopy }` | owner | `{ share }` |
+| `PUT /api/shares/:id?title=&allowCopy=1` body = `.kslide` | owner | `{ share }`; without `title` or `allowCopy` that one stays as it is |
 | `PUT /api/shares/:id/thumb` body = JPEG, max 512 KB | owner | `204` |
 | `DELETE /api/shares/:id` | owner | `204`, removes the files |
 | `GET /api/public/:id` | anyone | `{ title, allowCopy, updatedAt, size, author }` |
@@ -237,6 +247,10 @@ Every body is JSON unless noted. Errors are `{ error: code }`.
 | `GET /api/public/:id/thumb` | anyone | the JPEG |
 
 Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
+
+- The worker answers for everything that is not a file. Page addresses get the app. A missing file under `/assets/` or `/fonts/` is a 404 that nothing may cache, never the app's HTML, or a browser would keep that as the script.
+- Watching (`/s` and `/api/public`) has its own, higher limit than signing in and uploading, because a whole class can sit behind one address. Over it, `/s/:shareId` is still a page, with a message and a button to try again.
+- A link that does not allow copies has a file without speaker notes and hidden slides, apart from hidden slides that a visible one links to (`share/forViewers.ts`). The setting and the file change together in one `PUT`, so neither is ever ahead of the other.
 
 ## Interface modules
 
