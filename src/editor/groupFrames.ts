@@ -32,7 +32,8 @@ function visit(list: SlideElement[], groups: Groups, edited: Groups, slide: Slid
     if (old === el) continue;
     const inside = visit(el.children, groups, edited, slide);
     const touched = old && old.w === el.w && old.h === el.h && (inside || moved(old.children, el.children));
-    if (!touched && !(mid && mid !== el && fits(mid))) continue;
+    // A frame that fitted before the edit still has to: turned items keep it from fitting right after the group was resized.
+    if (!touched && ![old, mid].some(g => g && g !== el && fits(g))) continue;
     const group = findElement(slide, el.id)?.el;
     if (group?.type === 'group' && !fits(group)) { refitGroup(group); changed = true; }
   }

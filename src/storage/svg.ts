@@ -121,7 +121,7 @@ export function sanitizeSvg(source: string): CleanSvg {
   const doc = new DOMParser().parseFromString(source.replace(/^\ufeff/, ''), 'image/svg+xml');
   const root = doc.documentElement;
   if (!root || root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' || doc.getElementsByTagName('parsererror').length) throw new AssetError('damaged');
-  let changed = cleanNode(doc);
+  let changed = cleanNode(doc) || !!otherEncoding(source);
   if (tooComplex(root)) throw new AssetError('too-complex');
   const { w, h } = measure(root);
   // Without a size of its own, some browsers draw nothing when the picture goes onto a canvas for export.
@@ -136,8 +136,11 @@ export function sanitizeSvg(source: string): CleanSvg {
   return { text: new XMLSerializer().serializeToString(root), w, h, changed };
 }
 
+/** The text encoding that the first line names, unless it is UTF-8. Safari goes by it, so such a file is always written anew as UTF-8. */
+const otherEncoding = (head: string): string | undefined => { const name = /^\ufeff?\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)/.exec(head)?.[1]; return name && !/^utf-?8$/i.test(name) ? name : undefined; };
+
 /** UTF-8 unless a byte order mark says UTF-16. */
 export function decodeSvg(bytes: Uint8Array): string {
-  const label = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
-  return new TextDecoder(label).decode(bytes);
+  const label = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : otherEncoding(String.fromCharCode(...bytes.subarray(0, 200))) ?? 'utf-8';
+  try { return new TextDecoder(label).decode(bytes); } catch { return new TextDecoder().decode(bytes); }
 }

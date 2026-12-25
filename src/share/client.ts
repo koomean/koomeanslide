@@ -8,7 +8,7 @@ import { forViewers } from './forViewers';
 /**
  * Codes from the worker: sign-in-required, not-allowed, invalid-token, portal-unavailable, google-unavailable, not-found, too-large,
  * storage-full, too-many-requests, not-a-deck, upload-failed, bad-request, bad-origin, server-error.
- * From here: offline when no answer came, unknown when the answer was not understood.
+ * From here: offline when no answer came, unknown when the answer was not understood, other-account when a link belongs to someone else.
  */
 export class ApiError extends Error {
   readonly code: string;
@@ -168,9 +168,21 @@ export async function checkShare(deckId: Id, share: ShareInfo): Promise<ShareInf
   return info;
 }
 
+const isNotFound = (e: unknown): boolean => e instanceof ApiError && e.code === 'not-found';
+/** Changing a link answers not-found when it is gone, and also when another account made it. Throws other-account in that case. */
+async function mustBeGone(shareId: string): Promise<void> {
+  try { await getPublicShare(shareId); } catch (e) { if (isNotFound(e)) return; throw e; }
+  throw new ApiError('other-account', 403);
+}
+/** Forgets a link that could not be changed because it is gone. Throws other-account when it still works. */
+export async function forgetGone(shareId: string, deckId: Id): Promise<void> {
+  await mustBeGone(shareId);
+  await remember(deckId, undefined);
+}
+
 /** Turns the link off and deletes the uploaded copy. A link that is already gone counts as done. */
 export async function unpublish(shareId: string, deckId?: Id): Promise<void> {
-  try { await send(`/api/shares/${shareId}`, { method: 'DELETE' }); } catch (e) { if (!(e instanceof ApiError && e.code === 'not-found')) throw e; }
+  try { await send(`/api/shares/${shareId}`, { method: 'DELETE' }); } catch (e) { if (!isNotFound(e)) throw e; await mustBeGone(shareId); }
   if (deckId !== undefined) await remember(deckId, undefined);
 }
 

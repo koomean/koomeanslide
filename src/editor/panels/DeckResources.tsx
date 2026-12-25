@@ -1,4 +1,3 @@
-import { produce } from 'immer';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Deck, Theme } from '../../model/types';
 import { DEFAULT_THEME } from '../../model/factory';
@@ -7,7 +6,7 @@ import { useDeckAssets, useDeckFonts } from '../../render/useDeck';
 import { DeckColors } from '../../ui';
 import { deckColors } from '../actions';
 import { fitGroups } from '../groupFrames';
-import { inGesture, useEditor } from '../store';
+import { correct, inGesture, useEditor } from '../store';
 import { fixTextHeights } from '../textHeights';
 
 /**
@@ -51,12 +50,11 @@ function Colors({ deck, children }: { deck: Deck | null; children: ReactNode }) 
 
 /**
  * Text boxes that follow their text were measured with whatever font was there at the time. When the real font arrives
- * they are measured again. This is a correction, not an edit, so it does not enter the undo history.
+ * they are measured again. This is a correction, not an edit, so it is no undo step of its own.
  */
 function remeasure(): void {
   const { deck, editingId } = useEditor.getState();
   if (!deck) return;
   if (editingId || inGesture()) { setTimeout(remeasure, 600); return; }
-  const right = produce(deck, d => { fixTextHeights({ ...deck, theme: { ...deck.theme } }, deck, d); }), next = produce(right, d => { fitGroups(deck, deck, right, d); });
-  if (next !== deck) useEditor.setState({ deck: next });
+  correct((now, d) => { fixTextHeights({ ...now, theme: { ...now.theme } }, now, d); }, (right, d) => { fitGroups(deck, deck, right, d); });
 }

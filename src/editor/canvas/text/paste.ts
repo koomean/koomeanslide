@@ -86,6 +86,10 @@ export function textToParagraphs(text: string): Paragraph[] {
 }
 
 function cap(list: Paragraph[]): Paragraph[] {
-  for (const p of list) for (const r of p.runs) r.text = capText(r.text, LIMITS.runText);
+  for (const p of list) {
+    // More changes of style than a file can hold: the rest of the paragraph is plain.
+    if (p.runs.length > LIMITS.runs) p.runs.push({ text: p.runs.splice(LIMITS.runs - 1).map(r => r.text).join('') });
+    for (const r of p.runs) r.text = capText(r.text, LIMITS.runText);
+  }
   return list;
 }

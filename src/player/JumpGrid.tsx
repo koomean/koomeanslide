@@ -1,9 +1,12 @@
 import { EyeOff, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import type { Deck, Id } from '../model/types';
+import type { Deck, Id, Slide } from '../model/types';
 import { AssetProvider } from '../render/assets';
 import { t } from '../ui';
 import { LazySlide } from './StillSlide';
+
+/** Keeps the place of a hidden slide in a shared deck, see share/forViewers.ts. */
+const isBlank = (s: Slide): boolean => s.hidden && !s.elements.length;
 
 /** All slides at a glance, to jump to one during a show. Only the person presenting sees it. */
 export function JumpGrid({ deck, assets, current, onPick, onClose }: {
@@ -12,7 +15,7 @@ export function JumpGrid({ deck, assets, current, onPick, onClose }: {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const here = list.current?.children[current] as HTMLElement | undefined;
+    const here = list.current?.querySelector<HTMLElement>('[aria-current]');
     here?.focus({ preventScroll: true });
     here?.scrollIntoView({ block: 'center' });
     return () => back?.focus({ preventScroll: true });
@@ -25,7 +28,7 @@ export function JumpGrid({ deck, assets, current, onPick, onClose }: {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape' || e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); latest.current.onClose(); return; }
       const items = [...(list.current?.children ?? [])] as HTMLElement[], focused = items.indexOf(document.activeElement as HTMLElement);
-      const at = focused < 0 ? latest.current.current : focused, columns = items.filter(i => i.offsetTop === items[0].offsetTop).length;
+      const at = focused < 0 ? Math.max(0, items.findIndex(i => i.ariaCurrent)) : focused, columns = items.filter(i => i.offsetTop === items[0].offsetTop).length;
       const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns, Home: -at, End: items.length - 1 - at }[e.key];
       if (step === undefined) return;
       e.preventDefault();
@@ -42,7 +45,7 @@ export function JumpGrid({ deck, assets, current, onPick, onClose }: {
       </header>
       <AssetProvider value={assets}>
         <div ref={list} className="pl-grid-list">
-          {deck.slides.map((slide, i) => (
+          {deck.slides.map((slide, i) => isBlank(slide) ? null : (
             <button key={slide.id} type="button" className={`pl-grid-item${i === current ? ' is-current' : ''}${slide.hidden ? ' is-hidden' : ''}`} aria-current={i === current || undefined}
               aria-label={t('Slide {n}', 'สไลด์ {n}', { n: i + 1 })} onClick={() => onPick(i)}>
               <LazySlide slide={slide} deck={deck} />

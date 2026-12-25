@@ -353,8 +353,6 @@ async function readGroup(ctx: Ctx, group: Element, frame: Frame, depth: number):
   return makeGroup(kids, box.x, box.y, Math.max(1, box.w), Math.max(1, box.h), { ...boxOver(box), ...common(ctx, group, 'grpSp'), ...withEffects(effects) });
 }
 
-const count = (el: SlideElement): number => (el.type === 'group' ? 1 + el.children.reduce((n, c) => n + count(c), 0) : 1);
-
 /** Reads the shapes of a tree or group, back to front. One that fails is skipped with a note. */
 export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame, depth = 0): Promise<SlideElement[]> {
   const out: SlideElement[] = [];
@@ -366,6 +364,7 @@ export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame
     // Layout and master placeholders are only patterns for the slides that use them.
     if (ctx.origin !== 'slide' && placeholderOf(c)) continue;
     if (ctx.budget.left <= 0) { note(ctx, 'elements-limit'); break; }
+    ctx.budget.left--;   // for the element itself, a group or a table included
     let made: SlideElement | null = null;
     try {
       if (kind === 'sp' || kind === 'cxnSp') made = await readShape(ctx, c, frame);
@@ -380,13 +379,11 @@ export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame
       if (endsImport(error)) throw error;
       note(ctx, 'item-skipped', attr(drawingProps(c), 'name') ?? (error instanceof Error ? error.message : kind));
     }
-    if (!made) continue;
+    if (!made) { ctx.budget.left++; continue; }
     remember(ctx, c, made);
-    if (made.type !== 'group') ctx.budget.left--;
-    else if (depth === 0) {
+    if (made.type === 'group' && depth === 0) {
       const deep = levels(made);
       if (deep > LIMITS.groupDepth) { made.children = made.children.flatMap(k => (levels(k) >= LIMITS.groupDepth ? flattenElement(k).map(l => l.el) : [k])); }
-      ctx.budget.left -= Math.max(0, count(made) - leaves(made));
     }
     out.push(made);
   }
@@ -394,7 +391,6 @@ export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame
 }
 
 const levels = (el: SlideElement): number => (el.type === 'group' ? 1 + Math.max(0, ...el.children.map(levels)) : 0);
-const leaves = (el: SlideElement): number => (el.type === 'group' ? el.children.reduce((n, c) => n + leaves(c), 0) : 1);
 
 /** Title of a slide, used as its name. */
 export function slideTitle(tree: Element | undefined): string {

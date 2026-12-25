@@ -82,11 +82,13 @@ export function textsUnder(slide: Slide, lines: TextLine[]): Map<Id, Rect[]> {
 }
 
 function paintedArea(el: SlideElement, matrix: Mat, own: Rect[] = []): Rect[] {
-  const plate = el.type === 'text' ? el.text.effects.background : undefined, out = own.map(r => grow(r, plate ? plate.padding + 2 : 0));
-  if (el.type === 'group') return el.glass ? [boundsOf({ x: 0, y: 0, w: el.w, h: el.h }, matrix)] : out;
+  // A shadow can hide words as well. Its reach is taken generously, because the pictures decide in the end.
+  const { shadow } = el, reach = shadow ? Math.max(Math.abs(shadow.dx), Math.abs(shadow.dy)) + Math.max(0, shadow.spread) + shadow.blur : 0;
+  const plate = el.type === 'text' ? el.text.effects.background : undefined, out = own.map(r => grow(r, reach + (plate ? plate.padding + 2 : 0)));
+  if (el.type === 'group') return el.glass || shadow ? [boundsOf(grow({ x: 0, y: 0, w: el.w, h: el.h }, reach), matrix)] : out;
   if (el.type === 'text' && !el.glass && !el.stroke && (!el.fill || el.fill.type === 'none')) return out;
   const bounds = pathBounds(localOutline(el).subpaths), stroke = el.stroke?.width ?? 0;
-  return bounds ? [...out, boundsOf(grow(bounds, stroke / 2 + (el.type === 'line' ? stroke * 3 : 0)), matrix)] : out;
+  return bounds ? [...out, boundsOf(grow(bounds, reach + stroke / 2 + (el.type === 'line' ? stroke * 3 : 0)), matrix)] : out;
 }
 
 const boundsOf = ({ x, y, w, h }: Rect, m: Mat): Rect => boundsOfPoints([[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => apply(m, { x: px, y: py })));

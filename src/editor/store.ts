@@ -206,8 +206,10 @@ export function cancelGesture(): void {
 function restore(deck: Deck, f: Focus, s: EditorState): Partial<EditorState> {
   const slideId = deck.slides.some(x => x.id === f.slideId) ? f.slideId : deck.slides[0]?.id ?? '';
   const slide = deck.slides.find(x => x.id === slideId);
-  const selection = slide ? f.selection.filter(id => findElement(slide, id)) : [];
-  const groupId = s.groupId && slide && findElement(slide, s.groupId) ? s.groupId : null;
+  const found = slide ? f.selection.flatMap(id => findElement(slide, id) ?? []) : [], [first] = found;
+  // The group the selection sits in may have been closed since, and what is selected has to be within reach.
+  const groupId = first ? first.parent?.id ?? null : s.groupId && slide && findElement(slide, s.groupId) ? s.groupId : null;
+  const selection = found.filter(x => x.parent === first.parent).map(x => x.el.id);
   const tool = 'elementId' in s.tool ? { id: 'select' as const } : s.tool;
   return { deck, slideId, selection, groupId, editingId: null, tool, revision: s.revision + 1, saveState: 'dirty', scrub: null };
 }
@@ -223,6 +225,21 @@ export function redo(): void {
   const entry = s.future[0];
   if (!entry || !s.deck || gesture) return;
   set({ ...restore(applyPatches(s.deck, entry.patches), entry.after, s), past: [...s.past, entry], future: s.future.slice(1) });
+}
+
+/** A correction that is no edit of its own, such as new text heights when a font arrives late. It is undone together with the last step. */
+export function correct(...recipes: ((deck: Deck, draft: Draft<Deck>) => void)[]): void {
+  const s = get();
+  if (!s.deck) return;
+  let deck = s.deck;
+  const patches: Patch[] = [], inverse: Patch[] = [];
+  for (const recipe of recipes) {
+    const now = deck, [next, forward, back] = produceWithPatches(now, d => { recipe(now, d); });
+    deck = next; patches.push(...forward); inverse.unshift(...back);
+  }
+  if (!patches.length) return;
+  const last = s.past.at(-1);
+  set({ deck, ...(last && { past: [...s.past.slice(0, -1), { ...last, patches: [...last.patches, ...patches], inverse: [...inverse, ...last.inverse] }] }) });
 }
 
 /* ---------------------------------------------------------- view and focus */

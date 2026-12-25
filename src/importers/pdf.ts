@@ -237,6 +237,8 @@ export async function importPdf(file: Blob, mode: PdfMode, onProgress?: ImportPr
   onProgress?.(0);
   const pdfjs = await (deps.loadPdfjs ?? browserPdfjs)();
   const { task, doc } = await open(pdfjs, file, deps);
+  const stop = () => { void task.destroy().catch(() => undefined); };
+  if (deps.signal?.aborted) stop(); else deps.signal?.addEventListener('abort', stop);
   try {
     const log = new NoteLog(), assets: Record<Id, AssetMeta> = {}, addImage = deps.addImage ?? defaultAddImage;
     if (!doc.numPages) throw new ImportError('empty');
@@ -266,6 +268,7 @@ export async function importPdf(file: Blob, mode: PdfMode, onProgress?: ImportPr
         }
         page.cleanup();
       } catch (error) {
+        deps.signal?.throwIfAborted();
         log.add(n, 'slide-skipped', error instanceof Error ? error.message : undefined);
         slides.push(makeSlide({ background: solid('#ffffff') }));
       }
@@ -277,5 +280,5 @@ export async function importPdf(file: Blob, mode: PdfMode, onProgress?: ImportPr
     const deck = makeDeck({ title: await titleOf(file, doc), size, slides, assets });
     settleTheme(deck);
     return { deck: validateDeck(deck), notes: log.notes };
-  } finally { await task.destroy().catch(() => { /* nothing left to free */ }); }
+  } finally { deps.signal?.removeEventListener('abort', stop); await task.destroy().catch(() => { /* nothing left to free */ }); }
 }

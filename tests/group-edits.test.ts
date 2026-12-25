@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { align, copySelection, deleteSelection, distribute, duplicateSelection, pasteElements, replaceSelection, ungroupSelection } from '../src/editor/actions';
 import { locate, refitAncestors } from '../src/editor/canvas/tree';
 import { moveTo, placeOf } from '../src/editor/inspector/ArrangeSection';
-import { currentSlide, mutateElements, mutateSlide, openDeck, select, undo, useEditor } from '../src/editor/store';
+import { correct, currentSlide, mutateElements, mutateSlide, openDeck, redo, select, undo, useEditor } from '../src/editor/store';
 import { makeDeck, makeGroup, makeSlide, makeTextElement, makeText, presetShape } from '../src/model/factory';
 import { corners, elementBounds, joinGroup, leaveGroup, unionRects } from '../src/model/transform';
 import type { GroupElement, Id, Pt, Slide, SlideElement } from '../src/model/types';
@@ -72,6 +72,27 @@ describe('copies of something in a group', () => {
     joinGroup(child, around);
     expect([child.rotation, child.flipX, child.flipY]).toEqual([30, true, false]);
     expect(child.x).toBeCloseTo(10); expect(child.y).toBeCloseTo(20);
+  });
+});
+
+describe('undo', () => {
+  it('opens the group that holds what is selected again', () => {
+    show(group('g', [box('a', 0, 0), box('b', 200, 100)]), box('z', 0, 0));
+    select(['a'], 'g'); mutateElements(['a'], el => { el.x += 10; });
+    select(['z'], null); undo();
+    expect([useEditor.getState().selection, useEditor.getState().groupId]).toEqual([['a'], 'g']);
+    select(['z'], null); mutateElements(['z'], el => { el.x += 10; });
+    select(['a'], 'g'); undo();
+    expect([useEditor.getState().selection, useEditor.getState().groupId]).toEqual([['z'], null]);
+  });
+  it('takes a correction back together with the edit before it', () => {
+    show(box('z', 0, 0)); const before = currentSlide();
+    mutateElements(['z'], el => { el.x = 10; });
+    correct((_, d) => { d.slides[0].elements[0].h = 75; }, (now, d) => { d.slides[0].elements[0].w = now.slides[0].elements[0].h * 2; });
+    const after = currentSlide(); expect(after!.elements[0]).toMatchObject({ x: 10, h: 75, w: 150 });
+    expect(useEditor.getState().past).toHaveLength(1);
+    undo(); expect(currentSlide()).toEqual(before);
+    redo(); expect(currentSlide()).toEqual(after);
   });
 });
 

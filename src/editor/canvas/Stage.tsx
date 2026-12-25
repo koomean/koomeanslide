@@ -120,7 +120,8 @@ function Surface({ ref, ...rest }: React.ComponentProps<'div'>) {
     const off = watchSafariPinch(root);
     return () => { root.removeEventListener('wheel', onWheel); off(); };
   }, [root]);
-  useEffect(() => () => { cancelSession(); }, []);
+  // Before the canvas is gone from the page. A release after that would put the element somewhere else.
+  useLayoutEffect(() => () => { cancelSession(); }, []);
   const tool = useEditor(s => s.tool.id), space = useCanvas(s => s.space), over = useCanvas(s => s.hover !== null);
   const cursor = space ? 'grab' : CURSORS[tool] ?? (over ? 'move' : undefined);
   return (

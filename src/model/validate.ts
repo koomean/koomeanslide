@@ -294,6 +294,8 @@ function readLink(v: unknown, ctx: SlideContext): ElementBase['link'] {
 const BLENDS: Record<NonNullable<ElementBase['blend']>, 1> =
   { normal: 1, multiply: 1, screen: 1, overlay: 1, darken: 1, lighten: 1, 'color-dodge': 1, 'soft-light': 1 };
 
+/** In square px, about forty slides. */
+const MAX_BLURRED = 40_000_000;
 const readShadow = (r: Raw): Shadow => ({
   dx: num(r.dx, -10000, 10000, 0), dy: num(r.dy, -10000, 10000, 0), blur: num(r.blur, 0, 2000, 0), spread: num(r.spread, -2000, 2000, 0), color: color(r.color, '#00000066'),
 });
@@ -313,9 +315,11 @@ function readBase(r: Raw, name: string, ctx: SlideContext): ElementBase {
     rotation: num(r.rotation, -36000, 36000, 0), skewX: num(r.skewX, -89, 89, 0), skewY: num(r.skewY, -89, 89, 0),
     flipX: bool(r.flipX), flipY: bool(r.flipY), opacity: num(r.opacity, 0, 1, 1), locked: bool(r.locked), hidden: bool(r.hidden), morphKey,
   };
-  if (isObj(r.shadow)) base.shadow = readShadow(r.shadow);
-  if (isObj(r.glass)) base.glass = readGlass(r.glass);
-  put(base, 'blur', optNum(r.blur, 0, 500));
+  // Blurring takes time by the pixel. On something many times larger than a slide it would stop the whole page.
+  const vast = base.w * base.h > MAX_BLURRED;
+  if (isObj(r.shadow)) base.shadow = { ...readShadow(r.shadow), ...(vast && { blur: 0 }) };
+  if (isObj(r.glass)) base.glass = { ...readGlass(r.glass), ...(vast && { blur: 0 }) };
+  if (!vast) put(base, 'blur', optNum(r.blur, 0, 500));
   if (r.blend !== undefined) base.blend = pick(r.blend, BLENDS, 'normal');
   put(base, 'link', readLink(r.link, ctx));
   if (typeof r.alt === 'string') base.alt = clean(r.alt, 2000);

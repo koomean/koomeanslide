@@ -34,6 +34,7 @@ export function shareProblem(e: unknown): string {
     case 'storage-full': return t('The sharing space is full. Delete a link you no longer need, then try again.', 'พื้นที่แชร์เต็มแล้ว ลบลิงก์ที่ไม่ใช้แล้วลองอีกครั้ง');
     case 'too-many-requests': return t('Too many tries in a short time. Wait a few minutes.', 'ลองถี่เกินไป รอสักครู่แล้วลองใหม่');
     case 'portal-unavailable': case 'google-unavailable': return t('Sign-in can’t be checked right now. Try again in a few minutes.', 'ตรวจสอบการลงชื่อเข้าใช้ไม่ได้ในขณะนี้ ลองอีกครั้งในอีกไม่กี่นาที');
+    case 'other-account': return t('This link was made with another account and still works. Sign in with that account to change or stop it.', 'ลิงก์นี้สร้างจากอีกบัญชีและยังใช้ได้อยู่ ลงชื่อเข้าใช้ด้วยบัญชีนั้นเพื่อแก้ไขหรือหยุดแชร์');
     case 'not-found': return t('This link no longer exists. Make a new one.', 'ลิงก์นี้ไม่มีแล้ว สร้างลิงก์ใหม่ได้');
     default: return t('Sharing did not work. Try again.', 'แชร์ไม่สำเร็จ ลองอีกครั้ง');
   }

@@ -1,5 +1,7 @@
 import type { Frame } from '../engine/frame';
 import { headAt } from '../engine/timeline';
+import { isUnseen } from '../model/placeholder';
+import { walk } from '../model/transform';
 import type { Id, Slide, SlideElement } from '../model/types';
 import { framesAt, type FrameDeck } from './painter';
 import { timelineOf } from './timelines';
@@ -27,7 +29,9 @@ export function keySlide(deck: FrameDeck, slide: Slide): Slide {
 
 function pictureFrames(deck: FrameDeck, slide: Slide): Map<Id, Frame> {
   const tl = timelineOf(slide);
-  const endOf = (step: number) => framesAt(deck, slide, { ...headAt(tl, step, tl.steps[step].duration), frozen: true });
+  const unseen = new Set<Id>();
+  walk(slide.elements, (el, parent) => { if (isUnseen(el) || (parent && unseen.has(parent.id))) unseen.add(el.id); });
+  const endOf = (step: number) => new Map([...framesAt(deck, slide, { ...headAt(tl, step, tl.steps[step].duration), frozen: true })].filter(([id]) => !unseen.has(id)));
   let step = tl.steps.length - 1, frames = endOf(step);
   while (step > 0) {
     const before = endOf(step - 1), ids = [...frames.keys()], isGone = (id: Id, at: Map<Id, Frame>) => gone(at.get(id)!);

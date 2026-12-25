@@ -45,6 +45,14 @@ describe('pictures that would hold up the browser', () => {
     ['one text of a book', svg(`<text>${'word '.repeat(40_000)}</text>`)],
     ['a sheet that matches everything over and over', svg(`<style>${'* * *{fill:red}'.repeat(15_000)}</style>${'<g/>'.repeat(8000)}`)],
     ['circles of references', svg(times(40, i => `<g id="a${i}">${times(4, j => `<use href="#a${(i + j) % 40}"/>`)}</g>`))],
+    ['lines of countless dashes', svg(`<path id="a" d="M0 0L400 400" stroke-dasharray=".00001"/>${'<use href="#a"/>'.repeat(20)}`)],
+    ['dashes that a copy brings along', svg(`<path id="a" d="M0 0L400 400"/>${'<use href="#a" stroke-dasharray=".00001"/>'.repeat(20)}`)],
+    ['dashes from a sheet', svg(`<style>g{stroke-dasharray:1e-5}</style><g>${'<circle r="200"/>'.repeat(20)}</g>`)],
+    ['dashes that come with an animation', svg('<path d="M0 0L400 400"><animate attributeName="stroke-dasharray" values="5;.00001"/></path>'.repeat(20))],
+    ['a short line that is called endless', svg('<path pathLength="1e9" d="M0 0L4 4" stroke-dasharray="1"/>'.repeat(20))],
+    ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
+    ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
+    ['patterns in the steps of an animation', nested['pattern in a style sheet'](8).replace('.p7{', '@keyframes k{from{').replace(/(from\{fill:url\("#a7"\)\})/, '$1}.p7{animation:k 1s}')],
   ])('are refused: %s', (_name, source) => expect(verdict(source)).toBe('too-complex'));
 
   it('are refused before they are read when short names in them swell', () => {
@@ -66,6 +74,8 @@ describe('pictures that would hold up the browser', () => {
       inkscape: svg(`<defs><marker id="Arrow" style="overflow:visible"><path d="M0 0L5-5"/></marker><symbol id="tree"><path d="M0 0h1"/><path d="M0 0h1"/></symbol></defs>${'<path style="fill:none;stroke:#000;marker-end:url(#Arrow)" d="M0 0C1 1 2 2 3 3"/><use xlink:href="#tree"/>'.repeat(1000)}`),
       arrows: svg(`<marker id="Arrow"><path d="M0 0L5-5"/></marker>${`<path marker-end="url(#Arrow)" d="M0 0${'l1 1'.repeat(2000)}"/>`.repeat(300)}`),
       map: svg(times(30_000, i => `<path d="M${i} 0l5 3-2 6z"/>`)),
+      'dashed roads': svg(`<style>.road{fill:none;stroke-dasharray:4 2}</style>${`<path class="road" d="M12 700${'L640 310'.repeat(20)}"/>`.repeat(1500)}<path d="M0 0L9 9" pathLength="1" stroke-dasharray="1"/>`),
+      'one blur in a variable': svg(`<style>:root{--soft:blur(4px);--ink:#123}.a{filter:var(--soft);fill:var(--ink)}</style>${'<path class="a" d="M0 0h9"/>'.repeat(300)}`),
     };
     for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');
   });

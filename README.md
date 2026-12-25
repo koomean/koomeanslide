@@ -10,7 +10,7 @@ A slide maker that runs in the browser: as easy to start with as Canva, with the
 
 **Make slides.** Shapes, straight and curved lines, pictures, freehand drawing and a pen for Bézier curves. Combine shapes and pictures by union, subtract, intersect and fragment. Text can bend along a curve and take an outline, shadow, glow, neon, glass or 3D look. Start from a built-in template, or save your own slides as one.
 
-**Animate them.** 77 effects and 18 slide changes, including morph. Effects can overlap, wait for each other, start on a click or on a click on a certain element, and loop until the next click or until the slide ends. Draw your own motion paths, set keyframes on a timeline, or press Record and move things by hand. The *Austerlitz 1805* template shows what is possible.
+**Animate them.** 77 effects and 17 slide changes, including morph. Effects can overlap, wait for each other, start on a click or on a click on a certain element, and loop until the next click or until the slide ends. Draw your own motion paths, set keyframes on a timeline, or press Record and move things by hand. The *Austerlitz 1805* template shows what is possible.
 
 **Present.** Click, tap, swipe, use the arrow keys or a remote control. Presenter view gives you your notes, a clock, and the previous and next slide, while the other screen shows only the slides. Point with a laser, pen or highlighter.
 
@@ -29,19 +29,21 @@ Decks are stored in your browser and work offline. Nothing is uploaded until you
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) 22 or later.
+You need [Node.js](https://nodejs.org) 22.19 or later.
 
 ```bash
 npm install
 npm run dev
 ```
 
-This runs the whole app except for sharing. To try sharing too, copy `.dev.vars.example` to `.dev.vars`, prepare a local database once, and start the local server on http://localhost:8788:
+This runs the whole app on http://localhost:5178, except for sharing. To try sharing too, copy `.dev.vars.example` to `.dev.vars`, prepare a local database once, and start the local server for it:
 
 ```bash
 npx wrangler d1 migrations apply koomean-slide --local
 npm run dev:cf
 ```
+
+Leave it running, start `npm run dev` in a second terminal, and use http://localhost:5178 again. The Share dialog there has a sign-in for development that needs no Google account.
 
 Other commands: `npm test`, `npm run typecheck`, `npm run build`.
 
@@ -68,4 +70,4 @@ TypeScript, React, Vite and Cloudflare Workers. Every slide is drawn as SVG, and
 
 ## License
 
-[MIT](LICENSE). The fonts come from [Fontsource](https://fontsource.org) and keep their own open licenses.
+[MIT](LICENSE). The fonts come from [Fontsource](https://fontsource.org) and keep their own open licenses. The build collects the licenses of all packages it contains in `licenses.txt`.

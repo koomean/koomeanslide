@@ -292,13 +292,22 @@ const mixRect = (a: ImageElement['crop'], b: ImageElement['crop'], t: number): I
 function mixChildren(a: GroupElement, b: GroupElement, t: number, theme: Theme): SlideElement[] {
   const { pairs, leaving, entering } = match(a.children, b.children);
   const partner = new Map(pairs.map(([p, q]) => [q, p])), fresh = new Set(entering);
-  const gone = leaving.map(e => ({ ...e, opacity: e.opacity * clamp(1 - 2 * t) })).filter(e => e.opacity > 0);
-  const kept = b.children.map(e => {
+  const items = b.children.map(e => {
     const from = partner.get(e);
     if (from) return morphElement(from, e, t, theme);
     return fresh.has(e) ? { ...e, opacity: e.opacity * clamp(2 * t - 1) } : e;
   });
-  return [...gone, ...kept];
+  // What leaves keeps its place in the stack, as in planMorph.
+  const placeOf = new Map(pairs.map(([p, q]) => [p, q.id])), gone = new Set(leaving);
+  let below: string | undefined;
+  for (const e of a.children) {
+    if (!gone.has(e)) { below = placeOf.get(e) ?? below; continue; }
+    const opacity = e.opacity * clamp(1 - 2 * t);
+    if (opacity <= 0) continue;
+    items.splice(below === undefined ? 0 : items.findIndex(i => i.id === below) + 1, 0, { ...e, opacity });
+    below = e.id;
+  }
+  return items;
 }
 
 /**

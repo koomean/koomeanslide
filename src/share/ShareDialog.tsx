@@ -5,7 +5,7 @@ import { inTime, renderThumb } from '../exporters';
 import { getDeckMeta } from '../storage/db';
 import { Button, confirm, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
 import { useEditor } from '../editor/store';
-import { ApiError, checkShare, getMe, publishDeck, signOut, stopCopies, unpublish, updateShare, type Me } from './client';
+import { ApiError, checkShare, forgetGone, getMe, publishDeck, signOut, stopCopies, unpublish, updateShare, type Me } from './client';
 import { askToStop, LinkList } from './ui/LinkList';
 import { isAbort, isUnclear, serviceProblem, shareProblem, type ServiceProblem } from './ui/problems';
 import { ShareLink, whatIsUploaded } from './ui/ShareLink';
@@ -103,8 +103,9 @@ function DeckShare({ share, title, changed, onShare, onFailed, onUnclear }: { sh
       const options = { thumb, signal: control.signal, onProgress: setProgress, onMissing: () => { missing++; } };
       onShare(share ? await updateShare(deck, { ...share, allowCopy }, options) : await publishDeck(deck, { ...options, allowCopy }));
       if (missing) toast(t('{n} pictures or fonts are missing on this device or can’t be read, so the link doesn’t have them either.', 'รูปหรือฟอนต์ {n} ไฟล์ไม่มีในเครื่องนี้หรือเปิดอ่านไม่ได้ ลิงก์จึงไม่มีด้วย', { n: missing }), { tone: 'error' });
-    } catch (e) {
-      if (share && e instanceof ApiError && e.code === 'not-found') { await unpublish(share.id, deck.id).catch(() => undefined); onShare(null); }
+    } catch (error) {
+      let e: unknown = error;
+      if (share && e instanceof ApiError && e.code === 'not-found') try { await forgetGone(share.id, deck.id); onShare(null); } catch (why) { e = why; }
       if (!share && isUnclear(e) && !isAbort(e)) toast(t('The connection was lost. If the upload got through, you will find the link under “All my links”.', 'การเชื่อมต่อขาดหาย หากอัปโหลดสำเร็จแล้ว จะเห็นลิงก์ใน “ลิงก์ทั้งหมดของฉัน”'), { tone: 'error' });
       else onFailed(e);
       if (share && isUnclear(e)) onUnclear();

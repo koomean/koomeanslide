@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDeck, makeSlide, makeText, makeTextElement } from '../src/model/factory';
-import { ApiError, checkShare, downloadShare, getMe, listShares, publishDeck, signIn, stopCopies, unpublish, updateShare } from '../src/share/client';
+import { ApiError, checkShare, downloadShare, forgetGone, getMe, listShares, publishDeck, signIn, stopCopies, unpublish, updateShare } from '../src/share/client';
 import { forViewers } from '../src/share/forViewers';
 import { packDeck, unpackDeck } from '../src/storage/file';
 
@@ -118,12 +118,31 @@ describe('publishing', () => {
     FakeXhr.reply = { status: 200, text: JSON.stringify({ share: { ...summary, allowCopy: false } }) };
     fetchMock.mockResolvedValueOnce(new Response(await packDeck(makeDeck(), () => undefined)));
     expect(await stopCopies('d', share)).toMatchObject({ allowCopy: false, deckUpdatedAt: 7 });
-    fetchMock.mockResolvedValueOnce(Response.json({ error: 'not-found' }, { status: 404 }));
+    const gone = () => Response.json({ error: 'not-found' }, { status: 404 });
+    fetchMock.mockResolvedValueOnce(gone()).mockResolvedValueOnce(gone());
     await unpublish(summary.id, 'd');
     expect(setShare).toHaveBeenLastCalledWith('d', undefined);
     fetchMock.mockResolvedValueOnce(Response.json({ error: 'sign-in-required' }, { status: 401 }));
     expect(await failed(unpublish(summary.id, 'd'))).toEqual(['sign-in-required', 401]);
     expect(setShare).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a link of another account', () => {
+  const refused = () => fetchMock.mockResolvedValueOnce(Response.json({ error: 'not-found' }, { status: 404 }));
+
+  it('is neither reported as ended nor forgotten', async () => {
+    refused().mockResolvedValueOnce(Response.json({ title: 't', allowCopy: true, updatedAt: 2, size: 9, author: 'A' }));
+    expect(await failed(unpublish(summary.id, 'd'))).toEqual(['other-account', 403]);
+    fetchMock.mockResolvedValueOnce(Response.json({ title: 't', allowCopy: true, updatedAt: 2, size: 9, author: 'A' }));
+    expect(await failed(forgetGone(summary.id, 'd'))).toEqual(['other-account', 403]);
+    // Not knowing is no reason to forget it either.
+    refused().mockRejectedValueOnce(new TypeError('offline'));
+    expect(await failed(unpublish(summary.id, 'd'))).toEqual(['offline', 0]);
+    expect(setShare).not.toHaveBeenCalled();
+    refused();
+    await forgetGone(summary.id, 'd');
+    expect(setShare).toHaveBeenCalledWith('d', undefined);
   });
 });
 
@@ -141,6 +160,16 @@ describe('what a link holds', () => {
     expect(forViewers(deck).slides.map(s => [s.id, s.hidden, s.notes])).toEqual([['a', false, ''], ['b', false, ''], ['extra', true, ''], ['deeper', true, '']]);
     expect(deck.slides[1].notes).toBe('n2');
     expect(forViewers({ ...deck, slides: [deck.slides[0], deck.slides[5]] }).slides.map(s => s.id)).toEqual(['draft']);   // the link shows this one
+  });
+
+  it('keeps the places of hidden slides when numbers are printed on the slides, but nothing of what they hold', () => {
+    const { slides } = forViewers({ ...deck, settings: { ...deck.settings, showSlideNumbers: true } });
+    expect(slides.map(s => [s.id, s.elements.length, s.notes])).toEqual([['draft', 0, ''], ['a', 1, ''], ['b', 0, ''], ['extra', 2, ''], ['deeper', 1, ''], ['old', 0, '']]);
+  });
+
+  it('does not follow links that nobody can click', () => {
+    const slides = [makeSlide({ id: 'a', elements: [{ ...box('extra'), hidden: true }] }), makeSlide({ id: 'extra', hidden: true })];
+    expect(forViewers(makeDeck({ slides })).slides.map(s => s.id)).toEqual(['a']);
   });
 
   it('follows the switch', async () => {

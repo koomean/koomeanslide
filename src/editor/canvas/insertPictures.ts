@@ -70,7 +70,9 @@ function put(metas: AssetMeta[], { slideId, at, boxes }: Place): Id[] {
     return el;
   });
   const ids = [...places.map(b => b.id), ...added.map(e => e.id)], here = slide.id === open && !editingId;
-  if (here) useEditor.setState(s => ({ groupId: added.length || (s.groupId && places.some(b => b.path.length === 1)) ? null : s.groupId, tool: { id: 'select' }, scrub: null }));
+  // What was filled inside a group can only be selected with that group open.
+  const inside = added.length || !places.length || places[0].path.length === 1 ? null : elementAt(slide, places[0].path.slice(0, -1)).id;
+  if (here) useEditor.setState({ groupId: inside, tool: { id: 'select' }, scrub: null });
   mutate(d => {
     for (const m of metas) d.assets[m.id] ??= m;
     const to = d.slides.find(s => s.id === slide.id)!;

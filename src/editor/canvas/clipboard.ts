@@ -121,6 +121,12 @@ export async function pasteData(data: Pick<DataTransfer, 'getData' | 'files'>, i
 /** Pastes the last copy of this tab in place, if its words are the ones on the clipboard. */
 export const pasteMemory = async (text: string): Promise<boolean> => !!memory && memory.text === text && (await pasteClip(memory.json, true)).length > 0;
 
+/** Takes away what was just copied, once it is certain that it can be pasted again. */
+function cutAway(): void {
+  if (memory && readClip(memory.json)) deleteSelection();
+  else toast(t('These groups lie too deep inside each other to be cut. Ungroup some of them first.', 'กลุ่มนี้ซ้อนกันหลายชั้นเกินไปจึงตัดไม่ได้ ยกเลิกกลุ่มบางชั้นก่อน'), { tone: 'error' });
+}
+
 /* ------------------------------------------------------------------ menus */
 
 /** Runs the browser's own copy, so the copy event below writes every format at once. */
@@ -129,7 +135,7 @@ export function copyFromMenu(cut = false): void {
   const clip = clipOf();
   if (!clip) return;
   memory = { json: JSON.stringify(clip), text: wordsOf(clip.elements) };
-  if (cut) deleteSelection();
+  if (cut) cutAway();
 }
 export const canCut = (): boolean => selectedElements().some(e => !e.locked);
 
@@ -158,5 +164,5 @@ export async function pasteFromMenu(inPlace = false): Promise<void> {
 export function onCopy(e: ClipboardEvent, cut: boolean): void {
   if (!e.clipboardData || !writeClip(e.clipboardData)) return;
   e.preventDefault();
-  if (cut) deleteSelection();
+  if (cut) cutAway();
 }

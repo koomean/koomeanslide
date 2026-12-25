@@ -47,7 +47,7 @@ export default function SharedPage({ id }: { id: string }) {
   return (
     <main className="pl-s">
       <Mount className="pl-s-mount" size={ready?.deck.size ?? { w: 16, h: 9 }} title={<h1 className={title.length > 46 ? 'is-long' : ''}>{info ? title : ''}</h1>}
-        stamp={info ? formatDate(info.updatedAt) : ''} stampEnd={ready ? t('{n} slides', '{n} สไลด์', { n: ready.deck.slides.length }) : ''}>
+        stamp={info ? formatDate(info.updatedAt) : ''} stampEnd={ready ? t('{n} slides', '{n} สไลด์', { n: ready.deck.slides.filter(s => !s.hidden).length || 1 }) : ''}>
         {ready ? <StartPicture id={id} show={ready} /> : info && <LinkPicture id={id} />}
       </Mount>
       {info?.author && <p className="pl-s-author">{t('Shared by {name}', 'แชร์โดย {name}', { name: info.author })}</p>}

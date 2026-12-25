@@ -1,4 +1,4 @@
-import { cssRules, plainCss, sheetOf, type PlainCss } from './css';
+import { cssRules, openCss, plainCss, sheetOf, type PlainCss } from './css';
 import { dataBytes, rasterSize } from './raster';
 
 /* What a picture asks of the browser when it is drawn. References multiply: six patterns that each use the next one ten
@@ -7,6 +7,10 @@ import { dataBytes, rasterSize } from './raster';
 
 /** A mask, pattern or filter is painted on a layer of its own first; so is a group that is see-through as a whole. */
 const LAYER = 100, GROUP_LAYER = 40, FILTER_STEP = 15;
+/** Dashes that cost as much as one shape, and the most a browser draws along one line. */
+const DASHES = 150, MAX_DASHES = 40_000_000;
+/** Browsers stop putting in the value of a variable at this many parts. */
+const MAX_SWELL = 65_536;
 const MAX_COST = 400_000, MAX_LINKS = 2_000_000;
 /** A drawing that really has this many parts may take its time. */
 const FAIR = 4;
@@ -32,9 +36,38 @@ const SEE_THROUGH = /(?:^|[;\s])(?:opacity|mix-blend-mode|isolation)\s*:/i;
 const count = (text: string | null, pattern: RegExp): number => text?.match(pattern)?.length ?? 0;
 
 /** About how many corners a line has. */
-function corners(el: Element): number {
-  const d = el.getAttribute('d') ?? el.getAttribute('points') ?? '', numbers = count(d, /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi);
+const corners = (el: Element): number => cornersOf(el.getAttribute('d') ?? el.getAttribute('points') ?? '');
+function cornersOf(d: string): number {
+  const numbers = count(d, /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi);
   return 1 + Math.max(count(d, /[a-df-z]/gi), /[hv]/i.test(d) ? numbers : numbers / 2);
+}
+
+/** The largest number in what describes a shape. No part of a line is longer than twice that. */
+function farthest(el: Element): number {
+  let most = 0;
+  for (const name of ['d', 'points', 'x', 'y', 'width', 'height', 'r', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2']) {
+    for (const [n] of (el.getAttribute(name) ?? '').matchAll(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi)) most = Math.max(most, Number(n));
+  }
+  return most;
+}
+/** How long one round of a dash pattern is; the shortest one when there are several. Undefined for a solid line. */
+function dashIn(patterns: string[]): number | undefined {
+  const rounds = patterns.flatMap(p => (p.includes('(') ? [0.01] : [[...p.matchAll(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi)].reduce((sum, [n]) => sum + Number(n), 0)])).filter(n => n > 0);
+  return rounds.length ? Math.min(...rounds) : undefined;
+}
+const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s*:\s*([^;}]*)/gi)].map(m => m[1]);
+/** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
+const swellOf = (css: string): number => [...css.matchAll(/--[\w-]+\s*:([^;}]*)/g)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
+
+/** What a step of a filter costs. Two kinds look at all the pixels around each one, which Safari does one by one. */
+function filterStep(el: Element): number {
+  const largest = (name: string) => Math.max(0, ...(el.getAttribute(name) ?? '').split(/[\s,]+/).map(n => Number(n) || 0));
+  switch (nameOf(el)) {
+    case 'feturbulence': return FILTER_STEP * (1 + Math.max(1, largest('numOctaves')));
+    case 'feconvolvematrix': return FILTER_STEP + (largest('order') > 5 ? largest('order') ** 2 * 55 : 0);
+    case 'femorphology': return FILTER_STEP + (largest('radius') > 10 ? largest('radius') * 1200 : 0);
+    default: return FILTER_STEP;
+  }
 }
 
 /** Pixels of a picture inside the picture. One that does not say how large it is counts as endless. */
@@ -76,7 +109,22 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const name of new Set(['to', 'from', 'by', 'values'].flatMap(a => words((el.getAttribute(a) ?? '').replaceAll(';', ' '))))) for (const e of animated(el)) add(classes, name, e);
   }
 
+  // An outline can also come from a style or an animation. The longest one then counts for every line.
+  let longest = 0;
+  const outline = (css: string) => { for (const m of css.matchAll(/path\s*\(([^)]*)/gi)) longest = Math.max(longest, cornersOf(m[1])); };
+  for (const el of all) {
+    const name = nameOf(el);
+    if (/^(animate|set)/.test(name) && /^(d|points)$/i.test(el.getAttribute('attributeName') ?? '')) for (const a of ['to', 'from', 'by', 'values']) longest = Math.max(longest, cornersOf(el.getAttribute(a) ?? ''));
+    outline(openCss(name === 'style' ? sheetOf(el) : el.getAttribute('style') ?? ''));
+  }
+  const points = (el: Element): number => (/^(path|poly|line|rect|circle|ellipse)/.test(nameOf(el)) ? Math.max(corners(el), longest) : 1);
+
   const links = new Map<Element, { target: Element; once: boolean }[]>(), layered = new Set<Element>();
+  const dashes = new Map<Element, number>(), dashed = (el: Element, patterns: string[]) => { const n = dashIn(patterns); if (n !== undefined) dashes.set(el, Math.min(n, dashes.get(el) ?? Infinity)); };
+  /** Blurs held by variables count wherever a filter is made of one. */
+  const usesVariable = new Set<Element>(), FROM_VARIABLE = /filter\s*:[^;}]*var\s*\(/i;
+  let swell = 1, held = 0;
+  const functions = new Map<Element, number>(), COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
   let linked = 0, extra = 0, circle = false;
   const link = (from: Element, { id, once }: Ref) => {
     for (const target of find(id)) {
@@ -93,6 +141,8 @@ function drawingCost(root: Element, all: Element[]): number {
     if (!m) return all;
     const [, tag, rest] = m, id = /#([^.#]+)/.exec(rest)?.[1], name = /\.([^.#]+)/.exec(rest)?.[1];
     if (id) return ids.get(id) ?? [];
+    // The steps of an animation, which any element may use.
+    if (!name && /^(from|to)$/i.test(tag ?? '')) return all;
     return name ? classes.get(name) ?? [] : tag && tag !== '*' ? tags.get(tag.toLowerCase()) ?? [] : all;
   };
 
@@ -100,27 +150,48 @@ function drawingCost(root: Element, all: Element[]): number {
     const name = nameOf(el);
     for (const { localName, value } of el.attributes) {
       if (localName === 'opacity' || (localName === 'style' && SEE_THROUGH.test(value))) layered.add(el);
-      if (!/url|\\/i.test(value) || value.startsWith('data:')) continue;
+      if (localName === 'stroke-dasharray') dashed(el, [value]);
+      if (!/url|\\|blur|shadow|--|dash/i.test(value) || value.startsWith('data:')) continue;
       const { text, urls } = plainCss(value), found = refsIn(localName === 'style' ? text : `${localName}:${text}`, urls);
       if (localName === 'style' && SEE_THROUGH.test(text)) layered.add(el);
       // A variable reaches everything inside.
+      const blurs = count(text, COSTLY);
+      if (text.includes('--')) { held += blurs; swell = Math.min(MAX_SWELL, swell * swellOf(text)); } else if (blurs) functions.set(el, blurs);
+      if (localName === 'style') { dashed(el, dashesOf(text)); if (FROM_VARIABLE.test(text)) usesVariable.add(el); }
       const from = text.includes('--') ? all : /^(animate|set)/.test(name) ? animated(el) : [el];
       for (const ref of found) for (const e of from) link(e, ref);
     }
+    if (/^(animate|set)/.test(name) && /dasharray/i.test(el.getAttribute('attributeName') ?? '')) for (const e of animated(el)) dashed(e, ['to', 'from', 'by', ...(el.getAttribute('values') ?? '').split(';')].map((a, i) => (i < 3 ? el.getAttribute(a) ?? '' : a)));
     if (name === 'image' || name === 'feimage') for (const href of hrefsOf(el)) extra += pixelsOf(href) / 1000;
     if (name !== 'style') continue;
     const { text, urls }: PlainCss = plainCss(sheetOf(el));
     for (const { selectors, body } of cssRules(text) ?? [{ selectors: ['*'], body: text }]) {
-      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body);
+      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), blurs = count(body, COSTLY), patterns = dashesOf(body), uses = FROM_VARIABLE.test(body);
+      if (body.includes('--')) { held += blurs; swell = Math.min(MAX_SWELL, swell * swellOf(body)); }
       for (const selector of selectors) {
         const reached = reach(selector);
         extra += (reached.length * (1 + count(selector, /\S[\s>+~]+(?=\S)/g) + 10 * count(selector, /:/g))) / 300;
         if (extra > MAX_COST && extra > all.length * FAIR) return extra;
         for (const ref of found) for (const e of reached) link(e, ref);
+        if (patterns.length) for (const e of reached) dashed(e, patterns);
+        if (uses) for (const e of reached) usesVariable.add(e);
+        if (blurs) for (const e of reached) functions.set(e, (functions.get(e) ?? 0) + blurs);
+        if (/[~]|:has|:nth|:is|:where|:not/i.test(selector)) extra += (reached.length * all.length) / 5_000;
         if (layer) for (const e of reached) layered.add(e);
       }
     }
   }
+
+  if (held) for (const el of usesVariable) functions.set(el, (functions.get(el) ?? 0) + held * swell);
+  // What is set on a copy reaches the shapes it copies, so the shortest pattern found on one counts for every shape.
+  const copied = Math.min(Infinity, ...[...dashes].flatMap(([el, n]) => (nameOf(el) === 'use' || el.querySelector('use') ? [n] : [])));
+  const dashCost = (el: Element): number => {
+    let round = copied;
+    for (let e: Element | null = el; e; e = e.parentElement) round = Math.min(round, dashes.get(e) ?? Infinity);
+    if (round === Infinity || !/^(path|poly|line|rect|circle|ellipse)/.test(nameOf(el))) return 0;
+    const whole = Number(el.getAttribute('pathLength')), length = whole > 0 ? whole : 2 * Math.max(4, points(el)) * (longest > 0 ? Math.max(1000, farthest(el)) : farthest(el));
+    return Math.min(MAX_DASHES, length / round) / DASHES;
+  };
 
   const known = new Map<Element, number>(), running = new Set<Element>();
   const cost = (el: Element): number => {
@@ -129,8 +200,8 @@ function drawingCost(root: Element, all: Element[]): number {
     if (running.has(el)) { circle = true; return 0; }
     running.add(el);
     const name = nameOf(el), inside = [...el.children].filter(c => !ASIDE.has(nameOf(c)));
-    let n = 1;
-    if (name.startsWith('fe')) n = name === 'feturbulence' ? FILTER_STEP * (1 + Math.max(0, Number(el.getAttribute('numOctaves')) || 1)) : FILTER_STEP;
+    let n = 1 + points(el) / 20 + (dashes.size ? dashCost(el) : 0) + (functions.get(el) ?? 0) * LAYER;
+    if (name.startsWith('fe')) n = filterStep(el);
     // Laying out one long text takes time that grows with the square of its length.
     if (name === 'text') n += (el.textContent ?? '').length ** 2 / 10_000;
     if (layered.has(el) && (inside.length > 1 || name === 'use')) n += GROUP_LAYER;
@@ -140,7 +211,7 @@ function drawingCost(root: Element, all: Element[]): number {
     }
     for (const { target, once } of links.get(el) ?? []) {
       const kind = nameOf(target);
-      n += PAINTED[kind] + cost(target) * (kind === 'marker' && !once ? corners(el) : 1);
+      n += PAINTED[kind] + cost(target) * (kind === 'marker' && !once ? points(el) : 1);
     }
     running.delete(el);
     known.set(el, n);
