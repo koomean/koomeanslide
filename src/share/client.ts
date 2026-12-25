@@ -1,8 +1,9 @@
 import type { Deck, Id, ShareInfo } from '../model/types';
 import { getAssetBlob } from '../storage/assets';
 import { getDeckMeta, setShare } from '../storage/db';
-import { packDeck } from '../storage/file';
+import { packDeck, unpackDeck } from '../storage/file';
 import { toJpegThumb } from '../storage/images';
+import { forViewers } from './forViewers';
 
 /**
  * Codes from the worker: sign-in-required, not-allowed, invalid-token, portal-unavailable, google-unavailable, not-found, too-large,
@@ -98,7 +99,7 @@ export async function signOut(): Promise<void> { await send('/api/session', { me
 /* ------------------------------------------------------------- publishing */
 
 export interface PublishOptions extends TransferOptions {
-  /** JPEG for link previews; the stored thumbnail when left out */
+  /** JPEG for link previews; the stored picture of the first slide when left out and that slide is not hidden */
   thumb?: Blob;
   /** hears about pictures whose bytes are missing on this device */
   onMissing?: (id: Id) => void;
@@ -110,9 +111,9 @@ const toInfo = (share: ShareSummary, deckUpdatedAt: number): ShareInfo =>
 /** The upload already happened, so a full disk here must not hide the link. listShares() still knows it. */
 const remember = (deckId: Id, share: ShareInfo | undefined): Promise<void> => setShare(deckId, share).catch(() => {});
 
-async function uploadDeck(method: 'POST' | 'PUT', path: string, deck: Deck, options: PublishOptions): Promise<ShareInfo> {
-  const { signal, onMissing } = options, thumb = options.thumb ?? (await getDeckMeta(deck.id))?.thumb;
-  const file = await packDeck(deck, getAssetBlob, thumb, onMissing);
+async function uploadDeck(method: 'POST' | 'PUT', path: string, deck: Deck, allowCopy: boolean, options: PublishOptions): Promise<ShareInfo> {
+  const { signal, onMissing } = options, thumb = options.thumb ?? (deck.slides[0]?.hidden ? undefined : (await getDeckMeta(deck.id))?.thumb);
+  const file = await packDeck(allowCopy ? deck : forViewers(deck), getAssetBlob, thumb, onMissing);
   if (file.size > MAX_UPLOAD) throw new ApiError('too-large', 413);
   const { share } = await uploadFile<{ share: ShareSummary }>(method, path, file, options);
   const info = toInfo(share, deck.updatedAt);
@@ -123,18 +124,25 @@ async function uploadDeck(method: 'POST' | 'PUT', path: string, deck: Deck, opti
   return info;
 }
 
-/** Uploads a snapshot of the deck and remembers the link on the stored deck. */
+/** Uploads a snapshot of the deck and remembers the link on the stored deck. Notes and hidden slides go along only when copies are allowed. */
 export function publishDeck(deck: Deck, options: PublishOptions & { allowCopy?: boolean } = {}): Promise<ShareInfo> {
-  return uploadDeck('POST', `/api/shares?title=${encodeURIComponent(deck.title)}&allowCopy=${options.allowCopy ? 1 : 0}`, deck, options);
+  const { allowCopy = false } = options;
+  return uploadDeck('POST', `/api/shares?title=${encodeURIComponent(deck.title)}&allowCopy=${allowCopy ? 1 : 0}`, deck, allowCopy, options);
 }
 
-/** Replaces the snapshot behind an existing link. Throws ApiError not-found when the link was turned off elsewhere. */
-export function updateShare(deck: Deck, share: Pick<ShareInfo, 'id'>, options: PublishOptions = {}): Promise<ShareInfo> {
-  return uploadDeck('PUT', `/api/shares/${share.id}?title=${encodeURIComponent(deck.title)}`, deck, options);
+/**
+ * Replaces the snapshot behind an existing link, and sets whether copies are allowed, because that decides what is in the
+ * file. Throws ApiError not-found when the link was turned off elsewhere.
+ */
+export function updateShare(deck: Deck, { id, allowCopy }: Pick<ShareInfo, 'id' | 'allowCopy'>, options: PublishOptions = {}): Promise<ShareInfo> {
+  return uploadDeck('PUT', `/api/shares/${id}?title=${encodeURIComponent(deck.title)}&allowCopy=${allowCopy ? 1 : 0}`, deck, allowCopy, options);
 }
 
-export async function setAllowCopy(deckId: Id, share: ShareInfo, allowCopy: boolean): Promise<ShareInfo> {
-  const { share: next } = await getJson<{ share: ShareSummary }>(`/api/shares/${share.id}`, jsonBody('PATCH', { allowCopy }));
+/** Ends copying and takes notes and hidden slides out of the uploaded file. Works on that file, so newer changes to the deck stay private. */
+export async function stopCopies(deckId: Id, share: ShareInfo, options: TransferOptions = {}): Promise<ShareInfo> {
+  const { deck, blobs, thumb } = await unpackDeck(await downloadShare(share.id, { signal: options.signal }));
+  const file = await packDeck(forViewers(deck), id => blobs.get(id), thumb);
+  const { share: next } = await uploadFile<{ share: ShareSummary }>('PUT', `/api/shares/${share.id}?allowCopy=0`, file, options);
   const info = toInfo(next, share.deckUpdatedAt);
   await remember(deckId, info);
   return info;

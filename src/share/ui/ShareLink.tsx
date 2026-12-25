@@ -12,6 +12,10 @@ export async function copyText(text: string, field?: HTMLInputElement | null): P
   }
 }
 
+export const whatIsUploaded = (allowCopy: boolean): string => (allowCopy
+  ? t('Your speaker notes and hidden slides are uploaded too, because they are part of the copy.', 'โน้ตผู้พูดและสไลด์ที่ซ่อนจะถูกอัปโหลดด้วย เพราะเป็นส่วนหนึ่งของสำเนา')
+  : t('Your speaker notes and hidden slides are not uploaded. Only hidden slides that a link leads to are, without their notes.', 'โน้ตผู้พูดและสไลด์ที่ซ่อนจะไม่ถูกอัปโหลด ยกเว้นสไลด์ที่ซ่อนซึ่งมีลิงก์พาไปถึง โดยไม่มีโน้ตติดไปด้วย'));
+
 export function ShareLink({ share, title, changed, busy, onUpdate, onAllow, onStop }: {
   share: ShareInfo; title: string; changed: boolean; busy: boolean; onUpdate(): void; onAllow(v: boolean): void; onStop(): void;
 }) {
@@ -37,6 +41,7 @@ export function ShareLink({ share, title, changed, busy, onUpdate, onAllow, onSt
         {changed && <Button icon={RefreshCw} disabled={busy} onClick={onUpdate}>{t('Update the link', 'อัปเดตลิงก์')}</Button>}
       </div>
       <Switch label={t('Let people save a copy', 'ให้ผู้อื่นบันทึกสำเนาได้')} hint={t('They can open it in their own editor. Your deck does not change.', 'เปิดแก้ไขเป็นของตัวเองได้ งานของคุณไม่เปลี่ยน')} checked={share.allowCopy} disabled={busy} onChange={onAllow} />
+      <p className="ui-hint">{whatIsUploaded(share.allowCopy)}</p>
       <button type="button" className="sh-stop" disabled={busy} onClick={onStop}>{t('Stop sharing', 'หยุดแชร์')}</button>
     </div>
   );

@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ShareInfo } from '../model/types';
 import { renderThumb } from '../exporters';
 import { getDeckMeta } from '../storage/db';
-import { Button, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
+import { Button, confirm, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
 import { useEditor } from '../editor/store';
-import { ApiError, getMe, publishDeck, setAllowCopy, signOut, unpublish, updateShare, type Me } from './client';
+import { ApiError, getMe, publishDeck, signOut, stopCopies, unpublish, updateShare, type Me } from './client';
 import { askToStop, LinkList } from './ui/LinkList';
 import { isAbort, serviceProblem, shareProblem, type ServiceProblem } from './ui/problems';
-import { ShareLink } from './ui/ShareLink';
+import { ShareLink, whatIsUploaded } from './ui/ShareLink';
 import { SignIn } from './ui/SignIn';
 import './ui/share.css';
 
@@ -84,22 +84,31 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
-  const upload = async () => {
+  const upload = async (allowCopy = share?.allowCopy ?? allow) => {
     const deck = useEditor.getState().deck;
     if (!deck) return;
     const control = abort.current = new AbortController();
     let missing = 0;
     setProgress(0);
     try {
+      if (share?.allowCopy && !allowCopy) { onShare(await stopCopies(deck.id, share, { signal: control.signal, onProgress: setProgress })); return; }
       const thumb = await renderThumb(deck, Math.max(0, deck.slides.findIndex(s => !s.hidden)), 960).catch(() => undefined);
       control.signal.throwIfAborted();
       const options = { thumb, signal: control.signal, onProgress: setProgress, onMissing: () => { missing++; } };
-      onShare(share ? await updateShare(deck, share, options) : await publishDeck(deck, { ...options, allowCopy: allow }));
+      onShare(share ? await updateShare(deck, { ...share, allowCopy }, options) : await publishDeck(deck, { ...options, allowCopy }));
       if (missing) toast(t('{n} pictures or fonts are missing on this device, so the link doesn’t have them either.', 'รูปหรือฟอนต์ {n} ไฟล์ไม่มีในเครื่องนี้ ลิงก์จึงไม่มีด้วย', { n: missing }), { tone: 'error' });
     } catch (e) {
       if (share && e instanceof ApiError && e.code === 'not-found') { await unpublish(share.id, deck.id).catch(() => undefined); onShare(null); }
       onFailed(e);
     } finally { if (abort.current === control) { abort.current = null; setProgress(null); } }
+  };
+  /** What is uploaded depends on this switch, so the file is replaced with it. */
+  const changeAllow = async (v: boolean) => {
+    if (v && changed && !(await confirm({
+      title: t('Update the link as well?', 'อัปเดตลิงก์ด้วยไหม'), action: t('Update and allow copies', 'อัปเดตและให้บันทึกสำเนาได้'),
+      body: t('A saved copy includes your speaker notes and hidden slides, so the deck has to be uploaded again. Everyone with the link will then see your latest changes.', 'สำเนาจะมีโน้ตผู้พูดและสไลด์ที่ซ่อนอยู่ด้วย จึงต้องอัปโหลดงานอีกครั้ง หลังจากนั้นทุกคนที่มีลิงก์จะเห็นการแก้ไขล่าสุดของคุณ'),
+    }))) return;
+    await upload(v);
   };
   const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); } catch (e) { onFailed(e); } finally { setBusy(false); } };
 
@@ -117,7 +126,7 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
     return (
       <div className="sh-start">
         <Switch label={t('Let people save a copy', 'ให้ผู้อื่นบันทึกสำเนาได้')} hint={t('They can open it in their own editor. Your deck does not change.', 'เปิดแก้ไขเป็นของตัวเองได้ งานของคุณไม่เปลี่ยน')} checked={allow} onChange={setAllow} />
-        <p className="ui-hint">{t('Speaker notes and hidden slides are part of the copy. Later changes stay private until you update the link.', 'โน้ตผู้พูดและสไลด์ที่ซ่อนจะรวมอยู่ในสำเนาด้วย การแก้ไขหลังจากนี้จะยังไม่เผยแพร่จนกว่าคุณจะอัปเดตลิงก์')}</p>
+        <p className="ui-hint">{whatIsUploaded(allow)} {t('Later changes stay private until you update the link.', 'การแก้ไขหลังจากนี้จะยังไม่เผยแพร่จนกว่าคุณจะอัปเดตลิงก์')}</p>
         <Button variant="primary" block onClick={() => { void upload(); }}>{t('Upload and make a link', 'อัปโหลดและสร้างลิงก์')}</Button>
       </div>
     );
@@ -125,7 +134,7 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
   const deckId = useEditor.getState().deck?.id;
   return (
     <ShareLink share={share} title={title} changed={changed} busy={busy} onUpdate={() => { void upload(); }}
-      onAllow={v => { void run(async () => { if (deckId) onShare(await setAllowCopy(deckId, share, v)); }); }}
+      onAllow={v => { void changeAllow(v); }}
       onStop={() => { void run(async () => { if (await askToStop(title)) { await unpublish(share.id, deckId); onShare(null); toast(t('The link no longer works.', 'ลิงก์ใช้ไม่ได้แล้ว')); } }); }} />
   );
 }

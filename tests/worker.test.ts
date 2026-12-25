@@ -201,8 +201,11 @@ describe('shares', () => {
     expect([thumb.headers.get('Content-Type'), new Uint8Array(await thumb.arrayBuffer())]).toEqual(['image/jpeg', jpeg]);
     expect(env.DECKS.objects.size).toBe(2);
 
-    const patched = await call(`/api/shares/${share.id}`, { method: 'PATCH', body: '{"allowCopy":false}', cookie });
-    expect(await patched.json()).toMatchObject({ share: { allowCopy: false, hasThumb: true } });
+    const closed = await call(`/api/shares/${share.id}?allowCopy=0`, { method: 'PUT', body: file, cookie });
+    expect(await closed.json()).toMatchObject({ share: { title: 'แผน', allowCopy: false, hasThumb: true } });
+    expect(await (await call(`/api/shares/${share.id}?allowCopy=1`, { method: 'PUT', body: file, cookie })).json()).toMatchObject({ share: { allowCopy: true } });
+    // The file and the switch change together or not at all.
+    expect((await call(`/api/shares/${share.id}`, { method: 'PATCH', body: '{"allowCopy":false}', cookie })).status).toBe(405);
 
     expect((await call(`/api/shares/${share.id}`, { method: 'DELETE', cookie })).status).toBe(204);
     expect(env.DECKS.objects.size).toBe(0);
@@ -273,7 +276,7 @@ describe('shares', () => {
 
   it('are out of reach for everyone else', async () => {
     const mine = await signIn(), share = await publish(mine), stranger = await signIn({ sub: '99' }), url = `/api/shares/${share.id}`, file = await deckFile();
-    const tries: [string, Call][] = [[url, { method: 'PUT', body: file }], [url, { method: 'PATCH', body: '{"allowCopy":false}' }], [url, { method: 'DELETE' }], [`${url}/thumb`, { method: 'PUT', body: new Uint8Array([0xff, 0xd8, 0xff, 0]) }]];
+    const tries: [string, Call][] = [[url, { method: 'PUT', body: file }], [`${url}?allowCopy=1`, { method: 'PUT', body: file }], [url, { method: 'DELETE' }], [`${url}/thumb`, { method: 'PUT', body: new Uint8Array([0xff, 0xd8, 0xff, 0]) }]];
     for (const [path, options] of tries) {
       expect(await errorOf(await call(path, { ...options, cookie: stranger }))).toEqual([404, 'not-found']);
       expect(await errorOf(await call(path, options))).toEqual([401, 'sign-in-required']);

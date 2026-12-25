@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeDeck } from '../src/model/factory';
-import { ApiError, downloadShare, getMe, listShares, publishDeck, setAllowCopy, signIn, unpublish, updateShare } from '../src/share/client';
-import { unpackDeck } from '../src/storage/file';
+import { makeDeck, makeSlide, makeText, makeTextElement } from '../src/model/factory';
+import { ApiError, downloadShare, getMe, listShares, publishDeck, signIn, stopCopies, unpublish, updateShare } from '../src/share/client';
+import { forViewers } from '../src/share/forViewers';
+import { packDeck, unpackDeck } from '../src/storage/file';
 
 const { setShare, getDeckMeta } = vi.hoisted(() => ({ setShare: vi.fn(async () => {}), getDeckMeta: vi.fn(async (): Promise<{ thumb?: Blob } | null> => null) }));
 vi.mock('../src/storage/db', () => ({ setShare, getDeckMeta }));
@@ -84,14 +85,59 @@ describe('publishing', () => {
 
   it('changes and turns off a link', async () => {
     const share = { ...summary, deckUpdatedAt: 7 };
-    fetchMock.mockResolvedValueOnce(Response.json({ share: { ...summary, allowCopy: false } }));
-    expect(await setAllowCopy('d', share, false)).toMatchObject({ allowCopy: false, deckUpdatedAt: 7 });
+    FakeXhr.reply = { status: 200, text: JSON.stringify({ share: { ...summary, allowCopy: false } }) };
+    fetchMock.mockResolvedValueOnce(new Response(await packDeck(makeDeck(), () => undefined)));
+    expect(await stopCopies('d', share)).toMatchObject({ allowCopy: false, deckUpdatedAt: 7 });
     fetchMock.mockResolvedValueOnce(Response.json({ error: 'not-found' }, { status: 404 }));
     await unpublish(summary.id, 'd');
     expect(setShare).toHaveBeenLastCalledWith('d', undefined);
     fetchMock.mockResolvedValueOnce(Response.json({ error: 'sign-in-required' }, { status: 401 }));
     expect(await failed(unpublish(summary.id, 'd'))).toEqual(['sign-in-required', 401]);
     expect(setShare).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('what a link holds', () => {
+  const box = (link?: string) => makeTextElement(makeText('x'), 0, 0, 9, 9, link ? { link: { type: 'slide', slideId: link } } : {});
+  const deck = makeDeck({
+    title: 'Plan', slides: [
+      makeSlide({ id: 'draft', hidden: true, notes: 'n1' }), makeSlide({ id: 'a', notes: 'n2', elements: [box('extra')] }), makeSlide({ id: 'b', notes: 'n3' }),
+      makeSlide({ id: 'extra', hidden: true, notes: 'n4', elements: [box('deeper'), box('a')] }), makeSlide({ id: 'deeper', hidden: true, notes: 'n5', elements: [box('extra')] }), makeSlide({ id: 'old', hidden: true, notes: 'n6', elements: [box('draft')] }),
+    ],
+  });
+  const uploaded = async () => { const { deck: got } = await unpackDeck(FakeXhr.last.body!); return [got.slides.length, got.slides.map(s => s.notes).join(''), got.slides.filter(s => s.hidden).length]; };
+
+  it('leaves out notes and hidden slides unless a link leads there', () => {
+    expect(forViewers(deck).slides.map(s => [s.id, s.hidden, s.notes])).toEqual([['a', false, ''], ['b', false, ''], ['extra', true, ''], ['deeper', true, '']]);
+    expect(deck.slides[1].notes).toBe('n2');
+    expect(forViewers({ ...deck, slides: [deck.slides[0], deck.slides[5]] }).slides.map(s => s.id)).toEqual(['draft']);   // the link shows this one
+  });
+
+  it('follows the switch', async () => {
+    await publishDeck(deck);
+    expect(await uploaded()).toEqual([4, '', 2]);
+    await publishDeck(deck, { allowCopy: true });
+    expect(await uploaded()).toEqual([6, 'n1n2n3n4n5n6', 4]);
+    await updateShare(deck, { id: 'x', allowCopy: false });
+    expect([await uploaded(), FakeXhr.last.url]).toEqual([[4, '', 2], '/api/shares/x?title=Plan&allowCopy=0']);
+    await updateShare(deck, { id: 'x', allowCopy: true });
+    expect([await uploaded(), FakeXhr.last.url]).toEqual([[6, 'n1n2n3n4n5n6', 4], '/api/shares/x?title=Plan&allowCopy=1']);
+  });
+
+  it('works on the uploaded file when copies end, so newer changes stay private', async () => {
+    const published = { ...deck, slides: deck.slides.slice(0, 2) };
+    fetchMock.mockResolvedValueOnce(new Response(await packDeck(published, () => undefined)));
+    await stopCopies(deck.id, { ...summary, deckUpdatedAt: 7 });
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/public/${summary.id}/file`);
+    expect([FakeXhr.last.method, FakeXhr.last.url]).toEqual(['PUT', `/api/shares/${summary.id}?allowCopy=0`]);
+    expect(await uploaded()).toEqual([1, '', 0]);
+  });
+
+  it('never shows a hidden first slide as the preview picture', async () => {
+    getDeckMeta.mockResolvedValue({ thumb: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])]) });
+    await publishDeck(deck);
+    expect((await unpackDeck(FakeXhr.last.body!)).thumb).toBeUndefined();
+    getDeckMeta.mockResolvedValue(null);
   });
 });
 

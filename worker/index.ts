@@ -3,7 +3,7 @@ import type { Env } from './env';
 import { HttpError, json, notFound, PAGE_HEADERS } from './http';
 import { publicFile, publicInfo, sharePage } from './public';
 import { me, signIn, signOut } from './session';
-import { createShare, deleteShare, listShares, patchShare, putThumb, replaceShare } from './shares';
+import { createShare, deleteShare, listShares, putThumb, replaceShare } from './shares';
 
 type Handler = (request: Request, env: Env, id: string) => Promise<Response>;
 
@@ -11,7 +11,7 @@ const ROUTES: [pattern: RegExp, methods: Record<string, Handler>][] = [
   [/^\/api\/me$/, { GET: me }],
   [/^\/api\/session$/, { POST: signIn, DELETE: signOut }],
   [/^\/api\/shares$/, { GET: listShares, POST: createShare }],
-  [/^\/api\/shares\/([A-Za-z0-9]{22})$/, { PUT: replaceShare, PATCH: patchShare, DELETE: deleteShare }],
+  [/^\/api\/shares\/([A-Za-z0-9]{22})$/, { PUT: replaceShare, DELETE: deleteShare }],
   [/^\/api\/shares\/([A-Za-z0-9]{22})\/thumb$/, { PUT: putThumb }],
   [/^\/api\/public\/([A-Za-z0-9]{22})$/, { GET: publicInfo }],
   [/^\/api\/public\/([A-Za-z0-9]{22})\/(file)$/, { GET: (request, env, id) => publicFile(request, env, id, 'file') }],

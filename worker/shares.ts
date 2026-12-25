@@ -1,6 +1,6 @@
 import { randomId } from './crypto';
 import { siteOrigin, type Env } from './env';
-import { checkOrigin, cleanText, empty, HttpError, json, limit, notFound, readBody, readJson } from './http';
+import { checkOrigin, cleanText, empty, HttpError, json, limit, notFound, readBody } from './http';
 import { requireSharer, type Session } from './session';
 
 const DECK_MIME = 'application/vnd.koomean.slide+zip';
@@ -137,31 +137,23 @@ export async function createShare(request: Request, env: Env): Promise<Response>
   return json({ share: summary(row, env, request) }, 201);
 }
 
+/** Without allowCopy or title they stay as they are. The app sends allowCopy along, because it decides what is in the file. */
 export async function replaceShare(request: Request, env: Env, id: string): Promise<Response> {
-  const session = await sharer(request, env), title = new URL(request.url).searchParams.get('title');
+  const session = await sharer(request, env), query = new URL(request.url).searchParams, title = query.get('title'), copy = query.get('allowCopy');
   await ownShare(id, session, env);
   const key = `decks/${id}/${randomId(12)}`;
   const { row, old } = await upload(request, env, key, async size => {
     // Reading the old key inside the batch gives the file that this update really replaces, even with two at once.
     const [before, after] = await env.DB.batch<ShareRow>([
       env.DB.prepare('SELECT * FROM shares WHERE id = ? AND owner = ?').bind(id, session.owner),
-      env.DB.prepare('UPDATE shares SET file_key = ?1, size = ?2, author = ?3, title = COALESCE(?4, title), updated_at = ?5 WHERE id = ?6 AND owner = ?7 RETURNING *')
-        .bind(key, size, session.name, title === null ? null : cleanText(title, 200), Date.now(), id, session.owner),
+      env.DB.prepare('UPDATE shares SET file_key = ?1, size = ?2, author = ?3, title = COALESCE(?4, title), updated_at = ?5, allow_copy = COALESCE(?8, allow_copy) WHERE id = ?6 AND owner = ?7 RETURNING *')
+        .bind(key, size, session.name, title === null ? null : cleanText(title, 200), Date.now(), id, session.owner, copy === null ? null : copy === '1' ? 1 : 0),
       release(key, env),
     ]);
     if (!after.results[0]) throw notFound();   // turned off while the file was on its way
     return { row: after.results[0], old: before.results[0].file_key };
   });
   await discard([old], env);
-  return json({ share: summary(row, env, request) });
-}
-
-export async function patchShare(request: Request, env: Env, id: string): Promise<Response> {
-  const session = await sharer(request, env), { allowCopy } = await readJson(request);
-  if (typeof allowCopy !== 'boolean') throw new HttpError(400, 'bad-request');
-  const row = await env.DB.prepare('UPDATE shares SET allow_copy = ? WHERE id = ? AND owner = ? RETURNING *')
-    .bind(allowCopy ? 1 : 0, id, session.owner).first<ShareRow>();
-  if (!row) throw notFound();
   return json({ share: summary(row, env, request) });
 }
 
