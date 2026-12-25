@@ -9,7 +9,8 @@ import { useCanvas } from './canvasStore';
 export const MIN_ZOOM = 0.1, MAX_ZOOM = 8;
 export const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 
-interface Size { w: number; h: number }
+/** cover: px on the right that lie under a panel */
+interface Size { w: number; h: number; cover?: number }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const clampZoom = (z: number): number => clamp(Number.isFinite(z) ? z : 1, MIN_ZOOM, MAX_ZOOM);
 
@@ -30,7 +31,13 @@ export const originOf = (view: View, canvas: Size, slide: Size): Pt => ({
 export function clampPan(x: number, y: number, zoom: number, canvas: Size, slide: Size): Pt {
   const reach = (view: number, size: number) => Math.max(0, (size * zoom - view) / 2) + view * 0.38;
   const rx = reach(canvas.w, slide.w), ry = reach(canvas.h, slide.h);
-  return { x: clamp(x, -rx, rx), y: clamp(y, -ry, ry) };
+  return { x: clamp(x, -rx - (canvas.cover ?? 0), rx), y: clamp(y, -ry, ry) };
+}
+
+/** Pan that brings an area of the slide out from under the panel on the right, as far as its left edge allows. */
+export function besideCover(view: View, area: Rect, canvas: Size, slide: Size): number {
+  const gap = 16, left = originOf(view, canvas, slide).x + area.x * view.zoom, hidden = left + area.w * view.zoom + gap - (canvas.w - (canvas.cover ?? 0));
+  return view.x - Math.max(0, Math.min(hidden, left - gap));
 }
 
 /** Pan that keeps the slide point under `at` (canvas px) in place while the zoom changes. */
@@ -66,10 +73,10 @@ export function panBy(dx: number, dy: number): void {
 }
 /** Shows an area of the slide as large as fits, up to `max` zoom. */
 export function showRect(rect: Rect, max = 2): void {
-  const { canvas, slide } = now();
-  const zoom = clamp(Math.min((canvas.w - 32) / Math.max(1, rect.w), (canvas.h - 32) / Math.max(1, rect.h)), fitZoom(canvas, slide), max);
+  const { canvas, slide } = now(), cover = canvas.cover ?? 0;
+  const zoom = clamp(Math.min((canvas.w - cover - 32) / Math.max(1, rect.w), (canvas.h - 32) / Math.max(1, rect.h)), fitZoom(canvas, slide), max);
   const cx = rect.x + rect.w / 2 - slide.w / 2, cy = rect.y + rect.h / 2 - slide.h / 2;
-  setView({ zoom, fit: false, ...clampPan(-cx * zoom, -cy * zoom, zoom, canvas, slide) });
+  setView({ zoom, fit: false, ...clampPan(-cx * zoom - cover / 2, -cy * zoom, zoom, canvas, slide) });
 }
 
 /** Moves closer to an area for a while. Returns the way back, which does nothing once someone has moved the view since. */

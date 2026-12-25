@@ -35,7 +35,7 @@ function Bar() {
   const count = locked ? 3 : 4 + (first ? 1 : 0) + (one?.type === 'shape' ? 1 : 0), width = count * 42 + 10;
   // Above the selection, clear of the handles. The rotate handle hangs below, so underneath there has to be more room.
   const above = a.y - HEIGHT - 20, below = b.y + 72, top = above > 6 ? above : below + HEIGHT < view.canvas.h - 6 ? below : Math.max(6, Math.min(view.canvas.h - HEIGHT - 6, a.y + 14));
-  const left = Math.max(6, Math.min(view.canvas.w - width - 6, (a.x + b.x) / 2 - width / 2));
+  const left = Math.max(6, Math.min(view.canvas.w - (view.canvas.cover ?? 0) - width - 6, (a.x + b.x) / 2 - width / 2));
   return (
     <div className="cv-touchbar ui-motion" style={{ left, top }} role="toolbar" aria-label={t('Selection', 'สิ่งที่เลือก')}>
       {first && <IconButton icon={first.icon} label={first.label} onClick={first.run} />}

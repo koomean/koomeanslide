@@ -7,8 +7,8 @@ import type { Guide } from './snap';
 export type Busy = 'pan' | 'move' | 'resize' | 'rotate' | 'skew' | 'marquee' | 'draw' | 'adjust' | 'line';
 
 export interface CanvasState {
-  /** size of the canvas in screen px */
-  size: { w: number; h: number };
+  /** size of the canvas in screen px, and how much of its right side a panel covers */
+  size: { w: number; h: number; cover?: number };
   /** the drag that is running */
   busy: Busy | null;
   guides: Guide[];

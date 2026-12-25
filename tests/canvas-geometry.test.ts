@@ -12,7 +12,7 @@ import { lineEnds, moveLineEnd, setLineEnds, straighten } from '../src/editor/ca
 import { snapBox, snapPoint, snapTargets } from '../src/editor/canvas/snap';
 import { locate } from '../src/editor/canvas/tree';
 import { toStretched } from '../src/editor/canvas/text/stretch';
-import { fitZoom, originOf, zoomedView } from '../src/editor/canvas/view';
+import { besideCover, clampPan, fitZoom, originOf, zoomedView } from '../src/editor/canvas/view';
 import { cropOf, draftOf, panPicture, resizeFrame, zoomOf, zoomPicture } from '../src/editor/canvas/tools/crop';
 import { outlineOf, writeOutline } from '../src/editor/canvas/tools/nodes';
 
@@ -198,6 +198,15 @@ describe('view', () => {
     expect(apart(under(view), under(next))).toBeLessThan(1e-6);
     expect(next.fit).toBe(false);
     expect(zoomedView(view, 99, at, canvas, slide).zoom).toBe(8);
+  });
+  it('brings what is selected out from under a panel, but never pushes its left edge off the canvas', () => {
+    const covered = { w: 628, h: 1084, cover: 320 }, view = { zoom: 0.4, x: 0, y: 0, fit: true };
+    const edges = (area: { x: number; y: number; w: number; h: number }) => { const o = originOf({ ...view, x: besideCover(view, area, covered, slide) }, covered, slide); return [o.x + area.x * 0.4, o.x + (area.x + area.w) * 0.4].map(Math.round); };
+    expect(besideCover(view, { x: 40, y: 0, w: 300, h: 100 }, covered, slide)).toBe(0);
+    expect(edges({ x: 900, y: 0, w: 380, h: 720 })).toEqual([140, 292]);
+    expect(edges({ x: 100, y: 0, w: 1100, h: 100 })[0]).toBe(16);
+    const far = besideCover(view, { x: 900, y: 0, w: 380, h: 720 }, covered, slide);
+    expect(clampPan(far, 0, 0.4, covered, slide).x).toBe(far);
   });
 });
 

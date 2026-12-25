@@ -140,7 +140,7 @@ function useStageSize(root: HTMLElement | null): void {
     const read = () => {
       const w = root.clientWidth, h = root.clientHeight, { size } = useCanvas.getState();
       if (!w || !h || (size.w === w && size.h === h)) return;
-      useCanvas.setState({ size: { w, h } });
+      useCanvas.setState({ size: { ...size, w, h } });
       if (useEditor.getState().view.fit) fitView();
     };
     read();
