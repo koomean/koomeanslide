@@ -5,6 +5,7 @@ import type {
   Geometry, Glass, GradientStop, Id, ImageFilters, Keyframe, MotionPath, Paint, Paragraph, PathNode, Pt, Rect, Repeat, Run, Shadow, Slide,
   SlideElement, Stroke, SubPath, TextBody, TextCurve, TextEffects, TextSplit, TextStyle, Theme, Track, Transition, TransitionType,
 } from './types';
+import { elementBounds, unionRects } from './transform';
 
 export type DeckErrorCode =
   /** the file or object is not a Koo Mean Slide deck */
@@ -294,8 +295,6 @@ function readLink(v: unknown, ctx: SlideContext): ElementBase['link'] {
 const BLENDS: Record<NonNullable<ElementBase['blend']>, 1> =
   { normal: 1, multiply: 1, screen: 1, overlay: 1, darken: 1, lighten: 1, 'color-dodge': 1, 'soft-light': 1 };
 
-/** In square px, about forty slides. */
-const MAX_BLURRED = 40_000_000;
 const readShadow = (r: Raw): Shadow => ({
   dx: num(r.dx, -10000, 10000, 0), dy: num(r.dy, -10000, 10000, 0), blur: num(r.blur, 0, 2000, 0), spread: num(r.spread, -2000, 2000, 0), color: color(r.color, '#00000066'),
 });
@@ -315,11 +314,9 @@ function readBase(r: Raw, name: string, ctx: SlideContext): ElementBase {
     rotation: num(r.rotation, -36000, 36000, 0), skewX: num(r.skewX, -89, 89, 0), skewY: num(r.skewY, -89, 89, 0),
     flipX: bool(r.flipX), flipY: bool(r.flipY), opacity: num(r.opacity, 0, 1, 1), locked: bool(r.locked), hidden: bool(r.hidden), morphKey,
   };
-  // Blurring takes time by the pixel. On something many times larger than a slide it would stop the whole page.
-  const vast = base.w * base.h > MAX_BLURRED;
-  if (isObj(r.shadow)) base.shadow = { ...readShadow(r.shadow), ...(vast && { blur: 0 }) };
-  if (isObj(r.glass)) base.glass = { ...readGlass(r.glass), ...(vast && { blur: 0 }) };
-  if (!vast) put(base, 'blur', optNum(r.blur, 0, 500));
+  if (isObj(r.shadow)) base.shadow = readShadow(r.shadow);
+  if (isObj(r.glass)) base.glass = readGlass(r.glass);
+  put(base, 'blur', optNum(r.blur, 0, 500));
   if (r.blend !== undefined) base.blend = pick(r.blend, BLENDS, 'normal');
   put(base, 'link', readLink(r.link, ctx));
   if (typeof r.alt === 'string') base.alt = clean(r.alt, 2000);
@@ -350,9 +347,37 @@ function readElements(v: unknown, ctx: SlideContext, depth: number): SlideElemen
   for (const r of list(v)) {
     if (++ctx.count > LIMITS.elementsPerSlide) throw new DeckError('too-large', 'elements');
     const el = isObj(r) ? readElement(r, ctx, depth) : undefined;
-    if (el) out.push(el);
+    if (el) out.push(calm(el));
   }
   return out;
+}
+
+/** In square px, about forty slides. */
+const MAX_BLURRED = 40_000_000;
+const textOf = (el: SlideElement): TextBody | undefined => (el.type === 'text' || el.type === 'shape' ? el.text : undefined);
+
+/** About how much an element covers, with what it draws past its box. */
+function areaOf(el: SlideElement): number {
+  let { w, h } = el;
+  if (el.type === 'line') { const at = [el.a, el.b, el.c1, el.c2].filter(p => p !== undefined), xs = at.map(p => p.x), ys = at.map(p => p.y); w = Math.max(...xs) - Math.min(...xs); h = Math.max(...ys) - Math.min(...ys); }
+  if (el.type === 'group' && el.children.length) { const box = unionRects(el.children.map(c => elementBounds(c))); w = Math.max(w, box.w); h = Math.max(h, box.h); }
+  const more = 2 * (Math.max(0, el.shadow?.spread ?? 0) + ('stroke' in el ? el.stroke?.width ?? 0 : 0)), text = textOf(el);
+  // Text may run out of its box. No letter is wider than it is high.
+  const words = text ? text.paragraphs.flatMap(p => p.runs).reduce((sum, r) => sum + r.text.length * (r.style?.size ?? text.style.size) ** 2, 0) : 0;
+  return Math.max((w + more) * (h + more), words);
+}
+
+/** Blurring takes time by the pixel. On something many times larger than a slide it would stop the whole page, so it is left out. */
+function calm(el: SlideElement): SlideElement {
+  if (areaOf(el) <= MAX_BLURRED) return el;
+  delete el.blur;
+  if (el.shadow) el.shadow.blur = 0;
+  if (el.glass) el.glass.blur = 0;
+  if (el.type === 'image') el.filters.blur = 0;
+  const effects = textOf(el)?.effects;
+  if (effects?.shadow) effects.shadow.blur = 0;
+  delete effects?.neon;
+  return el;
 }
 
 function readElement(r: Raw, ctx: SlideContext, depth: number): SlideElement | undefined {
@@ -429,7 +454,7 @@ function readTracks(v: unknown): Track[] {
     if (typeof r.prop !== 'string' || !Object.hasOwn(PROPS, r.prop)) continue;
     const prop = r.prop as AnimProp, keys: Keyframe[] = [];
     for (const k of capped(r.keys, LIMITS.keys, 'keyframes').filter(isObj)) {
-      const value = PROPS[prop] === 'color' ? (isColor(k.value) ? k.value : undefined) : optNum(k.value, -COORD, COORD);
+      const value = PROPS[prop] === 'color' ? (isColor(k.value) ? k.value : undefined) : prop === 'blur' ? optNum(k.value, 0, 500) : optNum(k.value, -COORD, COORD);
       if (value === undefined) continue;
       const key: Keyframe = { at: num(k.at, 0, 1, 0), value };
       put(key, 'easing', readEasing(k.easing));

@@ -50,6 +50,13 @@ describe('pictures that would hold up the browser', () => {
     ['dashes from a sheet', svg(`<style>g{stroke-dasharray:1e-5}</style><g>${'<circle r="200"/>'.repeat(20)}</g>`)],
     ['dashes that come with an animation', svg('<path d="M0 0L400 400"><animate attributeName="stroke-dasharray" values="5;.00001"/></path>'.repeat(20))],
     ['a short line that is called endless', svg('<path pathLength="1e9" d="M0 0L4 4" stroke-dasharray="1"/>'.repeat(20))],
+    ['dashes on shapes sized by a style', svg('<rect style="width:9e5px;height:9e5px;stroke-dasharray:.01"/>'.repeat(20))],
+    ['dashes on shapes sized in percent', svg('<rect width="100%" height="100%" stroke-dasharray=".0001"/>'.repeat(20), 'viewBox="0 0 800 800"')],
+    ['dashes on shapes that an animation stretches', svg('<circle r="1" stroke-dasharray=".001"><set attributeName="r" to="9999"/></circle>'.repeat(20))],
+    ['dashes around letters', svg(`<text stroke-dasharray=".001">${'letters '.repeat(200)}</text>`)],
+    ['blurs beside a variable', svg(`<g style="--a:1;filter:${'blur(9px) '.repeat(200)}"/>`.repeat(25))],
+    ['wide outlines in a small drawing', svg(`<filter id="f"><feMorphology radius="2"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`, 'viewBox="0 0 8 8"')],
+    ['wide outlines measured by the shape', svg(`<filter id="f" primitiveUnits="objectBoundingBox"><feMorphology radius=".3"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`)],
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
     ['patterns in the steps of an animation', nested['pattern in a style sheet'](8).replace('.p7{', '@keyframes k{from{').replace(/(from\{fill:url\("#a7"\)\})/, '$1}.p7{animation:k 1s}')],
@@ -75,6 +82,7 @@ describe('pictures that would hold up the browser', () => {
       arrows: svg(`<marker id="Arrow"><path d="M0 0L5-5"/></marker>${`<path marker-end="url(#Arrow)" d="M0 0${'l1 1'.repeat(2000)}"/>`.repeat(300)}`),
       map: svg(times(30_000, i => `<path d="M${i} 0l5 3-2 6z"/>`)),
       'dashed roads': svg(`<style>.road{fill:none;stroke-dasharray:4 2}</style>${`<path class="road" d="M12 700${'L640 310'.repeat(20)}"/>`.repeat(1500)}<path d="M0 0L9 9" pathLength="1" stroke-dasharray="1"/>`),
+      'shadows with a spread': svg(times(12, i => `<filter id="s${i}"><feMorphology radius="4" operator="dilate" in="SourceAlpha"/><feGaussianBlur stdDeviation="8"/></filter><rect x="${i * 30}" width="200" height="90" filter="url(#s${i})"/>`)),
       'one blur in a variable': svg(`<style>:root{--soft:blur(4px);--ink:#123}.a{filter:var(--soft);fill:var(--ink)}</style>${'<path class="a" d="M0 0h9"/>'.repeat(300)}`),
     };
     for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');

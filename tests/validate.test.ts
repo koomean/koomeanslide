@@ -249,3 +249,26 @@ describe('fuzz', () => {
     expect(accepted).toBeGreaterThan(1500);
   });
 });
+
+describe('blurs on something many times larger than a slide', () => {
+  const soft = { shadow: { dx: 0, dy: 0, blur: 90, spread: 0, color: '#000000' }, glass: { blur: 40, tint: '#ffffff33', saturation: 1, edge: 0 }, blur: 60 };
+  const read = (el: SlideElement): SlideElement => validateDeck(makeDeck({ slides: [makeSlide({ elements: [el] })] })).slides[0].elements[0];
+  const vast = 20_000;
+  it.each<[string, SlideElement]>([
+    ['a shape', presetShape('rect', 0, 0, vast, vast, soft)],
+    ['a line with a small box', { ...makeLine({ x: 0, y: 0 }, { x: vast, y: vast }, soft), w: 5, h: 5 }],
+    ['a small group around it', { ...makeGroup([presetShape('rect', 0, 0, vast, vast)], 0, 0, 10, 10), ...soft }],
+    ['letters that run out of their box', makeTextElement(makeText('A'.repeat(300), { size: 3000 }, {}, { effects: { shadow: { dx: 0, dy: 0, blur: 90, color: '#000000' }, neon: { color: '#ff0000', intensity: 1 } } }), 0, 0, 50, 50, soft)],
+    ['a picture', makeImage(PIC, 0, 0, vast, vast, { ...soft, filters: { ...makeImage(PIC, 0, 0, 1, 1).filters, blur: 50 } })],
+  ])('are left out: %s', (_name, el) => {
+    const got = read(el);
+    expect([got.blur, got.shadow?.blur, got.glass?.blur]).toEqual([undefined, 0, 0]);
+    if (got.type === 'image') expect(got.filters.blur).toBe(0);
+    if (got.type === 'text') expect([got.text.effects.shadow?.blur, got.text.effects.neon]).toEqual([0, undefined]);
+  });
+  it('stay on everything of an ordinary size', () => {
+    for (const el of [presetShape('rect', 0, 0, 2560, 1440, soft), makeLine({ x: 0, y: 0 }, { x: 2000, y: 900 }, soft), makeTextElement(makeText('ข้อความ '.repeat(300), { size: 40 }), 0, 0, 900, 900, soft)]) {
+      expect(read(el)).toMatchObject(soft);
+    }
+  });
+});

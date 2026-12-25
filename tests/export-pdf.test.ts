@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Deck, Slide, SlideElement } from '../src/model/types';
 import { makeAnimation, makeDeck, makeGroup, makeImage, makeShape, makeSlide, makeText, makeTextElement } from '../src/model/factory';
 import { exportPdf } from '../src/exporters';
+import { textsUnder } from '../src/exporters/covered';
 import { textLines } from '../src/exporters/textLayer';
 import { importPdf } from '../src/importers/pdf';
 
@@ -86,6 +87,13 @@ describe('text in an exported PDF', () => {
     const [{ lines }] = (await open(deck)).pages;
     expect(lines.map(l => l.replace(/ +/g, ' '))).toEqual(['On top of a panel', 'Name: , town: open', 'Marked with a pen', 'Under a frame', 'Label']);
     expect(painted).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks closer where only a shadow reaches a text', () => {
+    const text = line('Beside a box', 40), box = (over: Partial<SlideElement>) => makeShape({ kind: 'preset', preset: 'rect', adj: {} }, 100, 160, 300, 100, over as never);
+    const under = (over: Partial<SlideElement>) => { const elements = [text, box(over)]; return textsUnder(makeSlide({ elements }), textLines(deckOf(elements), makeSlide({ elements }))).size; };
+    expect(under({})).toBe(0);
+    expect(under({ shadow: { dx: 0, dy: -100, blur: 0, spread: 0, color: '#000000' } })).toBe(1);
   });
 
   it('draws nothing again when no text is covered', async () => {

@@ -45,6 +45,10 @@ describe('keySlide', () => {
     const [first] = keySlide(deck, slide).elements;
     expect(first.type === 'group' && first.children.map(c => c.id)).toEqual(['in']);
   });
+  it('does not count what nobody ever sees', () => {
+    const slide = makeSlide({ elements: [box('a'), box('b'), box('ghost', { hidden: true })], animations: [enter('ghost', together), leave('b'), leave('ghost', together)] });
+    expect(ids(keySlide(deck, slide)).filter(id => id !== 'ghost')).toEqual(['a', 'b']);
+  });
   it('rests loops instead of stopping them halfway', () => {
     const slide = makeSlide({ elements: [box('a')], animations: [makeAnimation('a', { start: together, cls: 'emphasis', effect: 'spin', repeat: { mode: 'until-slide-end' } })] });
     expect(keySlide(deck, slide)).toBe(slide);

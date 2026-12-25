@@ -257,6 +257,15 @@ describe('files that are not what they seem', () => {
     expect(() => validateDeck(structuredClone(deck))).not.toThrow();
   });
 
+  it('counts groups and what is in them towards that limit', async () => {
+    const shape = sp({ props: `${xfrm(0, 0, 1, 1)}${geom('rect')}${fill('000000')}` }), group = `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="3" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9" cy="9"/><a:chOff x="0" y="0"/><a:chExt cx="9" cy="9"/></a:xfrm></p:grpSpPr>${shape.repeat(3)}</p:grpSp>`;
+    const { els, codes, deck } = await one(group.repeat(600));
+    expect(codes).toEqual(['elements-limit']);
+    expect(els.length).toBeGreaterThan(450);
+    expect(els.reduce((n, e) => n + 1 + (e as GroupElement).children.length, 0)).toBeLessThanOrEqual(2000);
+    expect(() => validateDeck(structuredClone(deck))).not.toThrow();
+  });
+
   it('leaves out a slide with millions of tags, whatever its file size, and opens the rest', async () => {
     const parsed: number[] = [], real = DOMParser.prototype.parseFromString;
     const spy = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (this: DOMParser, text, type) { parsed.push(text.length); return real.call(this, text, type); });

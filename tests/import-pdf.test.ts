@@ -214,6 +214,12 @@ describe('pages', () => {
     expect(els[0].link).toEqual({ type: 'url', url: 'https://example.com/' });
   });
 
+  it('stops at once when it is called off', async () => {
+    const control = new AbortController(), s = store(), file = make(doc => { for (let i = 0; i < 6; i++) { doc.text('page', 50, 50); doc.addPage([960, 540], 'landscape'); } }), seen: number[] = [];
+    await expect(importPdf(file, 'editable', f => { seen.push(f); if (seen.length === 2) control.abort(); }, { ...deps, addImage: s.addImage, signal: control.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(seen.length).toBeLessThan(4);
+  });
+
   it('names what is wrong with a file', async () => {
     const code = async (file: Blob) => { try { await read(file); return 'read'; } catch (e) { return e instanceof ImportError ? e.code : String(e); } };
     expect(await code(new Blob(['no pdf']))).toBe('not-a-pdf');

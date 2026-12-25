@@ -6,7 +6,7 @@ import { copyTitle } from '../src/storage/db';
 import { AssetError } from '../src/storage/errors';
 import { readFont } from '../src/storage/fontfile';
 import { sniffImage } from '../src/storage/images';
-import { sanitizeSvg } from '../src/storage/svg';
+import { decodeSvg, sanitizeSvg } from '../src/storage/svg';
 
 beforeAll(() => {
   const win = new Window();
@@ -63,6 +63,14 @@ describe('sanitizeSvg', () => {
     expect(sanitizeSvg(wrap('', 'viewBox="0 0 4 2" width="100"'))).toMatchObject({ w: 100, h: 50 });
   });
 
+  it('reads files in other encodings and writes them anew in UTF-8', () => {
+    const source = `<?xml version="1.0" encoding="windows-874"?>${wrap('<text>\u0e01</text>')}`, raw = Uint8Array.from(source, c => (c === '\u0e01' ? 0xa1 : c.charCodeAt(0)));
+    const text = decodeSvg(raw), clean = sanitizeSvg(text);
+    expect(clean.changed).toBe(true);
+    expect(clean.text).toContain('\u0e01');
+    expect(clean.text).not.toContain('windows-874');
+    expect(decodeSvg(bytes('<?xml version="1.0" encoding="no-such"?><svg/>'))).toContain('<svg/>');
+  });
   it('refuses what is not SVG', () => {
     for (const bad of ['<html/>', '<svg/>', '', wrap('').replace('</svg>', '')]) expect(() => sanitizeSvg(bad), bad).toThrow(AssetError);
   });

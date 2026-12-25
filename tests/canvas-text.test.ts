@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { makeDeck, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
+import { makeDeck, makeGroup, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import type { Paragraph, SlideElement } from '../src/model/types';
 import { currentSlide, mutateElements, openDeck, select, undo, useEditor } from '../src/editor/store';
 import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, setTextStretch, toggleTextStyle } from '../src/editor/canvas/textCommands';
@@ -9,11 +9,12 @@ import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/pa
 import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
 import { collapseHistory, lastEntry, takeOptions } from '../src/editor/canvas/text/session';
 import { addBreaks } from '../src/editor/canvas/text/stretch';
-import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
+import { CLIP_TYPE, onCopy, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
+import { addDeckPicture } from '../src/editor/canvas/insertPictures';
 import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
 import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
 import { sizeTo } from '../src/editor/inspector/ArrangeSection';
-import { validateDeck } from '../src/model/validate';
+import { LIMITS, validateDeck } from '../src/model/validate';
 
 const base = makeText('x').style;
 const start = (...elements: SlideElement[]) => { openDeck(makeDeck({ slides: [makeSlide({ elements })] })); };
@@ -120,6 +121,14 @@ describe('clipboard', () => {
       expect(data.map.get('text/plain')).toBe('Words <b>');
     }
   });
+  it('cuts only what can be pasted again', () => {
+    const cut = () => { onCopy({ clipboardData: transfer(), preventDefault: () => {} } as unknown as ClipboardEvent, true); return currentSlide()!.elements.length; };
+    expect(cut()).toBe(0);
+    let deep: SlideElement = presetShape('rect', 0, 0, 10, 10);
+    for (let i = 0; i <= LIMITS.groupDepth; i++) deep = { ...makeGroup([deep], 0, 0, 10, 10), id: `g${i}` };
+    start(deep); select([deep.id], null);
+    expect(cut()).toBe(1);
+  });
   it('accepts nothing the deck format does not allow', () => {
     expect(readClip('no json')).toBeNull();
     expect(readClip('{"elements":"x"}')).toBeNull();
@@ -127,6 +136,25 @@ describe('clipboard', () => {
     const clip = readClip(JSON.stringify({ elements: [{ ...presetShape('rect', 0, 0, 10, 10), x: 'far', evil: 1, link: { type: 'url', url: 'javascript:alert(1)' } }] }));
     expect(JSON.stringify(clip)).not.toMatch(/evil|javascript/);
     expect(clip === null || Number.isFinite(clip.elements[0].x)).toBe(true);
+  });
+});
+
+describe('pictures', () => {
+  it('that fill a box inside a group are selected with that group open', () => {
+    const box = presetShape('rect', 0, 0, 100, 100, { id: 'box', placeholder: 'picture' }), meta = { id: 'a'.repeat(64), kind: 'image' as const, mime: 'image/png', name: 'p', size: 1, w: 40, h: 30 };
+    start({ ...makeGroup([box, presetShape('rect', 100, 0, 100, 100)], 0, 0, 200, 100), id: 'g' }); select([], null);
+    addDeckPicture(meta);
+    expect([useEditor.getState().selection, useEditor.getState().groupId]).toEqual([['box'], 'g']);
+    addDeckPicture(meta);
+    expect([useEditor.getState().selection.length, useEditor.getState().groupId]).toEqual([1, null]);
+  });
+});
+
+describe('text with more changes of style than a file can hold', () => {
+  it('keeps all its words', () => {
+    const n = LIMITS.runs + 50, [p] = htmlToParagraphs(`<p>${Array.from({ length: n }, (_, i) => (i % 2 ? `<b>${i} </b>` : `${i} `)).join('')}</p>`);
+    expect(p.runs).toHaveLength(LIMITS.runs);
+    expect(p.runs.map(r => r.text).join('').trim().split(/\s+/)).toEqual(Array.from({ length: n }, (_, i) => String(i)));
   });
 });
 
