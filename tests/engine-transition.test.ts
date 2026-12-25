@@ -174,7 +174,8 @@ describe('morphElement', () => {
     const a = makeGroup([named(shape({ x: 0 }), 'c1', 'A'), named(shape(), 'old', 'B')], 0, 0, 200, 100);
     const b = makeGroup([named(shape({ x: 100 }), 'c1', 'A'), named(shape(), 'new', 'C')], 0, 0, 200, 100);
     const early: GroupElement = morph(a, b, 0.25), late = morph(a, b, 0.75);
-    expect(early.children.map(c => [c.name, c.x, c.opacity])).toEqual([['B', 0, 0.5], ['A', 25, 1], ['C', 0, 0]]);
+    // B lay over A, and stays there while it goes.
+    expect(early.children.map(c => [c.name, c.x, c.opacity])).toEqual([['A', 25, 1], ['B', 0, 0.5], ['C', 0, 0]]);
     expect(late.children.map(c => [c.name, c.opacity])).toEqual([['A', 1], ['C', 0.5]]);
   });
 });
