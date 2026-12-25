@@ -62,14 +62,15 @@ describe('fontUses', () => {
 describe('loading and embedding', () => {
   class FakeFace {
     constructor(readonly family: string, readonly source: unknown, readonly options: Record<string, string>) {}
+    status = 'unloaded';
     load = async () => this;
   }
-  const added: FakeFace[] = [], loaded: [string, string][] = [];
+  const added: FakeFace[] = [], removed: FakeFace[] = [], loaded: [string, string][] = [];
   let api: typeof import('../src/fonts');
   beforeEach(async () => {
-    added.length = loaded.length = 0;
+    added.length = removed.length = loaded.length = 0;
     vi.stubGlobal('FontFace', FakeFace);
-    vi.stubGlobal('document', { fonts: { add: (f: FakeFace) => added.push(f), addEventListener: () => undefined, load: async (font: string, sample: string) => { loaded.push([font, sample]); return [{}]; } } });
+    vi.stubGlobal('document', { fonts: { add: (f: FakeFace) => added.push(f), delete: (f: FakeFace) => removed.push(f), addEventListener: () => undefined, load: async (font: string, sample: string) => { loaded.push([font, sample]); return [{}]; } } });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(new Blob([url]))));
     vi.resetModules();
     api = await import('../src/fonts');
@@ -99,6 +100,27 @@ describe('loading and embedding', () => {
     await api.ensureFonts(deck);
     expect(added.find(f => f.family === 'My Font')!.options.weight).toBe('500');
     expect(await api.embedFontCss(deck)).toContain(`@font-face{font-family:"My Font";font-weight:500;font-style:normal;src:url(data:font/ttf;base64,${btoa('ttf')});}`);
+  });
+  it('declares a file again after it failed, because a broken face never recovers', async () => {
+    const deck = deckOf(text('Hi', { font: 'Lora' }));
+    api.registerFonts();
+    const count = added.length, broken = added.find(f => f.family === 'Lora')!;
+    broken.status = 'error';
+    await api.ensureFonts(deck);
+    expect(removed).toEqual([broken]);
+    expect(added.slice(count).map(f => [f.source, f.options])).toEqual([[broken.source, broken.options]]);
+    await api.ensureFonts(deck);
+    expect(added).toHaveLength(count + 1);
+  });
+  it('gives up on a font file that never answers', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; });
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) => new Promise((_, no) => signal!.addEventListener('abort', () => no(new Error('timeout'))))));
+      const css = api.embedFontCss(deckOf(text('Hi', { font: 'Lora' })));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await css).toBe('');
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
   });
   it('embeds only the files the slides use, with the fallback for missing characters', async () => {
     const css = await api.embedFontCss(deckOf(text('Hi', { font: 'Inter', weight: 800 })));

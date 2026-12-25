@@ -69,9 +69,10 @@ const get = useEditor.getState;
 const set = useEditor.setState;
 
 export function openDeck(deck: Deck): void {
+  gesture = null;
   set({ ...initialState(), deck, slideId: deck.slides[0]?.id ?? '' });
 }
-export function closeDeck(): void { set(initialState()); }
+export function closeDeck(): void { gesture = null; set(initialState()); }
 
 /* ---------------------------------------------------------------- reading */
 
@@ -162,6 +163,8 @@ export function beginGesture(): void {
   if (s.deck) gesture = { base: s.deck, patches: [], inverse: [], before: focus(s) };
 }
 export const inGesture = (): boolean => gesture !== null;
+/** The deck without a drag that is still going on, which may yet be cancelled. `revision` counts the changes in this one. */
+export const settledDeck = (): Deck | null => gesture?.base ?? get().deck;
 
 export function updateGesture(recipe: DeckRecipe): void {
   if (!gesture) return;

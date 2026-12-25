@@ -1,9 +1,9 @@
 import { zipSync } from 'fflate';
 import type { Deck } from '../model/types';
 import { keySlide } from '../player/keySlide';
-import { createCache, renderSlide, renderThumb, type RenderOptions } from './images';
+import { createCache, inTime, renderSlide, renderThumb, type RenderOptions } from './images';
 
-export { renderSlide, renderThumb };
+export { inTime, renderSlide, renderThumb };
 export type { RenderOptions };
 export interface ExportOptions extends RenderOptions { onProgress?(done: number, total: number): void; signal?: AbortSignal }
 

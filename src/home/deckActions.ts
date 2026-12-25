@@ -1,5 +1,5 @@
 import { navigate } from 'wouter/use-browser-location';
-import { download, fileName } from '../exporters';
+import { download, fileName, inTime } from '../exporters';
 import { DEFAULT_THEME } from '../model/factory';
 import type { Deck, Id } from '../model/types';
 import { getAssetBlob } from '../storage/assets';
@@ -7,7 +7,7 @@ import { createDeck, deckFromTemplate, deleteDeckForever, duplicateDeck, peekDec
 import { packDeck } from '../storage/file';
 import { confirm, t, toast } from '../ui';
 import { dismissToast } from '../ui/toast';
-import { coverOf } from './cover';
+import { coverOf, drawCover } from './cover';
 import { SLIDE_LAYOUTS } from './layouts';
 import { openFile } from './open';
 import { problemOf } from './openText';
@@ -56,7 +56,9 @@ export async function copy(id: Id, title: string): Promise<void> {
 export async function keepAsTemplate(id: Id, title: string): Promise<void> {
   const done = await attempt(title, async () => {
     const deck = await peekDeck(id);
-    return deck && saveAsTemplate(deck, deck.title || untitled(), await coverOf(deck));
+    if (!deck) return false;
+    void drawCover(deck, await saveAsTemplate(deck, deck.title || untitled()));
+    return true;
   });
   if (done) toast(t('Saved under Your templates.', 'บันทึกไว้ในเทมเพลตของคุณแล้ว'), { tone: 'success' });
 }
@@ -66,7 +68,7 @@ export async function saveToFile(id: Id, title: string): Promise<void> {
     const deck = await peekDeck(id);
     if (!deck) return;
     let missing = 0;
-    const file = await packDeck(deck, getAssetBlob, await coverOf(deck), () => { missing++; });
+    const file = await packDeck(deck, getAssetBlob, await inTime(coverOf(deck)), () => { missing++; });
     download(file, fileName(deck.title || untitled(), 'kslide'));
     if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้', { n: missing }), { tone: 'error' });
   });

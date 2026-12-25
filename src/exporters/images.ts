@@ -26,6 +26,15 @@ export async function renderThumb(deck: Deck, index: number, width: number): Pro
   return renderSlide(deck, index, { scale: width / deck.size.w, format: 'jpeg', quality: 0.82 });
 }
 
+/** For a picture that goes into a file or a link. Those work without it, so it gets a few seconds and no more. */
+export function inTime(picture: Promise<Blob | undefined>, signal?: AbortSignal): Promise<Blob | undefined> {
+  return new Promise(resolve => {
+    const done = (blob?: Blob) => { clearTimeout(timer); resolve(blob); }, timer = setTimeout(done, 6000);
+    signal?.addEventListener('abort', () => done(), { once: true });
+    picture.then(done, () => done());
+  });
+}
+
 export async function renderCanvas(deck: Deck, index: number, wanted: number, cache = createCache()): Promise<HTMLCanvasElement> {
   const slide = keySlide(deck, deck.slides[index]);
   const { w, h } = deck.size;

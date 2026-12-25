@@ -163,7 +163,7 @@ DOM contract, which `engine/apply.ts` relies on:
 // fonts/index.ts
 FONTS: { family: string; category: 'sans' | 'serif' | 'display' | 'hand' | 'mono'; thai: boolean; weights: number[]; italic: boolean }[]
 fontStack(family: string, theme: Theme): string          // resolves @heading / @body, quotes, adds a Thai fallback
-ensureFonts(deck: Deck): Promise<void>                   // loads every family, weight and style the deck uses, including uploaded fonts
+ensureFonts(deck: Deck): Promise<void>                   // loads every family, weight and style the deck uses, including uploaded fonts; tries failed ones again
 onFontsChanged(cb): () => void                           // layout caches listen to this
 embedFontCss(deck, slideIndexes?): Promise<string>       // @font-face rules with data URLs, only the subsets that are used
 ```
@@ -188,6 +188,7 @@ loadDeck(id): Promise<Deck | null>;  saveDeck(deck: Deck, opts?: { thumb?: Blob;
 renameDeck, duplicateDeck(id): Promise<Id>, trashDeck, restoreDeck, deleteDeckForever, setShare(id, ShareInfo | undefined)
 listVersions(id), restoreVersion(id, versionId)            // a snapshot at most every 10 minutes, newest 20 kept
 saveAsTemplate(deck, name): Promise<Id>;  deckFromTemplate(id): Promise<Deck>
+setThumb(id, thumb: Blob): Promise<void>                   // only the cover picture, only for a deck that is stored
 requestPersistence(): Promise<boolean>
 // storage/assets.ts
 addImageAsset(file: Blob, name?: string): Promise<AssetMeta>       // hashes, measures, stores; downsizes pictures over 4096 px
@@ -203,6 +204,10 @@ validateDeck(input: unknown): Deck                                  // rebuilds 
 usedAssets(deck): Set<Id>
 ```
 
+Slides are stored first and alone. The cover picture is optional and comes later: `drawCover(deck, id?)` in `home/cover.ts` draws it and writes it with `setThumb`, and nobody waits for it, because fonts may be slow or never come. Pass a `thumb` to `saveDeck` only when it is already there. A picture for a file or a link gets a few seconds through `inTime` in `exporters/images.ts`.
+
+Autosave writes `settledDeck()`, the deck without a drag that may still be cancelled. Leaving the editor while another tab has changed the deck keeps the open version as a copy, unless the person chose the other one (`dropChanges`).
+
 ## importers and exporters
 
 ```ts
@@ -211,6 +216,7 @@ importPdf(file: Blob, mode: 'editable' | 'pictures', onProgress?): Promise<{ dec
 interface ImportNote { slide: number; code: string; detail?: string }               // what was simplified; the UI translates codes
 renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? }): Promise<Blob>
 renderThumb(deck, index, width): Promise<Blob>
+inTime(picture: Promise<Blob | undefined>, signal?): Promise<Blob | undefined>       // undefined when it takes too long
 exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
 exportPdf(deck, indexes, opts): Promise<Blob>
 // player/keySlide.ts

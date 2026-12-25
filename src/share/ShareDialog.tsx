@@ -1,7 +1,7 @@
 import { CloudOff, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ShareInfo } from '../model/types';
-import { renderThumb } from '../exporters';
+import { inTime, renderThumb } from '../exporters';
 import { getDeckMeta } from '../storage/db';
 import { Button, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
 import { useEditor } from '../editor/store';
@@ -91,7 +91,7 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
     let missing = 0;
     setProgress(0);
     try {
-      const thumb = await renderThumb(deck, Math.max(0, deck.slides.findIndex(s => !s.hidden)), 960).catch(() => undefined);
+      const thumb = await inTime(renderThumb(deck, Math.max(0, deck.slides.findIndex(s => !s.hidden)), 960), control.signal);
       control.signal.throwIfAborted();
       const options = { thumb, signal: control.signal, onProgress: setProgress, onMissing: () => { missing++; } };
       onShare(share ? await updateShare(deck, share, options) : await publishDeck(deck, { ...options, allowCopy: allow }));
