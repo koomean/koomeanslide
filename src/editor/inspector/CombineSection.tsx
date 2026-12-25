@@ -4,7 +4,7 @@ import type { Slide, SlideElement } from '../../model/types';
 import { Section, t, toast, type IconType } from '../../ui';
 import { findElement, refitGroup } from '../../model/transform';
 import { pruneAnimations } from '../actions';
-import { currentSlide, mutateSlide, selectedElements, useEditor } from '../store';
+import { currentSlide, gestureOver, mutateSlide, selectedElements, useEditor } from '../store';
 
 /** Pictures of the result: two overlapping squares where the kept part is filled. */
 const A = 'M3 3h11v11H3z', B = 'M10 10h11v11H10z';
@@ -63,6 +63,7 @@ export async function combineSelection(op: BooleanOp): Promise<void> {
   try {
     const { combineElements } = await import('../../geometry/boolean');
     const next = await combineElements(op, elements, deck.theme);
+    await gestureOver();
     // Something else changed while the shapes were being worked out: leave that alone.
     if (currentSlide() !== before) return;
     if (next === elements) { toast(t('These can’t be combined. Pick at least two shapes that have an area.', 'รวมสิ่งที่เลือกไม่ได้ เลือกรูปทรงที่มีพื้นที่อย่างน้อยสองรูป'), { tone: 'error' }); return; }

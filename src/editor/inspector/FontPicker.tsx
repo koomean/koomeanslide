@@ -13,7 +13,7 @@ import { FONT_TYPES, pickFiles, reportFile } from '../panels/files';
 import { SearchField } from '../panels/insert/ElementsPanel';
 import { registerAssets } from '../panels/pictures';
 import { matches } from '../panels/shapeSearch';
-import { useEditor } from '../store';
+import { gestureOver, useEditor } from '../store';
 import { loadFamily } from './fontLoad';
 import { CATEGORY_LABELS, recentFonts, rememberFont, uploadedFonts } from './fontList';
 
@@ -33,6 +33,7 @@ async function upload(done?: () => void): Promise<void> {
   for (const file of files) {
     try { metas.push(await addFontAsset(file)); } catch (e) { reportFile(e, file.name, 'font'); }
   }
+  await gestureOver();
   if (!metas.length || useEditor.getState().deck?.id !== deckId) return;
   const since = lastEntry(), family = metas[0].family;
   registerAssets(metas);
