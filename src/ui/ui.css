@@ -26,7 +26,8 @@
 
 .ui-segmented { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-s); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .ui-segmented-block { display: flex; width: 100%; }
-.ui-segment { display: inline-grid; place-items: center; flex: 1; min-width: 30px; height: calc(var(--control) - 4px); padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: var(--fs-s); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.ui-segment { display: inline-grid; place-items: center; flex: 1; min-width: min-content; height: calc(var(--control) - 4px); padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: var(--fs-s); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.ui-segment.is-icon { min-width: 28px; }
 .ui-segment:hover { color: var(--ink); }
 .ui-segment[data-state='on'], .ui-segment[aria-checked='true'] { background: var(--mount); color: var(--ink); box-shadow: var(--shadow-1); }
 
