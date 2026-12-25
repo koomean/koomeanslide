@@ -26,6 +26,9 @@ export function sessionChanged(): void { version++; listeners.forEach(cb => cb()
 export const useSessionVersion = (): number =>
   useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb); }, () => version, () => version);
 
+/** Marks a change of the open text that brings it in line with the deck, so it is not written there again. */
+export const IN_DECK = 'in-deck';
+
 /* -------------------------------------------------------------- opening */
 
 export interface OpenOptions {

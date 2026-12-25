@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeDeck, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import type { Paragraph, SlideElement } from '../src/model/types';
@@ -7,6 +8,7 @@ import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, setTe
 import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/paste';
 import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
 import { collapseHistory, lastEntry, takeOptions } from '../src/editor/canvas/text/session';
+import { addBreaks } from '../src/editor/canvas/text/stretch';
 import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
 import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
 import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
@@ -125,6 +127,19 @@ describe('clipboard', () => {
     const clip = readClip(JSON.stringify({ elements: [{ ...presetShape('rect', 0, 0, 10, 10), x: 'far', evil: 1, link: { type: 'url', url: 'javascript:alert(1)' } }] }));
     expect(JSON.stringify(clip)).not.toMatch(/evil|javascript/);
     expect(clip === null || Number.isFinite(clip.elements[0].x)).toBe(true);
+  });
+});
+
+describe('stretching text that is open', () => {
+  it('brings the wrapped lines into the editor and keeps the caret at its letter', () => {
+    const runs = [{ text: 'one two ', style: { weight: 700 } }, { text: 'three  four' }, { text: ' five\vsix' }], wrapped = [{ ...makeText('').paragraphs[0], runs: [{ text: 'a' }] }, { ...makeText('').paragraphs[0], runs }];
+    const to = structuredClone(wrapped);
+    to[1].runs = [{ text: 'one two\v', style: { weight: 700 } }, { text: 'three\vfour' }, { text: '\vfive\vsix' }] as typeof runs;
+    const doc = docFrom(wrapped), start = EditorState.create({ doc }), at = (s: typeof start, word: string) => { let pos = -1; s.doc.descendants((n, p) => { if (n.isText && n.text!.includes(word)) pos = p + n.text!.indexOf(word); }); return pos; };
+    const held = start.apply(start.tr.setSelection(TextSelection.create(doc, at(start, 'four'), at(start, 'four') + 4))), next = held.apply(addBreaks(held, to));
+    expect(paragraphsFrom(next.doc)).toEqual(paragraphsFrom(docFrom(to)));
+    expect(next.doc.textBetween(next.selection.from, next.selection.to)).toBe('four');
+    expect(addBreaks(next, to).docChanged).toBe(false);
   });
 });
 

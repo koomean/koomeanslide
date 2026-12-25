@@ -1,9 +1,11 @@
 /** Turning a text box that follows its text into one whose letters stretch with the box, without a visible jump. */
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Paragraph, Run, TextBody, TextElement, Theme } from '../../../model/types';
 import { apply, elementMatrix } from '../../../model/transform';
 import { layoutText } from '../../../render/text/layout';
 import { analyse } from '../../../render/text/segment';
 import { pin } from '../boxMath';
+import { schema } from './schema';
 
 /** Stretched text does not wrap, so the places where it wrapped become line breaks. */
 export function breakWhereWrapped(body: TextBody, w: number, h: number, theme: Theme): Paragraph[] {
@@ -26,6 +28,22 @@ export function breakWhereWrapped(body: TextBody, w: number, h: number, theme: T
     });
     return { ...p, runs: runs.filter(r => r.text) };
   });
+}
+
+/** Adds the line breaks that `paragraphs` has and the open text, with the same words, has not. The caret stays at its letter. */
+export function addBreaks(state: EditorState, paragraphs: Paragraph[]): Transaction {
+  const { tr, doc } = state;
+  doc.forEach((node, offset, index) => {
+    const now = node.textBetween(0, node.content.size, undefined, '\v'), wanted = paragraphs[index]?.runs.map(r => r.text).join('') ?? '';
+    let at = 0;
+    for (let i = 0; i < wanted.length; i++) {
+      if (wanted[i] !== '\v' || now[at] === '\v') { at++; continue; }
+      const from = offset + 1 + at;
+      while (now[at] === ' ') at++;
+      tr.replaceWith(tr.mapping.map(from), tr.mapping.map(offset + 1 + at), schema.nodes.br.create(null, null, doc.resolve(from).marks()));
+    }
+  });
+  return tr;
 }
 
 /** The same picture with fit 'stretch': the box closes around the text, so its scale starts at 1. */

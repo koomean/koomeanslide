@@ -18,7 +18,7 @@ import { originOf, panBy, closeUp } from '../view';
 import { effectCss, runCss, type TextLook } from './css';
 import { textPlugins } from './plugins';
 import { docFrom, isBlank, paragraphsFrom, runMark, type RunStyle } from './schema';
-import { canHoldText, collapseHistory, dropHistory, openText, sessionChanged, setSession, takeOptions, typingKey, writeParagraphs, type HistoryEntry, type Opened } from './session';
+import { canHoldText, collapseHistory, dropHistory, IN_DECK, openText, sessionChanged, setSession, takeOptions, typingKey, writeParagraphs, type HistoryEntry, type Opened } from './session';
 import { copyText, insertParagraphs, plainText, readText } from './textClipboard';
 
 type Holder = Extract<SlideElement, { type: 'text' | 'shape' }>;
@@ -76,7 +76,7 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
       dispatchTransaction(tr) {
         const old = v.state, next = old.apply(tr);
         v.updateState(next);
-        if (next.doc !== old.doc) {
+        if (next.doc !== old.doc && !tr.getMeta(IN_DECK)) {
           const paragraphs = paragraphsFrom(next.doc);
           mutate(deck => {
             const s = deck.slides.find(x => x.id === slideId), to = s && locate(s as never, id);
@@ -133,17 +133,16 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
     v.focus();
   };
 
-  if (flat) return <div className="cv-flat" style={panelPlace(at, zoom, o, canvas)} onPointerDown={onArea}><div ref={host} className="cv-text-host" /></div>;
-
   const inset = el.type === 'shape' ? geometryInset(el.geom, el.w, el.h) : { t: 0, r: 0, b: 0, l: 0 }, [pt, pr, pb, pl] = body.padding;
   const k = body.fit === 'shrink' ? layoutText(body, el.w - inset.l - inset.r, el.h - inset.t - inset.b, theme).fontScale : 1;
   const area: CSSProperties = {
     left: inset.l + pl, top: inset.t + pt, width: Math.max(1, el.w - inset.l - inset.r - pl - pr) / k, height: Math.max(1, el.h - inset.t - inset.b - pt - pb) / k,
     transform: k === 1 ? undefined : `scale(${k})`, justifyContent: body.vAlign === 'middle' ? 'center' : body.vAlign === 'bottom' ? 'flex-end' : 'flex-start', ...effectCss(look.current),
   };
+  // One tree for both, so the open editor and its caret stay when the text turns into the other kind.
   return (
-    <div className="cv-text" style={{ width: el.w, height: el.h, transform: `translate(${o.x}px, ${o.y}px) scale(${zoom}) ${matrixCss(multiply(at.parent, elementMatrix(el)))}` }} onPointerDown={onArea}>
-      <div className={`cv-text-area${body.wrap ? '' : ' is-nowrap'}`} style={area}><div ref={host} className="cv-text-host" /></div>
+    <div className={flat ? 'cv-flat' : 'cv-text'} style={flat ? panelPlace(at, zoom, o, canvas) : { width: el.w, height: el.h, transform: `translate(${o.x}px, ${o.y}px) scale(${zoom}) ${matrixCss(multiply(at.parent, elementMatrix(el)))}` }} onPointerDown={onArea}>
+      <div className={flat ? undefined : `cv-text-area${body.wrap ? '' : ' is-nowrap'}`} style={flat ? undefined : area}><div ref={host} className="cv-text-host" /></div>
     </div>
   );
 }
