@@ -13,6 +13,7 @@ function scaleText(body: TextBody, k: number): TextBody {
   return {
     ...body, effects: fx, style: { ...body.style, size: body.style.size * k },
     padding: body.padding.map(p => p * k) as TextBody['padding'],
+    ...(body.minHeight ? { minHeight: body.minHeight * k } : {}),
     paragraphs: body.paragraphs.map(p => ({
       ...p, spaceBefore: p.spaceBefore * k, spaceAfter: p.spaceAfter * k,
       runs: p.runs.map(r => (r.style?.size ? { ...r, style: { ...r.style, size: r.style.size * k } } : r)),
