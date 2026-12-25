@@ -20,16 +20,18 @@ export interface Job {
 
 const THAI = /[\u0e00-\u0e7f]/;
 const HEAD: Say = { font: '@heading', lh: 1.28 };
+/** Assistants are told that their own elements may start here, so a title above them stays shorter. */
+const OWN_TOP = 134;
 const lines = (...parts: string[]): string => parts.filter(Boolean).join('\n');
 
 /* ---------------------------------------------------------------- shared */
 
 /** Title and subtitle of an ordinary slide. Returns the room under them. */
 function heading({ s, a, style, scene }: Job, width = scene.room.w - 110): Rect {
-  const { x, y, w, h } = scene.room;
+  const { x, y, w, h } = scene.room, high = a.elements.length ? OWN_TOP - y : 128;
   let top = y;
   if (a.title) {
-    const size = s.fit([{ words: a.title, w: width, h: 128 }], { ...HEAD, weight: style.weight }, 46, 28), el = s.say(s.phrased(a.title, width, { ...HEAD, size, weight: style.weight }), x, y, width, { ...HEAD, size, weight: style.weight, color: scene.ink });
+    const size = s.fit([{ words: a.title, w: width, h: high }], { ...HEAD, weight: style.weight }, 46, 24), type = { ...HEAD, size, weight: style.weight }, words = s.phrased(a.title, width, type), el = s.say(words, x, y, s.balance(words, width, type), { ...type, color: scene.ink });
     top += el.h + 6;
   }
   if (a.subtitle) { const el = s.say(a.subtitle, x, top, width, { size: a.subtitle.length > 160 ? 21 : 25, color: scene.soft }); top += el.h + 6; }
@@ -63,18 +65,18 @@ function art(job: Job, box: Rect, round = job.style.radius): SlideElement[] {
   return out;
 }
 /** Splits the room when there is something to show beside the words. */
-function beside(job: Job, box: Rect, share = 0.36): { text: Rect; beats: Beat[] } {
-  const w = box.w * share, right = { x: box.x + box.w - w, y: box.y, w, h: Math.min(box.h, w * 1.25) }, els = art(job, right);
+function beside(job: Job, box: Rect): { text: Rect; beats: Beat[] } {
+  const w = box.w * (job.stored(job.a.picture)?.vector ? 0.44 : 0.36), right = { x: box.x + box.w - w, y: box.y, w, h: Math.min(box.h, w * 1.25) }, els = art(job, right);
   return els.length ? { text: { ...box, w: box.w - w - 56 }, beats: [{ els, effect: 'zoomIn' }] } : { text: box, beats: [] };
 }
 
 /** Rows of points, one under the other, as large as they can be. */
 export function rows(s: Sheet, items: Item[], box: Rect, o: { ink: Color; soft: Color; mark: Color; max?: number; min?: number; number?: boolean; round?: boolean }): Beat[] {
-  const { max = 32, min = 17 } = o, icons = items.some(i => s.has(i.icon));
+  const { max = 36, min = 17 } = o, icons = items.some(i => s.has(i.icon));
   const measure = (size: number) => { const gutter = icons || o.number ? size * 1.9 : size * 1.05, w = box.w - gutter, gap = size * 0.62; return { size, gutter, w, gap, hs: items.map(i => (i.title ? s.height(i.title, w, { size, weight: 700, lh: 1.35 }) : 0) + (i.text ? s.height(i.text, w, { size: i.title ? size * 0.82 : size, lh: 1.42 }) : 0)) }; };
   let m = measure(max);
   while (m.size > min && m.hs.reduce((a, b) => a + b, 0) + m.gap * (items.length - 1) > box.h) m = measure(m.size - 1);
-  const used = m.hs.reduce((a, b) => a + b, 0), gap = Math.min(m.size * 1.05, Math.max(4, (box.h - used) / Math.max(1, items.length - 1)));
+  const used = m.hs.reduce((a, b) => a + b, 0), gap = Math.min(m.size * 1.2, Math.max(4, (box.h - used) / Math.max(1, items.length - 1)));
   let y = box.y;
   return items.map((item, i) => {
     const els: SlideElement[] = [], first = m.size * 1.42, x = box.x + m.gutter;
@@ -130,18 +132,18 @@ function bullets(job: Job): Beat[] {
 }
 
 function prose(job: Job): Beat[] {
-  const { s, a } = job, { text, beats } = beside(job, heading(job)), w = Math.min(text.w, 1000), size = s.fit([{ words: a.text, w, h: text.h }], { lh: 1.6, gap: 14 }, 33, 17);
+  const { s, a } = job, { text, beats } = beside(job, heading(job)), w = Math.min(text.w, 1000), size = s.fit([{ words: a.text, w, h: text.h }], { lh: 1.6, gap: 14 }, 36, 17);
   return [...(a.text ? [{ els: [s.say(a.text, text.x, text.y, w, { size, lh: 1.6, gap: 14 })] }] : []), ...beats];
 }
 
 function cards(job: Job): Beat[] {
   const { s, a, style } = job, box = heading(job), n = a.items.length, cols = n <= 3 ? n : n === 4 ? 2 : 3, count = Math.ceil(n / cols), gap = 22, sideways = cols === 2 && count === 2, icons = a.items.some(i => s.has(i.icon));
-  const cellW = (box.w - gap * (cols - 1)) / cols, pad = 28, mark = count === 1 ? 68 : 52, tw = cellW - 2 * pad - (sideways && icons ? mark + 20 : 0), room = (box.h - gap * (count - 1)) / count, above = !sideways && icons ? mark + 18 : 0;
-  const big = s.fit(a.items.map(i => ({ words: i.title || i.value, w: tw, h: 84 })), { ...HEAD, weight: 700 }, count === 1 ? 34 : 30, 19), most = Math.max(...a.items.map(i => (i.title || i.value ? s.height(i.title || i.value, tw, { ...HEAD, size: big, weight: 700 }) + 8 : 0)));
-  const size = s.fit(a.items.map(i => ({ words: i.text, w: tw, h: room - 2 * pad - above - most })), { lh: 1.45 }, count === 1 ? 28 : 25, 14), need = 2 * pad + above + most + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0)));
-  const cell = Math.min(room, Math.max(need, Math.min(room, count === 1 ? 360 : 200)));
+  const cellW = (box.w - gap * (cols - 1)) / cols, pad = count === 1 ? 32 : 28, mark = count === 1 ? 84 : 60, tw = cellW - 2 * pad - (sideways && icons ? mark + 20 : 0), room = (box.h - gap * (count - 1)) / count, above = !sideways && icons ? mark + 18 : 0;
+  const big = s.fit(a.items.map(i => ({ words: i.title || i.value, w: tw, h: 84 })), { ...HEAD, weight: 700 }, count === 1 ? 38 : 33, 19), most = Math.max(...a.items.map(i => (i.title || i.value ? s.height(i.title || i.value, tw, { ...HEAD, size: big, weight: 700 }) + 8 : 0)));
+  const size = s.fit(a.items.map(i => ({ words: i.text, w: tw, h: room - 2 * pad - above - most })), { lh: 1.45 }, count === 1 ? 32 : 28, 14), need = 2 * pad + above + most + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0)));
+  const cell = Math.min(room, Math.max(need, Math.min(room, count === 1 ? 420 : 226))), drop = Math.min(40, (box.h - cell * count - gap * (count - 1)) / 3);
   return a.items.map((item, i) => {
-    const row = Math.floor(i / cols), last = row === count - 1 ? n - row * cols : cols, x = box.x + (i % cols) * (cellW + gap) + (last < cols ? ((cols - last) * (cellW + gap)) / 2 : 0), y = box.y + row * (cell + gap), els: SlideElement[] = [];
+    const row = Math.floor(i / cols), last = row === count - 1 ? n - row * cols : cols, x = box.x + (i % cols) * (cellW + gap) + (last < cols ? ((cols - last) * (cellW + gap)) / 2 : 0), y = box.y + drop + row * (cell + gap), els: SlideElement[] = [];
     const back: Color = '@bg2', hue = s.legible((['@accent1', '@accent2', '@accent3'] as const)[style.id === 'playful' ? i % 3 : 0], back, 2);
     els.push(s.round(x, y, cellW, cell, style.radius, back));
     if (s.has(item.icon)) { els.push(s.round(x + pad, y + pad, mark, mark, Math.min(style.radius, 14), hue), s.icon(item.icon, x + pad + mark * 0.21, y + pad + mark * 0.21, mark * 0.58, s.on(hue), 2)!); }
@@ -154,14 +156,14 @@ function cards(job: Job): Beat[] {
 
 function columns(job: Job): Beat[] {
   const { s, a, scene } = job, box = heading(job), n = a.blocks.length, gap = 60, cells = across(box, n, gap), mark = s.legible(scene.mark, '@bg', 2);
-  const top = Math.max(...a.blocks.map(b => (b.title ? s.height(b.title, cells[0].w - (s.has(b.icon) ? 52 : 0), { ...HEAD, size: 33, weight: 700 }) : 0)));
+  const top = Math.max(...a.blocks.map(b => (b.title ? s.height(b.title, cells[0].w - (s.has(b.icon) ? 52 : 0), { ...HEAD, size: 37, weight: 700 }) : 0)));
   const beats = a.blocks.map((b, i) => {
     const c = cells[i], els: SlideElement[] = [], icon = s.has(b.icon) ? 52 : 0;
     if (icon) els.push(s.icon(b.icon, c.x, c.y + 2, 40, mark)!);
-    if (b.title) els.push(s.say(b.title, c.x + icon, c.y, c.w - icon, { ...HEAD, size: 33, weight: 700, color: mark }));
+    if (b.title) els.push(s.say(b.title, c.x + icon, c.y, c.w - icon, { ...HEAD, size: 37, weight: 700, color: mark }));
     let y = c.y + (top ? top + 16 : 0);
-    if (b.text) { const h = b.items.length ? undefined : c.y + c.h - y, size = b.items.length ? 23 : s.fit(a.blocks.map(o => ({ words: o.text, w: c.w, h: c.y + c.h - y })), { lh: 1.55 }, 28, 16), el = s.say(b.text, c.x, y, c.w, { size, lh: 1.55 }, h); els.push(el); y += el.h + 14; }
-    if (b.items.length) els.push(...rows(s, b.items, { ...c, y, h: c.y + c.h - y }, { ink: '@text', soft: '@text2', mark, max: 28, min: 15 }).flatMap(r => r.els));
+    if (b.text) { const h = b.items.length ? undefined : c.y + c.h - y, size = b.items.length ? 25 : s.fit(a.blocks.map(o => ({ words: o.text, w: c.w, h: c.y + c.h - y })), { lh: 1.55 }, 32, 16), el = s.say(b.text, c.x, y, c.w, { size, lh: 1.55 }, h); els.push(el); y += el.h + 14; }
+    if (b.items.length) els.push(...rows(s, b.items, { ...c, y, h: c.y + c.h - y }, { ink: '@text', soft: '@text2', mark, max: 32, min: 15 }).flatMap(r => r.els));
     return { els };
   });
   const foot = Math.min(box.y + box.h, Math.max(box.y + 200, ...beats.flatMap(b => b.els.map(e => e.y + e.h))));
@@ -170,11 +172,11 @@ function columns(job: Job): Beat[] {
 }
 
 function steps(job: Job): Beat[] {
-  const { s, a, scene } = job, box = heading(job), n = a.items.length, lots = n > 5 ? 2 : 1, per = Math.ceil(n / lots), hue = s.legible(scene.mark, '@bg', 2), r = lots > 1 ? 32 : 44, bands = down(box, lots, 24), out: Beat[] = [];
-  const cells = bands.flatMap(b => across(b, per, 28)).slice(0, n), tw = cells[0].w, big = s.fit(a.items.map(i => ({ words: i.title, w: tw, h: 72 })), { ...HEAD, weight: 700 }, 31, 17), th = Math.max(...a.items.map(i => (i.title ? s.height(i.title, tw, { ...HEAD, size: big, weight: 700 }) + 6 : 0)));
-  const size = s.fit(a.items.map(i => ({ words: i.text, w: tw, h: cells[0].h - 2 * r - 24 - th })), { lh: 1.45 }, 27, 14);
+  const { s, a, scene } = job, box = heading(job), n = a.items.length, lots = n > 5 ? 2 : 1, per = Math.ceil(n / lots), hue = s.legible(scene.mark, '@bg', 2), r = lots > 1 ? 34 : 52, bands = down(box, lots, 24), out: Beat[] = [];
+  const cells = bands.flatMap(b => across(b, per, 28)).slice(0, n), tw = cells[0].w, big = s.fit(a.items.map(i => ({ words: i.title, w: tw, h: 72 })), { ...HEAD, weight: 700 }, 36, 17), th = Math.max(...a.items.map(i => (i.title ? s.height(i.title, tw, { ...HEAD, size: big, weight: 700 }) + 6 : 0)));
+  const size = s.fit(a.items.map(i => ({ words: i.text, w: tw, h: cells[0].h - 2 * r - 24 - th })), { lh: 1.45 }, 31, 14);
   // A row that leaves much of the slide empty sits a little lower.
-  const need = 2 * r + 24 + th + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0))), drop = lots === 1 ? Math.min(80, Math.max(0, (box.h - need) / 3)) : 0;
+  const need = 2 * r + 24 + th + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0))), drop = lots === 1 ? Math.min(110, Math.max(0, (box.h - need) * 0.4)) : 0;
   a.items.forEach((item, i) => {
     const c = cells[i], y = c.y + drop, els: SlideElement[] = [], next = cells[i + 1];
     if (next && next.y === c.y) els.push(s.line(c.x + 2 * r + 12, y + r, next.x - 12, y + r, ink(s.mix(hue, '@bg', 0.45), 4), { endHead: 'triangle' }));
@@ -192,12 +194,12 @@ function steps(job: Job): Beat[] {
 function timeline(job: Job): Beat[] {
   const { s, a, scene } = job, box = heading(job), n = a.items.length, hue = s.legible(scene.mark, '@bg', 2), split = n > 3, slot = box.w / n, mid = split ? box.y + box.h / 2 : box.y + 74, tw = split ? Math.min(330, slot * 2 - 40) : slot - 36, room = split ? box.h / 2 - 34 : box.h - 100;
   s.line(box.x, mid, box.x + box.w, mid, ink(s.mix(hue, '@bg', 0.55), 6), {}, 'axis');
-  const text = (i: Item) => lines(i.title && `**${i.title}**`, i.text), size = s.fit(a.items.map(i => ({ words: text(i), w: tw, h: room - 48 })), { lh: 1.4 }, 27, 14);
+  const text = (i: Item) => lines(i.title && `**${i.title}**`, i.text), size = s.fit(a.items.map(i => ({ words: text(i), w: tw, h: room - 52 })), { lh: 1.4 }, 30, 14);
   return a.items.map((item, i) => {
     const up = split && i % 2 === 0, x = Math.min(box.x + i * slot, box.x + box.w - tw), els: SlideElement[] = [s.dot(box.x + i * slot + 13, mid, 13, hue, { stroke: ink('@bg', 4) })];
-    const when = item.when || item.value || String(i + 1), body = text(item), bh = body ? s.height(body, tw, { size, lh: 1.4 }) : 0, y = up ? mid - 26 - bh - 46 : split ? mid + 24 : mid - 74;
-    els.push(s.say(when, x, y, tw, { font: '@heading', size: 34, weight: 700, color: hue, lh: 1.3 }, 46));
-    if (body) els.push(s.say(body, x, split ? y + 46 : mid + 30, tw, { size, lh: 1.4 }));
+    const when = item.when || item.value || String(i + 1), body = text(item), bh = body ? s.height(body, tw, { size, lh: 1.4 }) : 0, y = up ? mid - 26 - bh - 50 : split ? mid + 24 : mid - 76;
+    els.push(s.say(when, x, y, tw, { font: '@heading', size: 37, weight: 700, color: hue, lh: 1.25 }, 48));
+    if (body) els.push(s.say(body, x, split ? y + 50 : mid + 30, tw, { size, lh: 1.4 }));
     return { els };
   });
 }
@@ -235,9 +237,12 @@ function numbers(job: Job): Beat[] {
     return out;
   }
   const cols = n === 4 ? 2 : Math.min(3, n), cells = down(box, Math.ceil(n / cols), 30).flatMap(b => across(b, cols, 56)).slice(0, n), w = cells[0].w, h = cells[0].h;
-  let size = n <= 3 ? 104 : 84;
+  let size = n <= 3 ? 132 : 92;
   while (size > 34 && !long(size, w)) size -= 2;
-  const small = s.fit(a.items.map(i => ({ words: lines(i.value ? i.title && `**${i.title}**` : '', i.text), w, h: h - size * 1.25 - 16 })), { lh: 1.42 }, 28, 14), drop = n <= 3 ? Math.min(90, h * 0.17) : 0;
+  const under = () => s.fit(a.items.map(i => ({ words: lines(i.value ? i.title && `**${i.title}**` : '', i.text), w, h: h - size * 1.25 - 16 })), { lh: 1.42 }, 32, 14);
+  let small = under();
+  while (small < 24 && size > 56) { size -= 6; small = under(); }
+  const drop = n <= 3 ? Math.min(100, h * 0.17) : 0;
   return a.items.map((item, i) => {
     const c = cells[i], y = c.y + drop, body = lines(item.value ? item.title && `**${item.title}**` : '', item.text), els: SlideElement[] = [];
     if (i % cols) s.line(c.x - 28, y + 10, c.x - 28, Math.min(c.y + c.h, y + size * 1.25 + 130), ink(s.mix('@text2', '@bg', 0.7), 1.5));
@@ -251,7 +256,7 @@ function chart(job: Job): Beat[] {
   const { s, a } = job, box = heading(job), side = lines(a.text), has = side || a.items.length, w = has ? box.w * 0.64 : box.w, beats = drawChart(s, a.chart!, { ...box, w });
   if (!has) return beats;
   let rest: Rect = { x: box.x + w + 52, y: box.y + 10, w: box.w - w - 52, h: box.h - 10 };
-  if (side) { const size = s.fit([{ words: side, w: rest.w, h: a.items.length ? rest.h * 0.5 : rest.h }], { lh: 1.5 }, 28, 16), el = s.say(side, rest.x, rest.y, rest.w, { size, lh: 1.5 }); beats.push({ els: [el] }); rest = { ...rest, y: rest.y + el.h + 20, h: rest.h - el.h - 20 }; }
+  if (side) { const size = s.fit([{ words: side, w: rest.w, h: a.items.length ? rest.h * 0.5 : rest.h }], { lh: 1.5 }, 31, 16), el = s.say(side, rest.x, rest.y, rest.w, { size, lh: 1.5 }); beats.push({ els: [el] }); rest = { ...rest, y: rest.y + el.h + 20, h: rest.h - el.h - 20 }; }
   return a.items.length ? [...beats, ...plainRows(job, rest)] : beats;
 }
 
@@ -260,15 +265,15 @@ function table(job: Job): Beat[] {
   let box = heading(job);
   const { head, rows: body } = a.table!, all = head.length ? [head, ...body] : body, n = all[0].length, pad = 14, foot = a.text ? s.height(a.text, box.w, { size: 21 }) + 18 : 0;
   box = { ...box, h: box.h - foot };
-  let size = 27, widths: number[] = [], heights: number[] = [];
+  let size = 30, widths: number[] = [], heights: number[] = [];
   for (; size >= 12; size--) {
     // Columns are as wide as what they hold asks for, and long ones share what is left.
     const want = Array.from({ length: n }, (_, i) => Math.min(460, Math.max(60, ...all.map((r, k) => s.width(r[i], { size, weight: k ? 400 : 700 })))) + 2 * pad), sum = want.reduce((x, y) => x + y, 0);
     widths = want.map(v => (v / sum) * box.w);
-    heights = all.map((r, k) => Math.max(...r.map((c, i) => (c ? s.height(c, widths[i] - 2 * pad, { size, lh: 1.32, weight: k || !head.length ? 400 : 700 }) : 0))) + (size > 18 ? 20 : 12));
+    heights = all.map((r, k) => Math.max(...r.map((c, i) => (c ? s.height(c, widths[i] - 2 * pad, { size, lh: 1.32, weight: k || !head.length ? 400 : 700 }) : 0))) + (size > 23 ? 20 : 12));
     if (heights.reduce((x, y) => x + y, 0) <= box.h) break;
   }
-  const used = heights.reduce((x, y) => x + y, 0), extra = Math.min(22, Math.max(0, (box.h - used) / all.length)), figures = Array.from({ length: n }, (_, i) => i > 0 && body.every(r => !r[i] || /^[-+−]?[\d.,\s]+\s*(%|°C|฿)?$/.test(r[i])));
+  const used = heights.reduce((x, y) => x + y, 0), extra = Math.min(30, Math.max(0, (box.h - used) / all.length)), figures = Array.from({ length: n }, (_, i) => i > 0 && body.every(r => !r[i] || /^[-+−]?[\d.,\s]+\s*(%|°C|฿)?$/.test(r[i])));
   let y = box.y;
   const beats = all.map((r, k): Beat => {
     const top = head.length > 0 && k === 0, h = heights[k] + extra, back: Color = top ? '@accent1' : k % 2 ? '@bg2' : '@bg', color = top ? s.on(back) : '@text', els: SlideElement[] = [s.round(box.x, y, box.w, h, top ? Math.min(style.radius, 10) : 0, back)];
@@ -298,7 +303,7 @@ function picture(job: Job): Beat[] {
     if (words) out.push(s.say(words, 72, H - bh - 68, w, { size: 22, color: '@text2' }));
     return [{ els, effect: 'fade' }, { els: th + bh ? out : [] }];
   }
-  const left = a.side === 'left', half = 540, box: Rect = { x: left ? 0 : W - half, y: 0, w: half, h: H }, els = file?.vector ? art(job, inset(box, 56, 80)) : art(job, box, 0), show = els.length > 0;
+  const left = a.side === 'left', half = file?.vector && file.w > file.h * 1.15 ? 660 : 540, box: Rect = { x: left ? 0 : W - half, y: 0, w: half, h: H }, els = file?.vector ? art(job, inset(box, 44, 80)) : art(job, box, 0), show = els.length > 0;
   const inner: Job = { ...job, scene: { ...scene, room: show ? { x: left ? half + 60 : scene.room.x, y: 110, w: W - half - 60 - (left ? 72 : scene.room.x), h: H - 180 } : scene.room } }, rest = heading(inner, inner.scene.room.w), beats: Beat[] = [];
   let at = rest;
   if (a.text) { const size = s.fit([{ words: a.text, w: at.w, h: a.items.length ? at.h * 0.5 : at.h }], { lh: 1.55, gap: 10 }, 29, 16), el = s.say(a.text, at.x, at.y, at.w, { size, lh: 1.55, gap: 10 }); beats.push({ els: [el] }); at = { ...at, y: at.y + el.h + 22, h: at.h - el.h - 22 }; }
@@ -308,7 +313,7 @@ function picture(job: Job): Beat[] {
 
 function quiz(job: Job): Beat[] {
   const { s, a, style } = job, box = heading(job), n = a.items.length, letters = THAI.test(a.title + a.items[0]?.text) ? 'กขคงจฉ' : 'ABCDEF', explain = a.text, eh = explain ? Math.min(150, s.height(explain, box.w, { size: 25 }) + 24) : 0;
-  const area = { ...box, h: box.h - eh }, count = Math.ceil(n / 2), cells = down({ ...area, h: Math.min(area.h, count * 150) }, count, 20).flatMap(b => across(b, 2, 24)), words = (i: Item) => lines(i.title, i.text), size = s.fit(a.items.map(i => ({ words: words(i), w: cells[0].w - 130, h: cells[0].h - 24 })), { lh: 1.35 }, 30, 16);
+  const area = { ...box, h: box.h - eh }, count = Math.ceil(n / 2), cells = down({ ...area, h: Math.min(area.h, count * 176) }, count, 20).flatMap(b => across(b, 2, 24)), words = (i: Item) => lines(i.title, i.text), size = s.fit(a.items.map(i => ({ words: words(i), w: cells[0].w - 130, h: cells[0].h - 24 })), { lh: 1.35 }, 34, 16);
   const tile = (i: number, back: Color, mark: Color): SlideElement[] => {
     const c = cells[i], color = s.on(back), r = Math.min(26, c.h * 0.3);
     return [s.round(c.x, c.y, c.w, c.h, style.radius, back), s.dot(c.x + 28 + r, c.y + c.h / 2, r, mark), s.say(letters[i], c.x + 28, c.y + c.h / 2 - r, 2 * r, { font: '@heading', size: r, weight: 700, color: s.on(mark), align: 'center', v: 'middle', lh: 1.1 }, 2 * r), s.say(words(a.items[i]), c.x + 46 + 2 * r, c.y, c.w - 130, { size, lh: 1.35, v: 'middle', color }, c.h)];

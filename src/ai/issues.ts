@@ -10,6 +10,7 @@ export const ISSUES: Record<Issue['code'], { text: Label; fix?: string }> = {
   picture: { text: { en: 'A picture could not be read. Links to pictures on the web do not work', th: 'อ่านรูปไม่ได้ ลิงก์รูปจากเว็บใช้ไม่ได้' }, fix: 'the picture could not be read. Give complete SVG code in "svg", or only "describe". No links.' },
   icon: { text: { en: 'Unknown icons were left out', th: 'ตัดไอคอนที่ไม่รู้จักออก' }, fix: 'there is no such icon. Use a Lucide icon name.' },
   element: { text: { en: 'Something placed on the slide could not be drawn', th: 'มีชิ้นส่วนบนสไลด์ที่วาดไม่ได้' }, fix: 'an element could not be drawn. Check its fields.' },
+  overlap: { text: { en: 'Words that the AI placed itself lie on each other or leave the slide', th: 'ข้อความที่ AI วางเองทับกันหรือล้นสไลด์' }, fix: 'this text lies on another one or leaves the slide. Move it, make it narrower or use fewer words.' },
   'picture-wanted': { text: { en: 'A photo is waiting for you to add it. In the editor, select its box and add a picture', th: 'รอให้คุณใส่รูปเอง ในหน้าแก้ไขให้เลือกกรอบแล้วเพิ่มรูป' } },
   split: { text: { en: 'Long slides were divided, so the text stays readable', th: 'แบ่งสไลด์ที่ยาวออก เพื่อให้ตัวหนังสือยังอ่านง่าย' } },
 };

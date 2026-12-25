@@ -1,11 +1,12 @@
-import { ensureFonts } from '../fonts';
-import type { AssetMeta, Deck } from '../model/types';
+import { ensureFonts, FONTS } from '../fonts';
+import type { AssetMeta, Deck, Theme } from '../model/types';
 import { DeckError, validateDeck } from '../model/validate';
 import { addImageAsset } from '../storage/assets';
 import { buildAiDeck, pictureKey } from './build';
 import { loadIcons } from './icons';
 import { MAX_AI_TEXT, readLoose } from './loose';
 import { readAnswer, readPicture, type Issue, type Picture } from './read';
+import { styleOf } from './styles';
 
 export type { Issue } from './read';
 /** The text holds no slides at all. */
@@ -22,9 +23,17 @@ function native(text: string): Deck | null {
 }
 
 const MOST_PICTURES = 120;
-async function keep(p: Picture): Promise<AssetMeta | undefined> {
+/** A picture cannot use the fonts of the deck. Without a font of its own its words would be set in Times. */
+const PLAIN = 'IBM Plex Sans Thai, Noto Sans Thai, Thonburi, Leelawadee UI, Helvetica, Arial, sans-serif';
+/** Colours of the style may go by their names in a drawing too. */
+const NAMED = /((?:fill|stroke|stop-color|flood-color|color)\s*[=:]\s*["']?\s*)@?(accent[1-6]|text2?|bg2?)\b/gi;
+function readySvg(svg: string, colors: Theme['colors']): string {
+  const [root = ''] = /<svg\b[^>]*>/i.exec(svg) ?? [];
+  return svg.replace(NAMED, (_, before: string, name: string) => before + colors[name.toLowerCase() as keyof Theme['colors']]).replace(/<svg\b/i, `<svg${/\sxmlns\s*=/.test(root) ? '' : ' xmlns="http://www.w3.org/2000/svg"'}${/font-family/.test(root) ? '' : ` font-family="${PLAIN}"`}`);
+}
+async function keep(p: Picture, colors: Theme['colors']): Promise<AssetMeta | undefined> {
   try {
-    const blob = p.svg ? new Blob([/\sxmlns=/.test(p.svg.slice(0, 2000)) ? p.svg : p.svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' }) : await (await fetch(p.data)).blob();
+    const blob = p.svg ? new Blob([readySvg(p.svg, colors)], { type: 'image/svg+xml' }) : await (await fetch(p.data)).blob();
     return await addImageAsset(blob, p.describe);
   } catch (error) { console.warn('A picture in the answer could not be read', error); return undefined; }
 }
@@ -44,8 +53,8 @@ export async function deckFromAnswer(text: string): Promise<AiResult> {
   for (const s of ai.slides) {
     for (const p of [s.picture, ...s.elements.map(e => readPicture(e.svg ?? e.data ?? e.picture ?? e.src))]) if (p && pictureKey(p) && wanted.size < MOST_PICTURES) wanted.set(pictureKey(p), p);
   }
-  const pictures = new Map<string, AssetMeta>();
-  for (const [key, p] of wanted) { const meta = await keep(p); if (meta) pictures.set(key, meta); }
+  const pictures = new Map<string, AssetMeta>(), { colors } = styleOf(ai.look, FONTS.map(f => f.family)).theme;
+  for (const [key, p] of wanted) { const meta = await keep(p, colors); if (meta) pictures.set(key, meta); }
 
   const parts = { icons: await loadIcons(), pictures };
   // Sizes come from measuring the words, so the fonts have to be here first. The first build tells which ones.

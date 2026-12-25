@@ -1,12 +1,13 @@
 import { ink, lin, LOOP, type Play } from '../home/templates/kit';
 import { effectsFor } from '../engine/presets';
 import { makeImage, NONE, solid } from '../model/factory';
-import type { Animation, Color, Paint, SlideElement, Stroke } from '../model/types';
+import type { Animation, Color, Paint, Rect, SlideElement, Stroke } from '../model/types';
 import { SHAPES } from '../render/shapes';
 import { parsePathData } from '../render/pathdata';
+import { textHeight, textWidth } from '../render/text/layout';
 import type { Job } from './layouts';
 import { numberOf, readPicture, words, type Raw } from './read';
-import { bodyOf, W } from './sheet';
+import { bodyOf, H, W, type Sheet } from './sheet';
 import { hexOf } from './styles';
 
 /* Things an assistant places by itself, on a slide of its own or on top of a layout. */
@@ -105,6 +106,36 @@ function moveOf(v: unknown): string | undefined {
   return d.length < 5000 && /^\s*m/i.test(d) && parsePathData(d)[0]?.nodes.length > 1 ? d : undefined;
 }
 
+/** Once around a point, as an outline that starts where the thing rests. */
+function orbitOf(el: SlideElement, v: unknown): string | undefined {
+  if (!Array.isArray(v) || v.length < 2) return undefined;
+  const cx = numberOf(v[0]) - el.x - el.w / 2, cy = numberOf(v[1]) - el.y - el.h / 2, k = 0.5523, at = (x: number, y: number) => `${(cx + x).toFixed(1)} ${(cy + y).toFixed(1)}`;
+  if (Math.hypot(cx, cy) < 5) return undefined;
+  let [x, y] = [-cx, -cy], d = 'M0 0';
+  for (let i = 0; i < 4; i++) { const [p, q] = [-y, x]; d += `C${at(x + k * p, y + k * q)} ${at(p + k * x, q + k * y)} ${at(p, q)}`; [x, y] = [p, q]; }
+  return d;
+}
+
+/** Where the words themselves are, which is often less than their box. */
+function wordsAt(s: Sheet, el: SlideElement): Rect | null {
+  if ((el.type !== 'text' && el.type !== 'shape') || !el.text || el.rotation) return null;
+  const { padding: [top, right, bottom, left], paragraphs, vAlign } = el.text, room = el.w - left - right, w = Math.min(room, textWidth(el.text, s.colors) - left - right), h = textHeight(el.text, el.w, s.colors) - top - bottom, { align } = paragraphs[0];
+  const x = align === 'center' ? (room - w) / 2 : align === 'right' ? room - w : 0, y = vAlign === 'middle' ? (el.h - top - bottom - h) / 2 : 0;
+  return { x: el.x + left + x, y: el.y + top + y, w, h };
+}
+/** Tells about words that nobody could read. Things that move or go away again may well share a place. */
+function checkWords(job: Job, made: { el: SlideElement; r: Raw }[]): void {
+  const seen: Rect[] = [];
+  for (const { el, r } of made) {
+    if (['out', 'exit', 'move', 'orbit'].some(name => has(r, name))) continue;
+    const a = wordsAt(job.s, el);
+    if (!a) continue;
+    const slack = 10, meets = seen.some(b => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > slack && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > slack);
+    if (meets || a.x < -slack || a.y < -slack || a.x + a.w > W + slack || a.y + a.h > H + slack) job.issue('overlap', words(r.text ?? r.content));
+    seen.push(a);
+  }
+}
+
 /** Draws them and gives them their motion. Things with `step` wait for a click: 1 for the first click, 2 for the next. */
 export function drawFree(job: Job, still: boolean, from: number): void {
   const { s } = job, made: { el: SlideElement; r: Raw; step: number }[] = [];
@@ -117,6 +148,7 @@ export function drawFree(job: Job, still: boolean, from: number): void {
     if (key) el.morphKey = key;
     made.push({ el, r, step: Math.min(99, Math.max(0, Math.round(numberOf(r.step ?? r.click)))) });
   }
+  checkWords(job, made);
   if (still) return;
   let clicked = 0;
   const layout = s.animations.splice(0), first0 = layout.findIndex(a => a.start.on === 'click'), later = first0 < 0 ? [] : layout.splice(first0);
@@ -125,13 +157,14 @@ export function drawFree(job: Job, still: boolean, from: number): void {
   for (const { el, r, step } of [...made].sort((a, b) => a.step - b.step)) {
     // What needs no click comes before the clicks of the layout.
     if (step && !placed) { s.animations.push(...later); placed = true; }
-    const wait = within(r.delay, 0, 60_000, 0), ms = has(r, 'ms') || has(r, 'duration') ? within(r.ms ?? r.duration, 50, 60_000, 600) : undefined, enter = effectName('entrance', r.in ?? r.enter ?? r.entrance) ?? (step ? 'fade' : undefined);
+    const wait = within(r.delay, 0, 60_000, 0), orbit = orbitOf(el, r.orbit), ms = !orbit && (has(r, 'ms') || has(r, 'duration')) ? within(r.ms ?? r.duration, 50, 60_000, 600) : undefined, enter = effectName('entrance', r.in ?? r.enter ?? r.entrance) ?? (step ? 'fade' : undefined);
     const first = step > 0 && step !== clicked, base = step ? 0 : from;
     let lead: Animation | undefined;
     const play = (at: number): Play => (step ? lead ? { on: lead, delay: at } : { on: first ? 'click' : 'with', delay: at } : { at: base + at });
     if (enter) { lead = s.enter(el, enter, { ...play(wait), ...(ms !== undefined && { ms }) }); clicked = step; }
     const after = (enter ? ms ?? 600 : 0), move = moveOf(r.move), stress = effectName('emphasis', r.emphasis ?? r.effect), loop = effectName('emphasis', r.loop), gone = effectName('exit', r.out ?? r.exit);
     if (move) s.move(el, move, { ...play(wait + after), ms: ms && !enter ? ms : 1600, ...(r.loop === true && { repeat: LOOP, auto: true }) });
+    if (orbit) s.move(el, orbit, { ...play(wait), ms: within(r.ms ?? r.duration, 500, 600_000, 12_000), ease: 'linear', repeat: LOOP });
     if (stress) s.stress(el, stress, play(wait + after));
     if (loop) s.stress(el, loop, { ...play(wait + after), repeat: LOOP });
     if (gone) s.leave(el, gone, play(wait + after + 1600));

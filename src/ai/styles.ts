@@ -55,7 +55,7 @@ const lagoon: Style = {
     s.draw(wave(at, high, 2, 0), s.mix('@accent1', '@accent3', dark ? 0.35 : 0.7), {}, 'w1'); s.draw(wave(at + (dark ? 58 : 13), high, 3, 2), dark ? s.mix('@accent1', '@accent3', 0.75) : '@accent1', {}, 'w2');
     if (dark) s.draw(wave(at + 122, high * 0.8, 2, 4), s.mix('@accent3', '@bg', 0.55), {}, 'w3');
     if (!dark) return page({ room: { ...PAGE, h: 592 } });
-    return { back: lin(90, '@text', s.mix('@text', '@accent1', 0.75)), ink: '@bg', soft: s.mix('@bg', '@accent1', 0.18), mark: '@accent4', room: { x: MX, y: 96, w: 820, h: kind === 'section' ? 330 : 370 } };
+    return { back: lin(90, '@text', s.mix('@text', '@accent1', 0.75)), ink: '@bg', soft: s.mix('@bg', '@accent1', 0.18), mark: '@accent4', room: { x: MX, y: 96, w: kind === 'section' ? 900 : 760, h: kind === 'section' ? 330 : 370 } };
   },
 };
 

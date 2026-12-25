@@ -33,7 +33,7 @@ export function promptFor({ topic, audience, count, language, style }: Wish): st
 
 - Topic: ${about ? `${about.includes('\n') ? '\n"""\n' : '"'}${about}${about.includes('\n') ? '\n"""' : '"'}` : 'what I wrote or attached in this chat. If there is nothing, ask me for the topic first, and nothing else.'}
 - Language of the slides and notes: ${language}
-- Length: ${count ? `about ${count} slides` : 'as many slides as the topic needs, usually 8 to 16'}
+- Length: ${count ? `about ${count} slides, cover and end included` : 'as many slides as the topic needs, usually 8 to 16'}
 ${audience.trim() ? `- Audience and occasion: ${audience.trim()}\n` : ''}- Style: ${style ? `\`${style}\`` : 'choose the one that suits the topic'}
 - If I attached files or wrote notes in this chat, build the slides from them and keep every important point.
 

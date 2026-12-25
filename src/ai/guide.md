@@ -16,7 +16,7 @@ The app Koo Mean Slide does all the design work: layout, colours, fonts, charts,
 
 ## Styles
 
-Pick the one that suits the topic.
+Pick the one that suits the topic. `clean` is only for sober business reports; most topics look better in one of the others.
 
 {{STYLES}}
 
@@ -24,7 +24,7 @@ To use your own colours or fonts: `"style": { "name": "clean", "colors": { "acce
 
 ## Layouts
 
-Every slide may also have `"subtitle"`, `"notes"` (what the speaker says), `"source"` (where facts come from) and `"icon"`.
+Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"source"` (where facts come from); `bullets` and `text` also `"icon"` or `"picture"`, shown large beside the words. `**bold**` works in every text.
 
 | layout | fields |
 |---|---|
@@ -50,26 +50,31 @@ Every slide may also have `"subtitle"`, `"notes"` (what the speaker says), `"sou
 
 **Chart:** `"chart": { "type": "column", "labels": ["2022", "2023", "2024"], "values": [12, 18, 27], "unit": "%", "highlight": 3 }`. Types: column, bar (horizontal, good for long names), line, area, pie, donut. For several lines or groups replace values with `"series": [{ "name": "North", "values": [1, 2, 3] }]`. Values are plain numbers.
 
-**Icons** are Lucide icon names, such as rocket, lightbulb, leaf, users, heart-pulse, brain, book-open, graduation-cap, trophy, target, trending-up, chart-column, calendar, clock, map-pin, globe, shield-check, triangle-alert, wallet, factory, truck, droplets, sun, flask-conical, cpu, bot, code, scale, landmark, utensils, music, camera, puzzle, message-circle. No emoji.
+`highlight` stresses one value, counted from 1.
 
-**Pictures:** draw them yourself as SVG when a drawing explains something: `"picture": { "svg": "<svg viewBox='0 0 800 600'>…</svg>", "describe": "What it shows" }`. Use single quotes inside the SVG, solid shapes, few colours and the style's palette. For a photo give only `"picture": { "describe": "Photo of a coral reef at noon" }`: the user adds it later, and until then an icon stands there. Never link to a picture on the web, it will not load.
+**Icons** are Lucide icon names. Every icon of the set is there, such as rocket, lightbulb, leaf, users, heart-pulse, brain, book-open, graduation-cap, trophy, target, trending-up, chart-column, calendar, clock, map-pin, globe, shield-check, triangle-alert, wallet, factory, truck, droplets, sun, flask-conical, cpu, bot, code, scale, landmark, utensils, music, camera, puzzle, message-circle. No emoji.
+
+**Pictures:** draw them yourself as SVG when a drawing explains something: `"picture": { "svg": "<svg viewBox='0 0 800 600'>…</svg>", "describe": "What it shows" }`. Use single quotes inside the SVG, solid shapes and few colours; the style's own go by name: `fill='accent1'`, also accent2 to accent6, bg, bg2, text, text2. A picture takes about half of the slide, so keep to a viewBox of 800 by 600, fill all of it, and set words in it at 30 units or larger. For a photo give only `"picture": { "describe": "Photo of a coral reef at noon" }`: the user adds it later, and until then an icon stands there. Never link to a picture on the web, it will not load.
 
 ## Things you place yourself
 
-A slide is 1280 wide and 720 high; the title takes the top 130. Use `free` with `"elements"`, or add `"elements"` to any other slide. Use this for scenes, maps, labelled drawings and explanations that move.
+A slide is 1280 wide and 720 high; `x` and `y` are the top left corner of an element. The title takes the top 140, so begin below it and end at 680. Use `free` with `"elements"`, or add `"elements"` to any other slide. Use this for scenes, maps, labelled drawings and explanations that move.
 
 - `{ "type": "text", "text": "Orbit", "x": 80, "y": 160, "w": 400, "size": 32, "bold": true, "color": "accent1", "align": "center" }`
-- `{ "type": "shape", "shape": "ellipse", "x": 500, "y": 200, "w": 200, "h": 200, "fill": "accent2", "text": "Sun" }`. Shapes: {{SHAPES}}. `fill` takes a colour or a list for a gradient; also `stroke`, `strokeWidth`, `radius`.
+- `{ "type": "shape", "shape": "ellipse", "x": 500, "y": 200, "w": 200, "h": 200, "fill": "accent2", "text": "Sun" }`. Shapes: {{SHAPES}}. `fill` takes a colour or a list for a gradient; also `stroke`, `strokeWidth`, `radius`. `"fill": "none"` leaves only the outline.
 - `{ "type": "arrow", "x1": 300, "y1": 300, "x2": 480, "y2": 300, "color": "text", "strokeWidth": 5 }`, or `"line"`
 - `{ "type": "icon", "icon": "rocket", "x": 900, "y": 200, "size": 120, "color": "accent1" }`
-- `{ "type": "path", "d": "M100 500C300 400 500 600 700 500", "stroke": "accent3", "strokeWidth": 6, "fill": "none" }` in slide coordinates
+- `{ "type": "path", "d": "M100 500C300 400 500 600 700 500", "stroke": "accent3", "strokeWidth": 6, "fill": "none" }` in slide coordinates, with any SVG path commands
 - `{ "type": "picture", "svg": "…", "x": 700, "y": 160, "w": 480, "h": 420 }`
+
+Words need room: a letter is about half as wide as `size`, and each line takes 1.4 times `size`. Give every text its own free place, at `size` 24 or more, and check that no two lie on each other. Layouts do this for you, so use `free` only where a layout cannot show the idea.
 
 Colours: accent1 to accent6, bg, text, bg2, text2, or `#rrggbb`. Every element may have `rotate`, `opacity` and motion:
 
 - `"in"`: how it appears. {{ENTRANCES}}.
-- `"step"`: the click it waits for, 1 for the first click, 2 for the next. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
+- `"step"`: the click it waits for, 1 for the first click, 2 for the next. Elements with the same step come together. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
 - `"move"`: `[300, 0]` for a distance, or an SVG path that starts at `M0 0`. `"loop"`: {{LOOPS}}, again and again.
+- `"orbit"`: `[640, 400]`, the point its centre circles without end, starting from its own place; `"ms"` is the time for one round. Elements with the same centre, point and `ms` stay together. Good for planets, electrons and cycles.
 - `"key"`: the same name on two slides in a row makes the element glide from one place to the other.
 
 ## Motion of whole slides
@@ -81,6 +86,6 @@ Parts come in one after another by themselves. `"animate": "click"` brings them 
 1. Tell a story: a cover, why it matters, the main parts, what to take home, an end.
 2. Cover the topic fully. Give real names, numbers, causes, examples. A slide holds one idea and its title states it ("Bees pollinate a third of our crops", not "Pollination").
 3. Keep text on the slides short: an item is under 15 words. Everything else belongs in `notes`: two to five sentences the speaker can say aloud, on every slide.
-4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
-5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Give `source` where you have one.
+4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Give `bullets` and `text` slides an `icon` or a `picture`, or they look empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
+5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Where a plan needs assumptions, call them assumptions on the slide. Give `source` where you have one.
 6. Write in the language asked for, all of it, notes and chart labels too.
