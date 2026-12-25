@@ -46,10 +46,13 @@ export async function publicFile(request: Request, env: Env, id: string, what: '
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, c => ENTITIES[c]);
 
-/** The app's page for a shared link, with a title and picture for link previews. Unknown links get the same page with 404. */
+/**
+ * The app's page for a shared link, with a title and picture for link previews. Unknown links get the same page with 404,
+ * and an address that asks too often gets it with 429: the app then says so and offers to try again.
+ */
 export async function sharePage(request: Request, env: Env, id: string | undefined): Promise<Response> {
-  await limit(env.RL_PUBLIC, clientIp(request));
-  const row = id === undefined ? null : await findShare(id, env);
+  const { success: free } = await env.RL_PUBLIC.limit({ key: clientIp(request) });
+  const row = id === undefined || !free ? null : await findShare(id, env);
   // Asked for as '/', because '/index.html' answers with a redirect. The visitor's own headers stay out: a 304 has no page.
   const page = await env.ASSETS.fetch(new Request(new URL('/', request.url)));
   if (!page.ok) throw new HttpError(503, 'app-unavailable');
@@ -57,8 +60,9 @@ export async function sharePage(request: Request, env: Env, id: string | undefin
   const headers = new Headers(page.headers);
   for (const name of ['ETag', 'Last-Modified', 'Content-Length']) headers.delete(name);
   for (const [name, value] of Object.entries(PAGE_HEADERS)) headers.set(name, value);
-  headers.set('Cache-Control', 'no-cache');
+  headers.set('Cache-Control', free ? 'no-cache' : 'no-store');
   headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (!free) { headers.set('Retry-After', '60'); return new Response(page.body, { status: 429, headers }); }
 
   const title = row?.title || 'Koo Mean Slide', tags: [string, string, string][] = [['name', 'robots', 'noindex, nofollow']];
   if (row) {

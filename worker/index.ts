@@ -1,6 +1,6 @@
 import { cleanUp } from './cleanup';
 import type { Env } from './env';
-import { HttpError, json, PAGE_HEADERS } from './http';
+import { HttpError, json, notFound, PAGE_HEADERS } from './http';
 import { publicFile, publicInfo, sharePage } from './public';
 import { me, signIn, signOut } from './session';
 import { createShare, deleteShare, listShares, patchShare, putThumb, replaceShare } from './shares';
@@ -27,11 +27,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (!handler) return json({ error: 'method-not-allowed' }, 405, { Allow: Object.keys(methods).join(', ') });
     return handler(request, env, match[1]);
   }
-  if (pathname.startsWith('/api/')) throw new HttpError(404, 'not-found');
+  if (pathname.startsWith('/api/')) throw notFound();
   if (method !== 'GET') return json({ error: 'method-not-allowed' }, 405, { Allow: 'GET' });
   if (pathname.startsWith('/s/')) return sharePage(request, env, /^\/s\/([A-Za-z0-9]{22})\/?$/.exec(pathname)?.[1]);
 
-  const page = await env.ASSETS.fetch(request), copy = new Response(page.body, page);
+  // Only what matches no file gets here. A script that is missing during a release must not turn into a page that browsers keep.
+  if (/^\/(assets|fonts)\//.test(pathname)) throw notFound();
+  // Everything else is an address inside the app. One that looks like a file is told to be missing all the same.
+  const page = await env.ASSETS.fetch(new Request(new URL('/', request.url), request)), copy = new Response(page.body, page.ok && /\.\w+$/.test(pathname) ? { status: 404, headers: page.headers } : page);
   for (const [name, value] of Object.entries(PAGE_HEADERS)) copy.headers.set(name, value);
   return copy;
 }

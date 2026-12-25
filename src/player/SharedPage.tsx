@@ -85,7 +85,7 @@ function Problem({ problem, onRetry }: { problem: SharedProblem; onRetry(): void
   const [title, text] = {
     gone: [t('This link does not work any more', 'ลิงก์นี้ใช้ไม่ได้แล้ว'), t('The owner may have turned it off, or the address is not complete. Ask them for a new link.', 'เจ้าของอาจปิดการแชร์ หรือลิงก์ไม่ครบ ลองขอลิงก์ใหม่จากเจ้าของ')],
     offline: [t('No connection', 'ไม่ได้เชื่อมต่ออินเทอร์เน็ต'), t('Check the internet connection, then try again.', 'ตรวจการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง')],
-    busy: [t('Too many requests', 'มีการเปิดบ่อยเกินไป'), t('Wait a minute, then try again.', 'รอสักครู่ แล้วลองอีกครั้ง')],
+    busy: [t('Too many people are opening this at once', 'มีคนเปิดพร้อมกันมากเกินไป'), t('Wait a minute, then try again.', 'รอสัก 1 นาที แล้วลองอีกครั้ง')],
     newer: [t('Made with a newer version', 'สร้างด้วยเวอร์ชันที่ใหม่กว่า'), t('Reload this page to get the latest version of the app.', 'โหลดหน้านี้ใหม่เพื่อใช้แอปเวอร์ชันล่าสุด')],
     damaged: [t('This presentation is damaged', 'ไฟล์งานนำเสนอเสียหาย'), t('It cannot be opened. Ask the owner to share it again.', 'เปิดไม่ได้ ลองขอให้เจ้าของแชร์ใหม่อีกครั้ง')],
     failed: [t('The presentation could not be loaded', 'โหลดงานนำเสนอไม่ได้'), t('Something went wrong on the way. Try again in a moment.', 'เกิดข้อผิดพลาดระหว่างโหลด ลองอีกครั้งในอีกสักครู่')],

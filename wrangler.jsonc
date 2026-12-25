@@ -7,12 +7,12 @@
   "preview_urls": false,
   "routes": [{ "pattern": "slide.koomean.com", "custom_domain": true }],
 
-  // Everything except /api and /s is served as a static file without running the worker.
-  // Those files get their headers from public/_headers.
+  // Files are served without running the worker, with the headers from public/_headers.
+  // Everything else reaches it: /api, /s, the addresses inside the app, and files that are missing.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*", "/s/*"]
   },
 
@@ -33,9 +33,10 @@
   // Asked only which roles a signed-in person has.
   "services": [{ "binding": "PORTAL", "service": "koomean-proxy" }],
 
+  // RL_PUBLIC is for watching: a class behind one address needs about four requests each.
   // Namespace ids are shared across the whole account, so these are chosen not to meet another worker's.
   "ratelimits": [
-    { "name": "RL_PUBLIC", "namespace_id": "7543301", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_PUBLIC", "namespace_id": "7543301", "simple": { "limit": 600, "period": 60 } },
     { "name": "RL_SIGNIN", "namespace_id": "7543302", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_WRITE", "namespace_id": "7543303", "simple": { "limit": 30, "period": 60 } }
   ],

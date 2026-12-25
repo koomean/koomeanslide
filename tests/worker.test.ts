@@ -320,6 +320,34 @@ describe('pages and routes', () => {
     }
   });
 
+  it('never answer for a missing script with a page', async () => {
+    for (const path of ['/assets/HomePage-abc123.js', '/fonts/none.woff2']) {
+      const response = await call(path);
+      expect([await errorOf(response), response.headers.get('Cache-Control')], path).toEqual([[404, 'not-found'], 'no-store']);
+    }
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+    expect((await call('/old-worker.js')).status).toBe(404);
+  });
+
+  it('give the app for the addresses inside it', async () => {
+    for (const path of ['/edit/abc', '/play/abc?from=2', '/console/abc', '/nothing-here']) {
+      const page = await call(path, { headers: { 'If-None-Match': '"old"' } });
+      expect([page.status, (await page.text()).includes('id="root"')], path).toEqual([200, true]);
+      for (const [name, value] of Object.entries(http.PAGE_HEADERS)) expect(page.headers.get(name)).toBe(value);
+    }
+    const asked = env.ASSETS.fetch.mock.calls.map(([request]) => [new URL(request.url).pathname, request.headers.get('If-None-Match')]);
+    expect(asked).toEqual(Array(4).fill(['/', '"old"']));
+    // Only then does a missing file reach the worker at all.
+    expect(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')).toContain('"not_found_handling": "none"');
+  });
+
+  it('show the app instead of bare data when a link is opened too often', async () => {
+    env.RL_PUBLIC.limit.mockResolvedValue({ success: false });
+    const page = await call(`/s/${'A'.repeat(22)}`);
+    expect([page.status, page.headers.get('Cache-Control'), page.headers.get('Retry-After'), (await page.text()).includes('id="root"')]).toEqual([429, 'no-store', '60', true]);
+    for (const [name, value] of Object.entries(http.PAGE_HEADERS)) expect(page.headers.get(name)).toBe(value);
+  });
+
   it('answer unknown routes and methods', async () => {
     expect(await errorOf(await call('/api/nope'))).toEqual([404, 'not-found']);
     expect(await errorOf(await call('/api/public/short'))).toEqual([404, 'not-found']);
