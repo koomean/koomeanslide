@@ -1,9 +1,10 @@
 import { CopyPlus, Play } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import { Mount } from '../home/Mount';
 import { AssetProvider } from '../render/assets';
 import { publicThumbUrl } from '../share/client';
+import { beginDrawing, gotStuck } from '../storage/drawing';
 import { StorageError } from '../storage/errors';
 import { importDeckFile } from '../storage/file';
 import { Button, EmptyState, formatDate, t, toast } from '../ui';
@@ -47,8 +48,7 @@ export default function SharedPage({ id }: { id: string }) {
     <main className="pl-s">
       <Mount className="pl-s-mount" size={ready?.deck.size ?? { w: 16, h: 9 }} title={<h1 className={title.length > 46 ? 'is-long' : ''}>{info ? title : ''}</h1>}
         stamp={info ? formatDate(info.updatedAt) : ''} stampEnd={ready ? t('{n} slides', '{n} สไลด์', { n: ready.deck.slides.length }) : ''}>
-        {ready ? <AssetProvider value={ready.assets}><StillSlide slide={ready.deck.slides.find(s => !s.hidden) ?? ready.deck.slides[0]} deck={ready.deck} /></AssetProvider>
-          : info && <img src={publicThumbUrl(id)} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+        {ready ? <StartPicture id={id} show={ready} /> : info && <LinkPicture id={id} />}
       </Mount>
       {info?.author && <p className="pl-s-author">{t('Shared by {name}', 'แชร์โดย {name}', { name: info.author })}</p>}
       <div className="pl-s-actions">
@@ -59,6 +59,17 @@ export default function SharedPage({ id }: { id: string }) {
       <a className="pl-s-made" href="/">{t('Made with Koo Mean Slide', 'สร้างด้วย Koo Mean Slide')}</a>
     </main>
   );
+}
+
+const LinkPicture = ({ id }: { id: string }) => <img src={publicThumbUrl(id)} alt="" onError={e => { e.currentTarget.hidden = true; }} />;
+
+/** The first slide. When it froze this page on an earlier visit the small picture stays instead, and the slides are drawn only once someone starts them. */
+function StartPicture({ id, show: { deck, assets } }: { id: string; show: SharedShow }) {
+  const done = useMemo(() => (gotStuck(`s-${id}`) ? null : beginDrawing(`s-${id}`)), [id]);
+  // The browser draws the pictures a little after the page says they are there.
+  useEffect(() => { if (!done) return; const timer = setTimeout(done, 3000); return () => { clearTimeout(timer); done(); }; }, [done]);
+  if (!done) return <LinkPicture id={id} />;
+  return <AssetProvider value={assets}><StillSlide slide={deck.slides.find(s => !s.hidden) ?? deck.slides[0]} deck={deck} /></AssetProvider>;
 }
 
 function Playing({ show, onExit }: { show: SharedShow; onExit(): void }) {

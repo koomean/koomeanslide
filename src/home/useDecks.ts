@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DeckMeta, Id } from '../model/types';
 import { listDecks, onDecksChanged, peekDeck, setThumb } from '../storage/db';
+import { gotStuck } from '../storage/drawing';
 import { coverOf } from './cover';
 
 export interface Shelf {
@@ -34,8 +35,9 @@ export function useDecks(): { shelf: Shelf | null; error: unknown; retry(): void
 const tried = new Set<Id>();
 /** Decks that were never shown on screen, such as fresh copies of a template, get their picture here, one at a time. */
 function useMissingCovers(shelf: Shelf | null): void {
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
-    const missing = shelf && [...shelf.decks, ...shelf.templates, ...shelf.bin].find(d => !d.thumb && !tried.has(d.id));
+    const missing = shelf && [...shelf.decks, ...shelf.templates, ...shelf.bin].find(d => !d.thumb && !tried.has(d.id) && !gotStuck(d.id));
     if (!missing) return;
     const timer = window.setTimeout(async () => {
       tried.add(missing.id);
@@ -43,7 +45,8 @@ function useMissingCovers(shelf: Shelf | null): void {
         const deck = await peekDeck(missing.id), cover = deck && await coverOf(deck);
         if (cover) await setThumb(missing.id, cover);
       } catch { /* storage says so itself wherever it matters */ }
+      setTurn(turn + 1);   // a deck that got no picture must not keep the others waiting
     }, 250);
     return () => clearTimeout(timer);
-  }, [shelf]);
+  }, [shelf, turn]);
 }
