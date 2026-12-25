@@ -16,13 +16,13 @@ export default function ImportSlidesDialog({ onClose }: { onClose(): void }) {
   const [problem, setProblem] = useState('');
   const [chosen, setChosen] = useState<Id[]>([]);
   const [keepLook, setKeepLook] = useState(true);
-  const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const live = useRef(true), reading = useRef<AbortController | null>(null);
+  useEffect(() => { live.current = true; return () => { live.current = false; reading.current?.abort(); }; }, []);
   const read = async (file: File | undefined) => {
     if (!file) return;
     setProblem(''); setPart(0);
     try {
-      const deck = await readDeckFile(file, p => { if (live.current) setPart(p); });
+      const { signal } = reading.current = new AbortController(), deck = await readDeckFile(file, p => { if (live.current) setPart(p); }, signal);
       if (!live.current) return;
       setSource(deck);
       setChosen(deck.slides.map(s => s.id));
