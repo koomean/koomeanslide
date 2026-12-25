@@ -184,16 +184,31 @@ export function buildTimeline(slide: Slide, partCount?: (elementId: Id, by: Spli
     return (timed[i] = item);
   };
 
-  const hidden = new Set<Id>(), decided = new Set<Id>();
-  anims.forEach((anim, i) => {
+  anims.forEach((_, i) => {
     const item = place(i), step = home[i]!;
     step.items.push(item);
     step.duration = Math.max(step.duration, item.end);
-    if (decided.has(anim.target) || (anim.cls !== 'entrance' && anim.cls !== 'exit')) return;
-    decided.add(anim.target);
-    if (anim.cls === 'entrance') hidden.add(anim.target);
   });
-  return { steps, sequences: [...sequences.values()], hidden };
+  return { steps, sequences: [...sequences.values()], hidden: waiting([steps, ...[...sequences.values()].map(s => s.steps)]) };
+}
+
+/**
+ * Elements that come in before they ever leave. Each chain is read in the order it plays. Nobody knows when an object will be
+ * clicked, so between the chains the order of the list decides.
+ */
+function waiting(chains: Step[][]): Set<Id> {
+  const first = new Map<Id, TimedAnim>(), order = (t: TimedAnim): number => metaOf(t).order;
+  for (const steps of chains) {
+    const seen = new Set<Id>();
+    // Items are in list order, and sorting keeps that order where starts are equal.
+    for (const item of steps.flatMap(s => [...s.items].sort((a, b) => a.start - b.start))) {
+      const { cls, target } = item.anim, other = first.get(target);
+      if ((cls !== 'entrance' && cls !== 'exit') || seen.has(target)) continue;
+      seen.add(target);
+      if (!other || order(item) < order(other)) first.set(target, item);
+    }
+  }
+  return new Set([...first].filter(([, item]) => item.anim.cls === 'entrance').map(([id]) => id));
 }
 
 /** True once every effect of a step has played. A loop counts as played after one pass. */

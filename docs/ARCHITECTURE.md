@@ -93,7 +93,8 @@ applyFrame(node: HTMLElement, el: SlideElement, frame: Frame | undefined): void 
 Scheduling rules:
 
 - Animations are read in order. `click` opens a new step. `with` starts at the reference's start, `after` at its scheduled end. Each joins the step (or object sequence) of its reference. A reference that is missing, later in a cycle, or self falls back to the previous animation; with no previous animation it joins the automatic step at 0.
-- An element is hidden before its first entrance starts, if that entrance comes before any exit in play order.
+- Play order is the step, then the planned start inside it, then the place in the list. Effects on one element are combined in the order they began, and those a click cut short in play order, so a step ends the same however early the next click comes.
+- An element is hidden before its first entrance starts, if that entrance comes before any exit in play order. Between the clicks of the slide and an object's own sequence, the place in the list decides.
 - `with`/`after` without `ref` refer to the previous animation in the list.
 - `until-next` loops stop at the end of the pass that is running when the next step begins. `until-slide-end` loops never stop.
 - With `overlapClicks` false, starting a step puts every finite effect of earlier steps at its end state.
@@ -303,6 +304,12 @@ home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, 
 PlayPage, ConsolePage, SharedPage (default exports, prop id)
 player/present.ts: present(options: { deckId: Id; slide: number; console: boolean }): void   // call from a click
 player/SlidePlayer.tsx: <SlidePlayer deck slide ... ref />    // one deck playing, driven by a controller
+player/controller.ts: PlayController                          // holds the deck being shown. Draw controller.deck, never a deck from props:
+                                                              // an edited copy arrives through setDeck, which finds the place to go on
+player/link.ts: ShowLink                                      // one channel for each deck. A console sends its whole state after every change
+                                                              // and answers every command; the audience window sends commands, and 'due' when
+                                                              // a slide should move on by itself. Consoles hear each other: a new one asks
+                                                              // first ('join') and takes over the state, and Newest settles messages that cross
 
 // shared hooks
 render/useDeck.ts: useDeckAssets(deck: Deck | null): (id: Id) => string | undefined;  useDeckFonts(deck: Deck | null): number

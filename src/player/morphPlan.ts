@@ -41,7 +41,12 @@ const touches = (el: SlideElement, frames: Map<Id, Frame>): boolean => frames.ha
  */
 export function planMorph(from: Slide, fromFrames: Map<Id, Frame>, to: Slide, toFrames: Map<Id, Frame>): MorphItem[] {
   const old: Slide = { ...from, elements: from.elements.flatMap(el => (el.hidden ? [] : bake(el, fromFrames) ?? [])) };
-  const next: Slide = { ...to, elements: to.elements.filter(el => !el.hidden && toFrames.get(el.id)?.visible !== false) };
+  // Inside groups too: what waits there would be seen during the morph and vanish at its end.
+  const arrived = (el: SlideElement): SlideElement[] => {
+    if (el.hidden || toFrames.get(el.id)?.visible === false) return [];
+    return [el.type === 'group' && el.children.some(c => touches(c, toFrames)) ? { ...el, children: el.children.flatMap(arrived) } : el];
+  };
+  const next: Slide = { ...to, elements: to.elements.flatMap(arrived) };
   const { pairs, leaving, entering } = matchMorph(old, next);
   const partner = new Map(pairs.map(([a, b]) => [b, a])), fresh = new Set(entering), gone = new Set(leaving);
   const items: MorphItem[] = next.elements.flatMap((el): MorphItem[] => {

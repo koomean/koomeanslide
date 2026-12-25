@@ -1,12 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { applyFrame } from '../engine';
 import { headAt } from '../engine/timeline';
 import type { Deck, Id, Slide } from '../model/types';
 import { SlideView } from '../render/SlideView';
 import { useFontsVersion } from '../render/live';
 import { keySlide } from './keySlide';
-import { framesAt } from './painter';
-import { elementsById, splitsOf, timelineOf } from './timelines';
+import { draw, framesAt } from './painter';
+import { splitsOf, timelineOf } from './timelines';
 import './still.css';
 
 /** A slide as it looks once `step` has played, scaled to the width of its parent. Without a step it shows the picture `keySlide` picks. */
@@ -16,11 +15,8 @@ export const StillSlide = memo(function StillSlide({ slide, deck, step }: { slid
   const fonts = useFontsVersion();
   useLayoutEffect(() => {
     if (step === undefined) return;
-    const tl = timelineOf(slide), at = Math.min(step, tl.steps.length - 1), elements = elementsById(slide);
-    for (const [id, frame] of framesAt(deck, slide, { ...headAt(tl, at, tl.steps[at].duration), frozen: true })) {
-      const node = nodes.current.get(id), el = elements.get(id);
-      if (node && el) applyFrame(node, el, frame);
-    }
+    const tl = timelineOf(slide), at = Math.min(step, tl.steps.length - 1);
+    draw(nodes.current, slide, framesAt(deck, slide, { ...headAt(tl, at, tl.steps[at].duration), frozen: true }));
   }, [slide, deck, step, fonts]);
   return (
     <Scaled deck={deck}>

@@ -6,7 +6,7 @@ import { run, type Command } from './commands';
 import { onFillScreen } from './audienceWindow';
 import { enterFullscreen, isFullscreen, useWakeLock } from './fullscreen';
 import { InkStore } from './ink';
-import { ShowLink, type AudienceLink, type ToAudience, type ToPresenter } from './link';
+import { Newest, ShowLink, type AudienceLink, type ToAudience, type ToPresenter } from './link';
 import { useController, useTitle } from './PlayPage';
 import { setReduceMotion } from './preferences';
 import { ShowSurface } from './ShowSurface';
@@ -22,10 +22,12 @@ export function AudienceView({ deck, session, slide }: { deck: Deck; session: st
   useTitle(t('{title} – audience', '{title} – จอผู้ชม', { title: deck.title || t('Untitled', 'ไม่มีชื่อ') }));
 
   useEffect(() => {
+    const newest = new Newest();
     const own = new ShowLink<ToPresenter, ToAudience>(deck.id, session, 'audience', message => {
       heard.current = performance.now();
       switch (message.t) {
         case 'state':
+          if (!newest.take(message.at)) break;
           controller.follow = true;
           setOver(false);
           setReduceMotion(message.calm);
@@ -33,7 +35,11 @@ export function AudienceView({ deck, session, slide }: { deck: Deck; session: st
           break;
         case 'ink': ink.apply(message.change); break;
         case 'laser': ink.setLaser(message.laser); break;
-        case 'ping': own.send({ t: 'pong', fullscreen: isFullscreen() }); break;
+        case 'ping':
+          own.send({ t: 'pong', fullscreen: isFullscreen() });
+          // The presenter is there after all, so ask to be taken back.
+          if (!controller.follow) own.send({ t: 'hello' });
+          break;
         case 'end': setOver(true); window.close(); break;
       }
     });
@@ -50,6 +56,21 @@ export function AudienceView({ deck, session, slide }: { deck: Deck; session: st
     };
   }, [deck.id, session, controller, ink]);
 
+  // The presenter's window may be covered or in the background, where browsers hold its clocks back. This one is on screen, so
+  // it says when a slide that moves on by itself is due. A moment late, so a presenter's window that is awake has done it by then.
+  useEffect(() => {
+    let timer = 0;
+    const say = () => { link.current?.send({ t: 'due' }); timer = window.setTimeout(say, 1000); };
+    const plan = () => {
+      const due = controller.follow ? controller.dueAt() : null;
+      clearTimeout(timer);
+      if (due !== null) timer = window.setTimeout(say, Math.max(0, due - controller.now()) + 40);
+    };
+    plan();
+    const off = controller.subscribe(plan);
+    return () => { off(); clearTimeout(timer); };
+  }, [controller]);
+
   useEffect(() => onFillScreen(() => void enterFullscreen()), []);
 
   const onCommand = useCallback((command: Command) => {
@@ -65,5 +86,5 @@ export function AudienceView({ deck, session, slide }: { deck: Deck; session: st
   }, [controller]);
 
   if (over) return <div className="pl-blank is-black pl-end"><p>{t('End of the show', 'จบการนำเสนอ')}</p><span>{t('You can close this window.', 'ปิดหน้าต่างนี้ได้')}</span></div>;
-  return <ShowSurface audience deck={controller.deck} controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={() => undefined} />;
+  return <ShowSurface audience controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={() => undefined} />;
 }

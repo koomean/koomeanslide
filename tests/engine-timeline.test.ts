@@ -82,6 +82,20 @@ describe('buildTimeline', () => {
     const tl = buildTimeline(slideOf([enter('1', 'a'), leave('2', 'a'), leave('3', 'b'), enter('4', 'b'), anim('5', click, { target: 'c' })]));
     expect([...tl.hidden]).toEqual(['a']);
   });
+  it('takes the order in time, not in the list, to see which comes first', () => {
+    const both = (enter: Partial<Animation>, leave: Partial<Animation>) => [...buildTimeline(slideOf([
+      anim('in', click, { target: 'a', cls: 'entrance', effect: 'fade', ...enter }), anim('out', withPrev, { target: 'a', cls: 'exit', effect: 'fadeOut', ...leave }),
+    ])).hidden];
+    expect(both({ delay: 1500 }, { delay: -1500 })).toEqual([]);
+    expect(both({}, { delay: 1500 })).toEqual(['a']);
+    expect(both({}, {})).toEqual(['a']);
+    // An entrance listed first can belong to a later click, or wait for a click on an object.
+    const later = [anim('in', ref('with', '2'), { cls: 'entrance', effect: 'fade' }), anim('1', click, { cls: 'exit', effect: 'fadeOut' }), anim('2', click, { target: 'b' })];
+    expect([...buildTimeline(slideOf(later)).hidden]).toEqual([]);
+    const popup = [anim('in', { on: 'object', elementId: 'b' }, { cls: 'entrance', effect: 'fade' }), anim('out', click, { cls: 'exit', effect: 'fadeOut' })];
+    expect([...buildTimeline(slideOf(popup)).hidden]).toEqual(['a']);
+    expect([...buildTimeline(slideOf([...popup].reverse())).hidden]).toEqual([]);
+  });
   it('adds the stagger of text parts to a pass', () => {
     const text = { ...makeTextElement(makeText('ที่นี่ ดีมาก'), 0, 0, 300, 50), id: 'a' };
     const split = (order: 'forward' | 'center') => anim('1', click, { split: { by: 'letter', stagger: 100, order } });
@@ -192,6 +206,12 @@ describe('evaluate', () => {
       const frame = frameOf(list, () => at(now, 0, 100, 1100), false);
       expect([now, frame.visible]).toEqual([now, false]);
     }
+  });
+  it('ends a step that was cut short in the order it would have played', () => {
+    // Red is listed first but was dragged behind blue on the time line.
+    const tint = (id: string, start: AnimStart, color: string, delay: number) => anim(id, start, { effect: 'colorFill', options: { color }, delay, duration: 400 });
+    const list = [anim('go', click, { target: 'b' }), tint('red', ref('with', 'go'), '#ff0000', 1500), tint('blue', ref('with', 'go'), '#0000ff', 600), anim('next', click, { target: 'c' })];
+    for (const second of [250, 700, 2500]) expect([second, frameOf(list, () => at(9000, 0, 0, second), false).fill]).toEqual([second, '#ff0000']);
   });
   it('lets effects overlap clicks, or jumps to their ends', () => {
     const list = [slideRight('1', click), slideRight('late', withPrev, { target: 'b', delay: 5000 }), anim('2', click, { target: 'c' })];

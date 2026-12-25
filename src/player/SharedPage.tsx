@@ -76,7 +76,7 @@ function Playing({ show, onExit }: { show: SharedShow; onExit(): void }) {
   const controller = useController(show.deck, controllerStart(show)), ink = useMemo(() => new InkStore(), []);
   useWakeLock();
   const onCommand = useCallback((command: Command) => { if (run(controller, command) === 'exit') onExit(); }, [controller, onExit]);
-  return <ShowSurface deck={controller.deck} controller={controller} assets={show.assets} ink={ink} onCommand={onCommand} onExit={onExit} />;
+  return <ShowSurface controller={controller} assets={show.assets} ink={ink} onCommand={onCommand} onExit={onExit} />;
 }
 /** A shared deck starts at its first slide that is not hidden. */
 const controllerStart = ({ deck }: SharedShow): number => Math.max(0, deck.slides.findIndex(s => !s.hidden));

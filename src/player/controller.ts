@@ -48,6 +48,8 @@ export class PlayController {
   private readonly listeners = new Set<() => void>();
   /** automatic advance waits its full time again after a blank screen */
   private heldUntil = -Infinity;
+  /** A snapshot about a slide this deck does not have yet, kept until an edited copy brings it. */
+  private early: { snapshot: PlaySnapshot; at: number } | null = null;
   follow: boolean;
 
   constructor(deck: Deck, options: ControllerOptions = {}) {
@@ -128,10 +130,16 @@ export class PlayController {
     return { ...base, current: { ...play, starts: [plays ? now + duration : now], settled: 0 }, from: plays ? leaving : null, transition: plays ? now : null };
   }
 
+  /** By the clock, not by tick(): a window in the background is not drawn, so nobody calls that in time. */
+  private get arriving(): boolean {
+    const { transition } = this.state;
+    return transition !== null && this.now() < transition + this.slide.transition.duration;
+  }
+
   private leaving(): SlidePlay | null {
-    const { current, transition, ended } = this.state;
+    const { current, ended } = this.state;
     if (ended) return null;
-    if (transition === null) return current;
+    if (!this.arriving) return current;
     // The slide never finished arriving, so what it starts by itself has not happened.
     return { ...current, starts: [Infinity] };
   }
@@ -143,14 +151,14 @@ export class PlayController {
 
   /** Next step, or the next slide after the last step. Every call counts, however fast they come. */
   next(): Outcome {
-    const { screen, ended, current, transition } = this.state;
+    const { screen, ended, current } = this.state;
     if (screen !== 'slide') { this.setScreen('slide'); return 'screen'; }
     if (ended) return 'exit';
     const { steps } = this.timeline, now = this.now();
     if (this.step >= steps.length - 1) return this.nextSlide();
     const starts = [...current.starts];
     // Clicked before the slide had arrived: what would have played by itself counts as done.
-    if (transition !== null) starts[0] = now - steps[0].duration;
+    if (this.arriving) starts[0] = now - steps[0].duration;
     starts.push(now);
     this.set({ current: { ...current, starts }, from: null, transition: null });
     return 'step';
@@ -200,7 +208,7 @@ export class PlayController {
   setScreen(screen: Screen): void {
     const next = screen === this.state.screen ? 'slide' : screen;
     if (next === this.state.screen) return;
-    if (next === 'slide') this.heldUntil = this.now();
+    if (next === 'slide') this.hold();
     this.set({ screen: next });
   }
 
@@ -226,39 +234,48 @@ export class PlayController {
 
   /* ----------------------------------------------------------------- time */
 
-  /** When the show moves on by itself, or null when it waits for a click. */
-  advanceAt(): number | null {
+  /** When a slide that moves on by itself has been shown for its time, whoever decides. Null when it waits for a click. */
+  dueAt(): number | null {
     const { current, ended, screen } = this.state, { autoAdvance } = this.slide.transition;
-    if (this.follow || autoAdvance === null || ended || screen !== 'slide') return null;
+    if (autoAdvance === null || ended || screen !== 'slide') return null;
     const step = this.timeline.steps[this.step];
     return Math.max(current.starts[this.step] + (step?.duration ?? 0), this.heldUntil) + autoAdvance;
   }
+  /** When this window has to move the show on by itself. */
+  advanceAt(): number | null { return this.follow ? null : this.dueAt(); }
+  /** Automatic advance starts waiting anew, because nobody could see the slide until now. */
+  hold(): void { this.heldUntil = this.now(); }
 
   /** Does what is due by now. Call it on every frame and at the time advanceAt() names. */
   tick(): void {
-    const { transition } = this.state, now = this.now();
-    if (transition !== null && now >= transition + this.slide.transition.duration) this.set({ from: null, transition: null });
+    if (this.state.transition !== null && !this.arriving) this.set({ from: null, transition: null });
     const due = this.advanceAt();
-    if (due !== null && now >= due) this.next();
+    if (due !== null && this.now() >= due) this.next();
   }
 
   /* ------------------------------------------------------- other windows */
 
   /** The whole state with times as ms that have passed, so a window with another clock can follow exactly. */
   snapshot(): PlaySnapshot {
-    const { current, from, transition, screen, ended } = this.state, now = this.now();
+    const { current, screen, ended } = this.state, now = this.now(), { from, transition } = this.arriving ? this.state : { from: null, transition: null };
     return { v: 1, play: writePlay(current, now), from: from && writePlay(from, now), transition: transition === null ? null : now - transition, screen, ended };
   }
 
-  /** Takes over a snapshot. False when it is about a slide this deck does not have. */
-  apply(snapshot: PlaySnapshot): boolean {
-    const now = this.now(), known = (id: Id) => this.deck.slides.some(s => s.id === id);
-    if (snapshot.v !== 1 || !known(snapshot.play.slideId)) return false;
+  /**
+   * Takes over a snapshot that came at `now`. False when it is about a slide this deck does not have. That happens when the
+   * other window was first to load an edited deck, so setDeck tries again.
+   */
+  apply(snapshot: PlaySnapshot, now = this.now()): boolean {
+    const known = (id: Id) => this.deck.slides.some(s => s.id === id);
+    if (snapshot.v !== 1) return false;
+    this.early = known(snapshot.play.slideId) ? null : { snapshot, at: now };
+    if (this.early) return false;
     const { state } = this, current = rebase(state.current, readPlay(snapshot.play, now));
     const from = snapshot.from && known(snapshot.from.slideId) ? rebase(state.from, readPlay(snapshot.from, now)) : null;
     const begun = snapshot.transition === null ? null : now - snapshot.transition;
     const transition = begun !== null && state.transition !== null && current === state.current ? state.transition : begun;
     const { screen, ended } = snapshot;
+    if (screen === 'slide' && state.screen !== 'slide') this.hold();
     if (current !== state.current || from !== state.from || transition !== state.transition || screen !== state.screen || ended !== state.ended) {
       this.set({ current, from, transition, screen, ended });
     }
@@ -267,9 +284,19 @@ export class PlayController {
 
   /** Goes on with an edited copy of the deck, on the same slide where possible. */
   setDeck(deck: Deck): void {
-    const index = this.index, { current } = this.state, same = deck.slides.find(s => s.id === current.slideId);
+    const old = this.deckValue, { current, screen, ended } = this.state, same = deck.slides.find(s => s.id === current.slideId), { early } = this;
     this.deckValue = deck;
-    if (!same) { this.show(Math.min(index, deck.slides.length - 1), 'cut'); return; }
+    if (early && this.apply(early.snapshot, early.at)) return;
+    if (!same) {
+      // The slide is gone. What now stands in its place comes up, or the finished slide before when it was the last one.
+      const before = old.slides.slice(0, old.slides.findIndex(s => s.id === current.slideId)).reverse().find(s => deck.slides.some(d => d.id === s.id));
+      const place = before ? deck.slides.findIndex(d => d.id === before.id) + 1 : 0, shown = this.visible(), next = ended ? undefined : shown.find(i => i >= place);
+      this.heldUntil = -Infinity;
+      this.set({ ...this.arrive(deck.slides[next ?? shown.at(-1)!], next === undefined ? 'finished' : 'cut', null), screen, ended });
+      return;
+    }
+    // A slide that has only now been told to move on by itself does not do so at once.
+    if (same.transition.autoAdvance !== old.slides.find(s => s.id === same.id)?.transition.autoAdvance) this.hold();
     const steps = timelineOf(same).steps.length;
     this.set({
       from: null, transition: null,

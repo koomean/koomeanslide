@@ -54,7 +54,10 @@ export function isMoving(tl: Timeline, head: Playhead, overlap: boolean): boolea
   const running = (items: Timeline['steps'][number]['items'], start: number, next: number): boolean => {
     for (const item of items) {
       if (item.infinite === 'until-slide-end') return true;
-      if (item.infinite === 'until-next') { if (now < next + item.pass) return true; } else if (now < start + item.end && (overlap || next === Infinity)) return true;
+      const began = start + item.start;
+      // A loop cut off before its turn is over at once. With overlapping clicks it still comes on later, for one pass.
+      if (item.infinite === 'until-next') { if (now < Math.max(next, began) + item.pass && (overlap || began <= next)) return true; }
+      else if (now < start + item.end && (overlap || next === Infinity)) return true;
     }
     return false;
   };

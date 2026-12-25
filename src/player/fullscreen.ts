@@ -11,14 +11,21 @@ const root = (): WebkitElement => document.documentElement;
 export const canFullscreen = (): boolean => !!(root().requestFullscreen ?? root().webkitRequestFullscreen);
 export const isFullscreen = (): boolean => !!(doc().fullscreenElement ?? doc().webkitFullscreenElement);
 
-/** Needs a click or key press. Resolves to whether the page fills the screen now. */
-export async function enterFullscreen(): Promise<boolean> {
+async function request(): Promise<boolean> {
   try {
     if (root().requestFullscreen) await root().requestFullscreen({ navigationUI: 'hide' });
     else root().webkitRequestFullscreen?.();
   } catch { return isFullscreen(); }
   return true;
 }
+let entering: Promise<boolean> | null = null;
+/** Needs a click or key press. Resolves to whether the page fills the screen now. */
+export function enterFullscreen(): Promise<boolean> {
+  const mine = entering = request().finally(() => { if (entering === mine) entering = null; });
+  return mine;
+}
+/** The request the browser is still working on. A show can be on the page before the screen is filled. */
+export const enteringFullscreen = (): Promise<boolean> | null => entering;
 export async function leaveFullscreen(): Promise<void> {
   if (!isFullscreen()) return;
   try { if (document.exitFullscreen) await document.exitFullscreen(); else doc().webkitExitFullscreen?.(); } catch { /* already gone */ }

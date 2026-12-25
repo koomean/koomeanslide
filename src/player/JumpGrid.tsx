@@ -1,5 +1,5 @@
 import { EyeOff, X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Deck, Id } from '../model/types';
 import { AssetProvider } from '../render/assets';
 import { t } from '../ui';
@@ -17,19 +17,25 @@ export function JumpGrid({ deck, assets, current, onPick, onClose }: {
     here?.scrollIntoView({ block: 'center' });
     return () => back?.focus({ preventScroll: true });
   }, [current]);
-  const onKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Escape' || e.code === 'KeyG') { e.preventDefault(); onClose(); return; }
-    const items = [...(list.current?.children ?? [])] as HTMLElement[], at = items.indexOf(document.activeElement as HTMLElement);
-    if (at < 0) return;
-    const columns = items.filter(i => i.offsetTop === items[0].offsetTop).length;
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns, Home: -at, End: items.length - 1 - at }[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    items[Math.min(items.length - 1, Math.max(0, at + step))].focus();
-  };
+  const latest = useRef({ current, onClose });
+  latest.current = { current, onClose };
+  // On the window, because a click beside the slides leaves the focus on nothing. The show behind leaves its keys alone meanwhile.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' || e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); latest.current.onClose(); return; }
+      const items = [...(list.current?.children ?? [])] as HTMLElement[], focused = items.indexOf(document.activeElement as HTMLElement);
+      const at = focused < 0 ? latest.current.current : focused, columns = items.filter(i => i.offsetTop === items[0].offsetTop).length;
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns, Home: -at, End: items.length - 1 - at }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      items[Math.min(items.length - 1, Math.max(0, at + step))].focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
-    <div className="pl-grid" role="dialog" aria-modal="true" aria-label={t('Go to a slide', 'ไปที่สไลด์')} onKeyDown={onKeyDown}>
+    <div className="pl-grid" role="dialog" aria-modal="true" aria-label={t('Go to a slide', 'ไปที่สไลด์')}>
       <header>
         <h2>{t('Go to a slide', 'ไปที่สไลด์')}</h2>
         <button type="button" className="pl-btn" aria-label={t('Close', 'ปิด')} onClick={onClose}><X size={20} /></button>

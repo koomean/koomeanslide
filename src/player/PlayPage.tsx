@@ -35,8 +35,7 @@ function Show({ deck, slide }: { deck: Deck; slide: number }) {
   useTitle(deck.title);
   const exit = useCallback(() => leaveShow(deck.id), [deck.id]);
   const onCommand = useCallback((command: Command) => { if (run(controller, command) === 'exit') exit(); }, [controller, exit]);
-  // The controller's own copy, so the slides drawn always belong to the state they are drawn from.
-  return <ShowSurface deck={controller.deck} controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={exit} />;
+  return <ShowSurface controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={exit} />;
 }
 
 export function useTitle(title: string): void {

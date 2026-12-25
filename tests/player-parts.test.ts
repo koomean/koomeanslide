@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InkStore, type InkStroke } from '../src/player/ink';
 import { keyReader } from '../src/player/keys';
-import { ShowLink } from '../src/player/link';
+import { Newest, ShowLink } from '../src/player/link';
 import { clockText, elapsed, isRunning, newTimer, pace, pauseTimer, resetTimer, startTimer } from '../src/player/timer';
 
 const key = (k: string, code = k, over = {}) => ({ key: k, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...over });
@@ -121,5 +121,22 @@ describe('the link between the two windows', () => {
     expect(heard.sort()).toEqual(['audience:state', 'late:state', 'presenter:hello']);
     expect(late.session).toBe('s1');
     [presenter, audience, stranger, late].forEach(l => l.close());
+  });
+  it('lets consoles hear each other, with the show they belong to', async () => {
+    const heard: string[] = [], make = (name: string, session: string) => new ShowLink<{ t: string }, { t: string }>('deck', session, 'presenter', m => { heard.push(`${name}<${m.t}`); }, (m, of) => { heard.push(`${name}:${m.t}@${of}`); });
+    const one = make('one', 's1'), copy = make('copy', 's1'), other = make('other', 's2');
+    one.send({ t: 'state' });
+    await new Promise(done => setTimeout(done, 30));
+    expect(heard.sort()).toEqual(['copy:state@s1', 'other:state@s1']);
+    [one, copy, other].forEach(l => l.close());
+  });
+  it('agrees on the newest of states that cross', () => {
+    const a = new Newest(), b = new Newest(), first = a.mark(), second = b.mark();
+    expect(second).not.toBe(first);
+    // Each hears the other after it has spoken itself: exactly one of them gives in.
+    expect([a.take(second), b.take(first)].filter(Boolean)).toHaveLength(1);
+    expect(a.take(first - 5000)).toBe(false);
+    expect(b.mark()).toBeGreaterThan(Math.max(first, second));
+    expect(a.take(first - 3_600_000)).toBe(true);
   });
 });
