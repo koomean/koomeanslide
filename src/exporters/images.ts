@@ -3,6 +3,7 @@ import { embedFontCss } from '../fonts';
 import type { GlassRegion } from '../render/staticSvg';
 import { getAssetBlob } from '../storage/assets';
 import { usedAssets } from '../model/validate';
+import { keySlide } from '../player/keySlide';
 import { blurredCopy, canvasFilters } from './blur';
 
 export interface RenderOptions { scale: number; format: 'png' | 'jpeg'; quality?: number }
@@ -26,7 +27,7 @@ export async function renderThumb(deck: Deck, index: number, width: number): Pro
 }
 
 export async function renderCanvas(deck: Deck, index: number, wanted: number, cache = createCache()): Promise<HTMLCanvasElement> {
-  const slide = deck.slides[index];
+  const slide = keySlide(deck, deck.slides[index]);
   const { w, h } = deck.size;
   const scale = Math.min(wanted, Math.sqrt(MAX_PIXELS / (w * h)));
   const canvas = document.createElement('canvas');

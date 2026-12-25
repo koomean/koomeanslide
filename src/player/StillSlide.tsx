@@ -4,11 +4,12 @@ import { headAt } from '../engine/timeline';
 import type { Deck, Id, Slide } from '../model/types';
 import { SlideView } from '../render/SlideView';
 import { useFontsVersion } from '../render/live';
+import { keySlide } from './keySlide';
 import { framesAt } from './painter';
 import { elementsById, splitsOf, timelineOf } from './timelines';
 import './still.css';
 
-/** A slide as it looks once `step` has played, scaled to the width of its parent. Without a step it is drawn as designed. */
+/** A slide as it looks once `step` has played, scaled to the width of its parent. Without a step it shows the picture `keySlide` picks. */
 export const StillSlide = memo(function StillSlide({ slide, deck, step }: { slide: Slide; deck: Deck; step?: number }) {
   const nodes = useRef(new Map<Id, HTMLElement>());
   const onRef = useCallback((id: Id, node: HTMLElement | null) => { if (node) nodes.current.set(id, node); else nodes.current.delete(id); }, []);
@@ -23,7 +24,7 @@ export const StillSlide = memo(function StillSlide({ slide, deck, step }: { slid
   }, [slide, deck, step, fonts]);
   return (
     <Scaled deck={deck}>
-      {step === undefined ? <SlideView slide={slide} deck={deck} mode="static" /> : <SlideView slide={slide} deck={deck} mode="play" splits={splitsOf(slide)} elementRef={onRef} />}
+      {step === undefined ? <SlideView slide={keySlide(deck, slide)} deck={deck} mode="static" /> : <SlideView slide={slide} deck={deck} mode="play" splits={splitsOf(slide)} elementRef={onRef} />}
     </Scaled>
   );
 });

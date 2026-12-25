@@ -82,7 +82,7 @@ function Body({ deck, onClose }: { deck: Deck; onClose(): void }) {
             {hidden > 0 && <Switch label={t('Include hidden slides', 'รวมสไลด์ที่ซ่อนไว้')} hint={hidden === 1 ? t('1 hidden slide is left out unless you turn this on.', 'มี 1 สไลด์ที่ซ่อนไว้ จะไม่รวมหากไม่เปิดตัวเลือกนี้') : t('{n} hidden slides are left out unless you turn this on.', 'มี {n} สไลด์ที่ซ่อนไว้ จะไม่รวมหากไม่เปิดตัวเลือกนี้', { n: hidden })} checked={withHidden} onChange={setWithHidden} />}
             <h3>{t('Size', 'ขนาด')}</h3>
             <Segmented block label={t('Size', 'ขนาด')} value={quality} onChange={v => setQuality(v)} options={EXPORT_QUALITIES.map(q => ({ value: q, label: q === 'screen' ? t('Screen', 'หน้าจอ') : q === 'large' ? t('Large', 'ใหญ่') : t('Print', 'งานพิมพ์') }))} />
-            <p className="ui-hint">{t('{w} × {h} pixels for each slide.', 'สไลด์ละ {w} × {h} พิกเซล', { w: size.w, h: size.h })} {pictures && indexes.length > 1 ? t('You get one ZIP file with {n} pictures.', 'ได้ไฟล์ ZIP หนึ่งไฟล์ มี {n} รูป', { n: indexes.length }) : ''} {t('Slides are shown as they look at the end, without animations.', 'สไลด์จะแสดงเป็นภาพนิ่ง ไม่มีแอนิเมชัน')}</p>
+            <p className="ui-hint">{t('{w} × {h} pixels for each slide.', 'สไลด์ละ {w} × {h} พิกเซล', { w: size.w, h: size.h })} {pictures && indexes.length > 1 ? t('You get one ZIP file with {n} pictures.', 'ได้ไฟล์ ZIP หนึ่งไฟล์ มี {n} รูป', { n: indexes.length }) : ''} {t('An animated slide is shown as it looks at the end.', 'สไลด์ที่มีแอนิเมชันจะแสดงภาพตอนจบ')}</p>
           </>}
           {error && <p className="ex-error" role="alert">{error}</p>}
         </div>

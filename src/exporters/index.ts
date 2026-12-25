@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import type { Deck } from '../model/types';
+import { keySlide } from '../player/keySlide';
 import { createCache, renderSlide, renderThumb, type RenderOptions } from './images';
 
 export { renderSlide, renderThumb };
@@ -47,7 +48,7 @@ export async function exportPdf(deck: Deck, indexes: number[], options: ExportOp
 }
 
 function addLinks(pdf: { link(x: number, y: number, w: number, h: number, options: { url?: string; pageNumber?: number }): unknown }, deck: Deck, index: number): void {
-  for (const el of deck.slides[index].elements) {
+  for (const el of keySlide(deck, deck.slides[index]).elements) {
     if (el.link?.type === 'url') pdf.link(el.x * 0.75, el.y * 0.75, el.w * 0.75, el.h * 0.75, { url: el.link.url });
   }
 }

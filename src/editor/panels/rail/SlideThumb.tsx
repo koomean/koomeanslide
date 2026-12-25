@@ -1,16 +1,17 @@
 import { memo, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { Deck, Id, Slide } from '../../../model/types';
+import { keySlide } from '../../../player/keySlide';
 import { SlideView } from '../../../render/SlideView';
 import { useEditor } from '../../store';
 
 type ViewDeck = Pick<Deck, 'size' | 'theme' | 'assets' | 'settings' | 'slides'>;
 
-/** A slide drawn small. Give it a width; the height follows the slide's proportions. */
+/** A slide drawn small, as it looks at the end of its show. Give it a width; the height follows the slide's proportions. */
 export const SlidePicture = memo(function SlidePicture({ slide, deck, width }: { slide: Slide; deck: ViewDeck; width: number }) {
   const k = width / deck.size.w;
   return (
     <span className="ed-pic" style={{ width, height: deck.size.h * k }} aria-hidden inert>
-      <span style={{ transform: `scale(${k})` }}><SlideView slide={slide} deck={deck} mode="static" /></span>
+      <span style={{ transform: `scale(${k})` }}><SlideView slide={keySlide(deck, slide)} deck={deck} mode="static" /></span>
     </span>
   );
 }, (a, b) => a.slide === b.slide && a.width === b.width && sameLook(a.deck, b.deck, a.slide.id));

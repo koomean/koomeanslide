@@ -213,6 +213,8 @@ renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? 
 renderThumb(deck, index, width): Promise<Blob>
 exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
 exportPdf(deck, indexes, opts): Promise<Blob>
+// player/keySlide.ts
+keySlide(deck, slide): Slide                         // the slide at the end of its show, for every still picture
 ```
 
 ## share API (worker)

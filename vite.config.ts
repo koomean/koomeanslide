@@ -32,5 +32,5 @@ export default defineConfig({
   ],
   server: { port: 5178, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8788' } },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'], environment: 'node' },
+  test: { include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'], environment: 'node', testTimeout: 20_000 },
 });

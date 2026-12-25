@@ -21,7 +21,8 @@ export interface PainterHost {
 /** Frames drawn after the last change. applyFrame gives layers back, and text sharp again, once nothing moved for three. */
 const SETTLE = 5;
 
-export function framesAt(deck: Deck, slide: Slide, head: Playhead): Map<Id, Frame> {
+export type FrameDeck = Pick<Deck, 'size' | 'theme' | 'settings'>;
+export function framesAt(deck: FrameDeck, slide: Slide, head: Playhead): Map<Id, Frame> {
   return evaluate(timelineOf(slide), slide, deck, head);
 }
 
