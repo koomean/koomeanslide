@@ -14,8 +14,10 @@ beforeAll(() => {
   vi.stubGlobal('XMLSerializer', win.XMLSerializer);
 });
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9, 9, 9, 0xff, 0xd9]);
+/** One white dot. */
+const PNG = new Uint8Array(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==').split('').map(c => c.charCodeAt(0)));
+/** The parts a JPEG cannot do without. */
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 9, 9, 0xff, 0xd9]);
 const svg = (inner: string) => strToU8(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}</svg>`);
 
 async function deckWith(...pictures: { bytes: Bytes; mime: string }[]): Promise<{ deck: Deck; blobs: Map<Id, Blob> }> {
@@ -115,8 +117,25 @@ describe('.kslide files', () => {
   it('check every picture against its hash and its real type', async () => {
     const swap = async (bytes: Uint8Array) => failure(await crafted(f => { const name = Object.keys(f).find(n => n.startsWith('assets/'))!; f[name] = bytes; }));
     expect(await swap(new Uint8Array([...PNG, 5]))).toBe('damaged');
-    const html = strToU8('<html><script>alert(1)</script></html>') as Bytes, { deck, blobs } = await deckWith({ bytes: html, mime: 'image/png' });
-    expect(await failure(await pack(deck, blobs))).toBe('unsafe');
+    const html = strToU8('<html><script>alert(1)</script></html>') as Bytes, id = await sha256Hex(html), real = await sha256Hex(PNG);
+    expect(await failure(await crafted(f => {
+      f[`assets/${id}.png`] = html;
+      f['deck.json'] = strToU8(new TextDecoder().decode(f['deck.json'] as Uint8Array).replaceAll(real, id));
+    }))).toBe('unsafe');
+  });
+
+  it('leave out what is not a picture, or does not say how large it is', async () => {
+    const { deck, blobs } = await deckWith({ bytes: strToU8('no picture') as Bytes, mime: 'image/png' }, { bytes: PNG, mime: 'image/png' }), [bad, good] = [...blobs.keys()], missing: Id[] = [];
+    const out = await unpackDeck(await packDeck(deck, id => blobs.get(id), undefined, id => missing.push(id)));
+    expect(missing).toEqual([bad]);
+    expect([...out.blobs.keys()]).toEqual([good]);
+    const cut = JPEG.slice(0, 6), cutId = await sha256Hex(cut), real = await sha256Hex(PNG);
+    const opened = await unpackDeck(new Blob([await crafted(f => {
+      f[`assets/${cutId}.jpg`] = cut;
+      f['deck.json'] = strToU8(new TextDecoder().decode(f['deck.json'] as Uint8Array).replaceAll(real, cutId));
+    }) as Bytes]));
+    expect(opened.leftOut).toEqual(['pic']);
+    expect(opened.blobs.size).toBe(0);
   });
 
   it('clean SVG pictures again and follow the new id', async () => {

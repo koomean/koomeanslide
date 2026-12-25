@@ -28,8 +28,9 @@ const encode = (value: unknown): Bytes => new TextEncoder().encode(JSON.stringif
 export type GetBlob = (id: Id) => Promise<Blob | undefined> | Blob | undefined;
 
 /**
- * Writes a .kslide file with the assets the deck uses. Pictures lose their private data on the way. The deck is validated first, so a file that was written can always
- * be opened again; DeckError tells what is over a limit. `onMissing` hears about assets whose bytes are gone.
+ * Writes a .kslide file with the assets the deck uses. Pictures lose their private data on the way. The deck is validated first,
+ * so a file that was written can always be opened again; DeckError tells what is over a limit. `onMissing` hears about assets
+ * whose bytes are gone, or cannot be read well enough to tell what else is in them.
  */
 export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMissing?: (id: Id) => void): Promise<Blob> {
   const clean = validateDeck(deck), assets: Record<Id, AssetMeta> = {}, files: ZipInput[] = [], renamed = new Map<Id, Id>();
@@ -37,7 +38,9 @@ export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMis
   for (const used of usedAssets(clean)) {
     const found = await getBlob(used), known = found && (clean.assets[used] ?? (await describe(used, found)));
     if (!known) { onMissing?.(used); continue; }
-    const { meta, blob } = known.kind === 'image' ? await cleanAsset(known, found) : { meta: known, blob: found }, { id } = meta;
+    const kept = known.kind === 'image' ? await cleanAsset(known, found) : { meta: known, blob: found };
+    if (!kept) { onMissing?.(used); continue; }
+    const { meta, blob } = kept, { id } = meta;
     if (id !== used) renamed.set(used, id);
     if (assets[id]) continue;
     if (blob.size > ZIP_LIMITS.entry) throw new DeckError('too-large', meta.name);
@@ -62,11 +65,11 @@ export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMis
 const rename = (deck: Deck, ids: Map<Id, Id>): void => visitImageRefs(deck, holder => { holder.assetId = ids.get(holder.assetId) ?? holder.assetId; });
 
 /** Pictures that were stored by an older version, or that came with someone else's file, may still say where they were taken. */
-async function cleanAsset(meta: AssetMeta, blob: Blob): Promise<{ meta: AssetMeta; blob: Blob }> {
-  const bytes = await readBytes(blob), mime = sniffImage(bytes);
-  if (!mime || mime === 'image/svg+xml') return { meta, blob };
-  const clean = withoutPrivateData(bytes, mime) ?? (await prepareImage(blob).catch(() => null))?.bytes ?? bytes;
-  if (clean === bytes) return { meta, blob };
+async function cleanAsset(meta: AssetMeta, blob: Blob): Promise<{ meta: AssetMeta; blob: Blob } | null> {
+  const bytes = await readBytes(blob), mime = sniffImage(bytes), drawn = mime && mime !== 'image/svg+xml' ? withoutPrivateData(bytes, mime) : null;
+  const clean = drawn ?? (await prepareImage(blob).catch(() => null))?.bytes;
+  if (!clean) return null;
+  if (clean === bytes || (mime === 'image/svg+xml' && clean.length === bytes.length && clean.every((b, i) => b === bytes[i]))) return { meta, blob };
   const type = sniffImage(clean)!;
   return { meta: { ...meta, id: await sha256Hex(clean), mime: type, size: clean.length }, blob: new Blob([clean], { type }) };
 }
@@ -93,13 +96,13 @@ async function readJson(zip: ZipReader, name: string): Promise<unknown> {
 /** No picture stored by this app comes near these. Larger ones take gigabytes of memory to draw. */
 const MAX_PIXELS = 120_000_000, MAX_THUMB_SIDE = 4096;
 
-/** The type comes from the bytes, never from what the file says about itself. Null for a picture that would hold up the browser. */
+/** The type comes from the bytes, never from what the file says about itself. Null for a picture that would hold up the browser, or may. */
 function inspect(meta: AssetMeta, bytes: Bytes): { mime: string; bytes: Bytes } | null {
   try {
     if (meta.kind === 'font') return { mime: readFont(bytes, meta.name).mime, bytes };
     const mime = sniffImage(bytes);
     if (!mime || !EXTENSIONS[mime]) throw new AssetError('unsupported-type');
-    if (mime !== 'image/svg+xml') { const size = rasterSize(bytes); return size && size.w * size.h > MAX_PIXELS ? null : { mime, bytes }; }
+    if (mime !== 'image/svg+xml') { const size = rasterSize(bytes); return size && size.w * size.h <= MAX_PIXELS ? { mime, bytes } : null; }
     const svg = sanitizeSvg(decodeSvg(bytes));
     return { mime, bytes: svg.changed ? new TextEncoder().encode(svg.text) : bytes };
   } catch (e) {
@@ -137,7 +140,7 @@ export async function unpackDeck(data: Blob | ArrayBuffer): Promise<UnpackedDeck
   if (renamed.size) rename(deck, renamed);
 
   const cover = zip.has('thumb.jpg') ? await zip.read('thumb.jpg', MAX_THUMB).catch(() => undefined) : undefined;
-  const size = cover && rasterSize(cover), thumb = cover && sniffImage(cover) === 'image/jpeg' && !(size && Math.max(size.w, size.h) > MAX_THUMB_SIDE) ? new Blob([cover], { type: 'image/jpeg' }) : undefined;
+  const size = cover && rasterSize(cover), thumb = cover && sniffImage(cover) === 'image/jpeg' && size && Math.max(size.w, size.h) <= MAX_THUMB_SIDE ? new Blob([cover], { type: 'image/jpeg' }) : undefined;
   return { deck, blobs, leftOut, ...(thumb && { thumb }) };
 }
 

@@ -1,6 +1,7 @@
-import { plainCss } from './css';
+import { openCss, plainCss, sheetOf } from './css';
 import { AssetError } from './errors';
 import { withoutPrivateData } from './metadata';
+import { dataBytes, sniffRaster } from './raster';
 import { tooComplex } from './svgCost';
 
 /* SVG pictures are only used as image sources, where browsers run no scripts and load nothing external. This removes the
@@ -15,8 +16,13 @@ const localRef = (value: string): boolean => /^\s*(#|$)/.test(value) || RASTER_D
 /** What stands between the brackets of url(), which may be cut off. */
 const refOf = (inside: string): string => inside.trim().replace(/^['"]/, '');
 
+/** In a sheet, a picture that would have to be changed first is not worth keeping. */
+const localUrl = (address: string): boolean => localRef(address) && cleanPhoto(address) === address;
+
+/** Looks at the addresses that browsers see, and at everything that looks like one, in case they see more. */
 function unsafeCss(css: string): boolean {
-  const text = plainCss(css);
+  if (plainCss(css).urls.some(url => !localUrl(url))) return true;
+  const text = openCss(css);
   if (/@import|expression\s*\(|javascript:|-moz-binding|image-set\s*\(|\bsrc\s*\(/i.test(text)) return true;
   return [...text.matchAll(/url\(([^)]*)/gi)].some(m => !localRef(refOf(m[1])));
 }
@@ -47,18 +53,16 @@ function measure(root: Element): { w: number; h: number } {
   return ratio ? { w: Math.min(box[2], 1e5), h: Math.min(box[2], 1e5) / ratio } : { w: 300, h: 150 };
 }
 
-/** A photo that was put into the drawing keeps its private data there. Returns the address without it. */
-function cleanPhoto(value: string): string {
-  const m = /^\s*data:(image\/(?:png|jpe?g|gif|webp));base64,/i.exec(value);
-  if (!m) return value;
-  try {
-    const bytes = Uint8Array.from(atob(value.slice(m[0].length).replace(/\s+/g, '')), c => c.charCodeAt(0));
-    const clean = withoutPrivateData(bytes, m[1].toLowerCase().replace('jpg', 'jpeg'));
-    if (!clean || clean === bytes) return value;
-    let text = '';
-    for (let at = 0; at < clean.length; at += 0x6000) text += btoa(String.fromCharCode(...clean.subarray(at, at + 0x6000)));
-    return m[0].trim() + text;
-  } catch { return value; }
+/** A photo that was put into the drawing keeps its private data there. Returns the address without it, or nothing when the photo cannot be read. */
+function cleanPhoto(value: string): string | undefined {
+  if (!/^\s*data:/i.test(value)) return value;
+  const bytes = dataBytes(value), mime = bytes && sniffRaster(bytes);
+  if (!mime || !RASTER_DATA.test(`data:${mime};`)) return undefined;
+  const clean = withoutPrivateData(bytes, mime);
+  if (!clean || clean === bytes) return clean ? value : undefined;
+  let text = '';
+  for (let at = 0; at < clean.length; at += 0x6000) text += btoa(String.fromCharCode(...clean.subarray(at, at + 0x6000)));
+  return `data:${mime};base64,${text}`;
 }
 
 function cleanElement(el: Element): boolean {
@@ -70,8 +74,10 @@ function cleanElement(el: Element): boolean {
       || (name === 'base' && attr.namespaceURI !== null)
       || (/url|\\|import|expression|javascript/i.test(value) && name !== 'href' && unsafeCss(value));
     if (bad) { el.removeAttributeNode(attr); changed = true; continue; }
-    const kept = name === 'href' ? cleanPhoto(value) : value;
-    if (kept !== value) { attr.value = kept; changed = true; }
+    const kept = name === 'href' || name === 'src' ? cleanPhoto(value) : value;
+    if (kept === value) continue;
+    if (kept === undefined) el.removeAttributeNode(attr); else attr.value = kept;
+    changed = true;
   }
   return changed;
 }
@@ -86,8 +92,8 @@ function cleanNode(node: Element | Document): boolean {
     // animate and set could otherwise point a link or image somewhere else later
     if (BANNED.has(name) || /href|^on/i.test(el.getAttribute('attributeName') ?? '')) { el.remove(); changed = true; continue; }
     if (name === 'style') {
-      const css = el.textContent ?? '';
-      if (unsafeCss(css)) { el.textContent = cleanSheet(css); changed = true; }
+      const css = sheetOf(el), safe = unsafeCss(css) ? cleanSheet(css) : css;
+      if (safe !== css || el.children.length) { el.textContent = safe; changed = true; }
     }
     if (cleanElement(el)) changed = true;
     if (cleanNode(el)) changed = true;

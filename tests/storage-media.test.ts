@@ -37,7 +37,7 @@ describe('sniffImage', () => {
 
 describe('sanitizeSvg', () => {
   it('keeps clean pictures byte for byte', () => {
-    const source = `<?xml version="1.0"?>\n<!-- made by hand -->\n${wrap('<style>.a{fill:url(#g)}</style><use xlink:href="#a"/><image href="data:image/png;base64,AA=="/>')}\n`;
+    const source = `<?xml version="1.0"?>\n<!-- made by hand -->\n${wrap('<style>.a{fill:url(#g)}</style><use xlink:href="#a"/><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg=="/>')}\n`;
     expect(sanitizeSvg(source)).toEqual({ text: source, w: 10, h: 20, changed: false });
   });
 

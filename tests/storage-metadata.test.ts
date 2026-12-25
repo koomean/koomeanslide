@@ -89,4 +89,27 @@ describe('photos in decks', () => {
     expect(atob(/base64,([^"]*)/.exec(out.text)![1])).toBe(text(withoutPrivateData(jpeg(6), 'image/jpeg')!));
     expect(sanitizeSvg(out.text).changed).toBe(false);
   });
+  it('lose it inside drawings however the photo is written down', () => {
+    const data = btoa(text(jpeg(6))), percent = [...jpeg(6)].map(b => `%${b.toString(16).padStart(2, '0')}`).join('');
+    const avif = btoa(text(join(be(24, 4), 'ftypavif', be(0, 4), 'avifmif1', 'ispe', be(0, 4), be(9, 4), be(9, 4), `Exif\0\0${PLACE}`)));
+    const tiffPhoto = btoa(text(tiff(6)));
+    for (const href of [`data:image/jpeg;x=1;base64,${data}`, `data:image/png;base64,${data}`, `data:image/jpeg; base64 ,${data}#x`, `data:image/jpeg;x,${percent}`, `data:image/jpeg;base64,${data.replaceAll('/', '%2F')}`,
+      `data:image/avif;base64,${avif}`, `data:image/jpeg;base64,${tiffPhoto}`, `data:image/jpeg;base64,${btoa(text(jpeg(6).subarray(0, -9)))}`]) {
+      const out = sanitizeSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="${href}"/></svg>`).text, kept = /base64,([^"]*)/.exec(out)?.[1];
+      expect(kept ? atob(kept) : out, href.slice(0, 40)).not.toMatch(/SECRET|data:|%53/);
+    }
+    const sheet = sanitizeSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><style>rect{mask-image:url(data:image/jpeg;base64,${data})}</style></svg>`);
+    expect(sheet.text).not.toContain('data:');
+  });
+  it('lose it when a drawing that is already stored holds the photo, or are left out when they cannot be read', async () => {
+    const drawing = join(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="data:image/jpeg;base64,${btoa(text(jpeg(6)))}"/></svg>`), junk = join(jpeg(6).subarray(0, 2), JFIF, [0, 0], jpeg(6).subarray(2 + JFIF.length));
+    const ids = [await sha256Hex(drawing), await sha256Hex(junk)], blobs = [new Blob([drawing]), new Blob([junk])], missing: string[] = [];
+    const asset = (id: string, mime: string) => ({ id, kind: 'image' as const, mime, name: 'x', size: 9 });
+    const deck = makeDeck({ assets: { [ids[0]]: asset(ids[0], 'image/svg+xml'), [ids[1]]: asset(ids[1], 'image/jpeg') }, slides: [makeSlide({ elements: ids.map(id => makeImage(id, 0, 0, 9, 9)) })] });
+    const out = await unpackDeck(await packDeck(deck, id => blobs[ids.indexOf(id)], undefined, id => missing.push(id)));
+    expect(missing).toEqual([ids[1]]);
+    const [kept] = [...out.blobs.values()];
+    expect(out.blobs.size).toBe(1);
+    expect(atob(/base64,([^"]*)/.exec(await kept.text())![1])).not.toContain(PLACE);
+  });
 });

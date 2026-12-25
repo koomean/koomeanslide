@@ -2,7 +2,7 @@ import { IMAGE_MIMES } from '../model/validate';
 import { readBytes, type Bytes } from './bytes';
 import { AssetError } from './errors';
 import { withoutPrivateData } from './metadata';
-import { rasterSize } from './raster';
+import { rasterSize, sniffRaster } from './raster';
 import { decodeSvg, sanitizeSvg } from './svg';
 
 export const MAX_SIDE = 4096;
@@ -12,24 +12,10 @@ const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
 /** Decoding takes four bytes for each, so this is a gigabyte. The largest phone photos have 200 million. */
 const MAX_SOURCE_PIXELS = 268_000_000;
 
-const latin = (bytes: Uint8Array, from: number, to: number): string => String.fromCharCode(...bytes.subarray(from, to));
-const starts = (bytes: Uint8Array, ...sig: number[]): boolean => sig.every((b, i) => bytes[i] === b);
-
 /** The real type, read from the bytes. Includes a few types that are not stored as they are but may be converted. */
 export function sniffImage(bytes: Uint8Array): string | undefined {
-  if (starts(bytes, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
-  if (starts(bytes, 0xff, 0xd8, 0xff)) return 'image/jpeg';
-  if (/^GIF8[79]a/.test(latin(bytes, 0, 6))) return 'image/gif';
-  if (latin(bytes, 0, 4) === 'RIFF' && latin(bytes, 8, 12) === 'WEBP') return 'image/webp';
-  if (latin(bytes, 4, 8) === 'ftyp') {
-    const size = Math.min(bytes.length, 256, new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)), brands = latin(bytes, 8, size);
-    if (/avi[fs]/.test(brands)) return 'image/avif';
-    if (/hei[cxms]|hev[cxms]|mif1|msf1/.test(brands)) return 'image/heic';
-    return undefined;
-  }
-  if (starts(bytes, 0x42, 0x4d) && bytes.length > 26) return 'image/bmp';
-  if (starts(bytes, 0x49, 0x49, 0x2a, 0) || starts(bytes, 0x4d, 0x4d, 0, 0x2a)) return 'image/tiff';
-  if (starts(bytes, 0, 0, 1, 0) && bytes.length > 22) return 'image/x-icon';
+  const raster = sniffRaster(bytes);
+  if (raster) return raster;
   const head = decodeSvg(bytes.subarray(0, 4096)).replace(/^\ufeff/, '');
   const text = head.replace(/^(\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^[>]*(\[[\s\S]*?\]\s*)?>)*/i, '');
   // A long comment or DOCTYPE can push the root past the first 4 KB.
@@ -79,6 +65,7 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
 
   const stored = (IMAGE_MIMES as readonly string[]).includes(found);
   const size = rasterSize(bytes), clean = withoutPrivateData(bytes, found);
+  if (stored && !size) throw new AssetError('damaged');
   if (size && size.w * size.h > MAX_SOURCE_PIXELS) throw new AssetError('too-large');
   let bitmap: ImageBitmap;
   try { bitmap = await createImageBitmap(new Blob([clean ?? bytes], { type: found })); } catch (cause) { throw new AssetError(stored ? 'damaged' : 'unsupported-type', { cause }); }

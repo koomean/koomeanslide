@@ -61,7 +61,7 @@ describe('pictures that would hold up the browser', () => {
     const shadow = (i: number) => `<filter id="f${i}"><feFlood flood-opacity="0" result="a"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/><feOffset dy="4"/><feGaussianBlur stdDeviation="2"/><feBlend in2="a"/><feBlend in="SourceGraphic"/></filter>`;
     const drawings = {
       icon: svg('<path stroke="currentColor" d="M5 12h14M12 5l7 7-7 7"/>', 'width="24" height="24" viewBox="0 0 24 24"'),
-      figma: svg(`<g clip-path="url(#c)">${times(200, i => `<mask id="m${i}" maskUnits="userSpaceOnUse"><path fill="#fff" d="M0 0h9v9z"/></mask><g mask="url(#m${i})"><g filter="url(#f${i})"><rect width="9" height="9" fill="url(#p)"/></g></g>`)}</g><defs>${times(200, shadow)}<pattern id="p"><use xlink:href="#i" transform="scale(.1)"/></pattern><clipPath id="c"><rect width="9" height="9"/></clipPath><image id="i" href="data:image/png;base64,AA=="/></defs>`),
+      figma: svg(`<g clip-path="url(#c)">${times(200, i => `<mask id="m${i}" maskUnits="userSpaceOnUse"><path fill="#fff" d="M0 0h9v9z"/></mask><g mask="url(#m${i})"><g filter="url(#f${i})"><rect width="9" height="9" fill="url(#p)"/></g></g>`)}</g><defs>${times(200, shadow)}<pattern id="p"><use xlink:href="#i" transform="scale(.1)"/></pattern><clipPath id="c"><rect width="9" height="9"/></clipPath><image id="i" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg=="/></defs>`),
       illustrator: svg(`<style>.st0{fill:#fff}.st1{opacity:.5;clip-path:url(#s)}</style><defs><rect id="r"/></defs><clipPath id="s"><use xlink:href="#r"/></clipPath>${'<g class="st1"><path class="st0" d="M0 0h1"/><path class="st0" d="M0 0h1"/></g>'.repeat(500)}`),
       inkscape: svg(`<defs><marker id="Arrow" style="overflow:visible"><path d="M0 0L5-5"/></marker><symbol id="tree"><path d="M0 0h1"/><path d="M0 0h1"/></symbol></defs>${'<path style="fill:none;stroke:#000;marker-end:url(#Arrow)" d="M0 0C1 1 2 2 3 3"/><use xlink:href="#tree"/>'.repeat(1000)}`),
       arrows: svg(`<marker id="Arrow"><path d="M0 0L5-5"/></marker>${`<path marker-end="url(#Arrow)" d="M0 0${'l1 1'.repeat(2000)}"/>`.repeat(300)}`),
@@ -85,6 +85,40 @@ describe('pictures that would hold up the browser', () => {
   });
 });
 
+/* Browsers act on each of these, which was tried in Chrome and Safari. `refer` says how one level leads to the next. */
+describe('what a picture hides', () => {
+  const levels = (refer: (i: number) => string, attrs: (i: number) => string = i => `class="p${i}"`, more = '', id = (i: number) => `a${i}`) => (n: number) => svg(
+    `<style>${times(n, refer)}</style>${more}<pattern id="${id(0)}"><path d="M0 0h1"/></pattern>${times(n, i => `<pattern id="${id(i + 1)}">${`<rect ${attrs(i)} width="9" height="9"/>`.repeat(10)}</pattern>`)}<rect fill="url('#${encodeURIComponent(id(n))}')"/>`);
+  const plain = (before: string, after = '') => levels(i => `${before}.p${i}{fill:url(#a${i})}${after}`);
+  it.each<[string, (n: number) => string]>([
+    ['behind an escaped letter that opens a comment', plain('g{fill:ur\\l(#/*)}', '/**/')],
+    ['behind a line end in a string', plain('g{x:"&#13;" /*"}', '/**/')],
+    ['behind the start of an HTML comment', plain('&lt;!--url(/*)*/', '/**/')],
+    ['behind the text of an element in the sheet', n => plain('')(n).replace('<style>', '<style><g>/*</g>').replace('</style>', '<g>*/</g></style>')],
+    ['behind braces in brackets', levels(i => `.p${i}{[}];fill:url(#a${i})}`)],
+    ['in the first value of a variable', levels(i => `@property --x${i}{syntax:"*";inherits:false;initial-value:url(#a${i})}.p${i}{fill:var(--x${i})}`)],
+    ['under an id that many share', levels(i => `#r${i}{fill:url(#a${i})}`, i => `id="r${i}"`)],
+    ['under a class with a hard space', levels(i => `.p\u00a0${i}{fill:url(#a${i})}`, i => `class="p\u00a0${i}"`)],
+    ['under an id with a bracket', levels(i => `.p${i}{fill:url("#a)${i}")}`, undefined, '', i => `a)${i}`)],
+    ['behind an id that looks like the address', levels(i => `.p${i}{fill:url(#a%29${i})}`, undefined, times(9, i => `<g id="a%29${i}"/>`), i => `a)${i}`)],
+  ])('is counted: %s', (_name, picture) => {
+    expect(verdict(picture(8))).toBe('too-complex');
+    expect(verdict(picture(1))).not.toBe('too-complex');
+  });
+
+  it('is counted when an animation changes the class', () => {
+    const at = (n: number) => svg(`<style>${times(n, i => `.p${i}{fill:url(#a${i})}`)}</style><pattern id="a0"><path d="M0 0"/></pattern>${times(n, i => `<pattern id="a${i + 1}">${`<rect><set attributeName="class" to="p${i}"/></rect>`.repeat(10)}</pattern>`)}<rect fill="url(#a${n})"/>`);
+    expect(verdict(at(8))).toBe('too-complex');
+    expect(verdict(at(1))).toBe('kept');
+  });
+
+  it('does not keep an address outside', () => {
+    for (const css of ['a{fill:ur\\l(#/*);x:url(https://evil.test/a)/**/}', 'a{x:xurl(/*)"*/" /*";fill:url(https://evil.test/a)/* */}', '/* url(https://evil.test/a) */', 'a{fill:\\75 \\72 \\6c (https://evil.test/a)}', '@import "https://evil.test/a";', 'a{fill:url(\\)https://evil.test/a)}']) {
+      for (const source of [svg(`<style>${css}</style><rect/>`), svg(`<rect style='${css.replace(/^a\{|\}$/g, '')}'/>`)]) expect(sanitizeSvg(source).text, css).not.toMatch(/(url\s*\(|import)[^;}]*evil/i);
+    }
+  });
+});
+
 describe('reading hostile text', () => {
   // The old patterns took between seconds and hours for these.
   it.each([
@@ -98,10 +132,12 @@ describe('reading hostile text', () => {
   });
 
   it('sees through what style sheets allow', () => {
-    expect(plainCss('a{fill:u\\72l( "#x" )}/* } url(y) */')).toMatch(/^a\{fill:url\([ "]*#x[ "]*\)\}$/);
-    expect(plainCss('a{content:"}\\"{ /*"}b{}')).toBe('a{content:" /*"}b{}');
-    expect(cssRules(plainCss('@media all{.a,#b{fill:url(#c)}} g{opacity:.5'))).toEqual([{ selectors: ['.a', '#b'], body: 'fill:url(#c);' }, { selectors: ['g'], body: 'opacity:.5;' }]);
-    expect(cssRules('.a{&:hover{fill:url(#c)}}').map(r => r.selectors)).toEqual([['*'], ['.a']]);
+    expect(plainCss('a{fill:u\\72l( "#x" )}/* } url(y) */')).toEqual({ text: 'a{fill:url(0)}', urls: ['#x'] });
+    // Only a whole name url opens an address. After any other one, this is a comment, a string and then the rule for .p.
+    for (const name of ['xurl', '#url', '-url']) expect(plainCss(`g{x:${name}(/*)"*/" /*"}.p{fill:url(#a)}/* */`)).toEqual({ text: `g{x:${name}(""}.p{fill:url(0)}`, urls: ['#a'] });
+    expect(plainCss('a{content:"}\\"{ /*"}b{}').text).toBe('a{content:""}b{}');
+    expect(cssRules('@media all{.a,#b{fill:url(#c)}} g{opacity:.5')).toEqual([{ selectors: ['.a', '#b'], body: 'fill:url(#c);' }, { selectors: ['g'], body: 'opacity:.5;' }]);
+    expect(cssRules('.a{&:hover{fill:url(#c)}}')!.map(r => r.selectors)).toEqual([['*'], ['.a']]);
   });
 
   it('reads the family of a crafted font at once', () => {
@@ -131,5 +167,11 @@ describe('rasterSize', () => {
     expect(rasterSize(at(30, [[0, 'RIFF'], [8, 'WEBPVP8X'], [24, [1, 1, 0, 9]]]))).toEqual({ w: 258, h: 10 });
     expect(rasterSize(at(60, [[4, 'ftypavif'], [30, 'ispe'], [40, [2, 0, 0, 0, 0, 7]]]))).toEqual({ w: 512, h: 7 });
     expect(rasterSize(new Uint8Array([0xff, 0xd8]))).toBeUndefined();
+  });
+
+  it('finds the size that browsers use in files that are not in order', () => {
+    const frame = [0xff, 0xc0, 0, 11, 8, 0xff, 0xff, 0xff, 0xff, 1, 1, 0x11, 0], jpeg = (...junk: number[]) => rasterSize(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, ...junk, ...frame]));
+    for (const junk of [[], [0, 0, 7], [0xff, 0xe5, 0, 1], [0xff, 0, 0xff, 0xff]]) expect(jpeg(...junk), junk.join()).toEqual({ w: 65535, h: 65535 });
+    expect(rasterSize(new Uint8Array([...new TextEncoder().encode('GIF89a'), 1, 0, 1, 0, 0, 0, 0, 0x21, 0xf9, 1, 9, 0, 0x2c, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0]))).toEqual({ w: 65535, h: 65535 });
   });
 });
