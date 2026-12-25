@@ -251,6 +251,10 @@ Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
 
 State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
 
+Elements that go or are copied never change when anything else plays: not the click, and not the time within it. A recipe that takes elements out or swaps them ends with `pruneAnimations(slide, heirs?)`; copies on a slide get their animations from `withCopies` in `editor/animate/moves.ts`. Do not filter or push `slide.animations` by hand, because "with previous" and "after previous" depend on the neighbours.
+
+Every change also passes through `fitGroups` (`editor/groupFrames.ts`), so the frame of a group fits what it holds after an edit inside it. A group that is resized as a whole keeps the size it was given. What is copied from a group is stored as it looks on the slide (`leaveGroup`) and is brought into the open group when pasted there (`joinGroup`, both in `model/transform.ts`).
+
 ```ts
 // editor/canvas (prefix cv-)
 <Stage />                                    // fills its parent: slide, selection, tools, text editing, context menu. Loads pictures, not deck fonts: keep it inside DeckResources

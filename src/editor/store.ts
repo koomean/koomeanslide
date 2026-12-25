@@ -2,6 +2,7 @@ import { applyPatches, enablePatches, produceWithPatches, type Draft, type Patch
 import { create } from 'zustand';
 import type { Deck, Id, Slide, SlideElement } from '../model/types';
 import { findElement } from '../model/transform';
+import { fitGroups } from './groupFrames';
 import { fixTextHeights } from './textHeights';
 
 enablePatches();
@@ -102,7 +103,8 @@ function change(base: Deck, recipe: DeckRecipe): [Deck, Patch[], Patch[]] {
     fixTextHeights(base, next, d);
     d.updatedAt = Date.now();
   });
-  return [fixed, [...patches, ...morePatches], [...moreInverse, ...inverse]];
+  const [fitted, lastPatches, lastInverse] = produceWithPatches(fixed, d => { fitGroups(base, next, fixed, d); });
+  return [fitted, [...patches, ...morePatches, ...lastPatches], [...lastInverse, ...moreInverse, ...inverse]];
 }
 
 function push(entry: HistoryEntry, past: HistoryEntry[]): HistoryEntry[] {

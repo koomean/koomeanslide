@@ -3,16 +3,18 @@ import {
   BringToFront, CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, ChevronDown, ChevronUp, Group, Link2, Link2Off, Lock, LockOpen, SendToBack, Ungroup,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { ElementBase, SlideElement } from '../../model/types';
-import { resizeElement } from '../../model/transform';
+import type { ElementBase, Pt, SlideElement } from '../../model/types';
+import { apply, IDENTITY, resizeElement } from '../../model/transform';
 import { Button, IconButton, NumberField, Row, Section, Select, SliderField, t } from '../../ui';
 import { align, distribute, groupSelection, reorder, setLocked, ungroupSelection } from '../actions';
+import { activeMatrix, deltaIn } from '../canvas/tree';
+import { currentSlide, useEditor } from '../store';
 import { refitLine } from './lineKind';
 import { common } from './common';
 import { edit } from './useSelected';
 
 export function ArrangeSection({ elements }: { elements: SlideElement[] }) {
-  const many = elements.length > 1, allLocked = elements.every(e => e.locked), hasGroup = elements.some(e => e.type === 'group');
+  const many = elements.length > 1, allLocked = elements.every(e => e.locked), groups = elements.filter(e => e.type === 'group');
   return (
     <Section title={t('Arrange', 'จัดเรียง')}>
       <div className="in-icons" role="group" aria-label={many ? t('Align to each other', 'จัดแนวเทียบกัน') : t('Align to the slide', 'จัดแนวกับสไลด์')}>
@@ -33,9 +35,9 @@ export function ArrangeSection({ elements }: { elements: SlideElement[] }) {
         <IconButton icon={CaretsToAxisDashedHorizontal} label={t('Flip top to bottom', 'พลิกบนล่าง')} disabled={allLocked} active={common(elements, e => e.flipY) ?? false} onClick={() => edit(elements, 'flipY', el => { el.flipY = !el.flipY; })} />
         <IconButton icon={allLocked ? Lock : LockOpen} label={allLocked ? t('Unlock', 'ปลดล็อก') : t('Lock in place', 'ล็อกตำแหน่ง')} active={allLocked} onClick={() => setLocked(!allLocked)} />
       </div>
-      {(many || hasGroup) && <div className="in-buttons">
+      {(many || groups.length > 0) && <div className="in-buttons">
         {many && <Button size="s" icon={Group} onClick={groupSelection}>{t('Group', 'จัดกลุ่ม')}</Button>}
-        {hasGroup && <Button size="s" icon={Ungroup} onClick={ungroupSelection}>{t('Ungroup', 'แยกกลุ่ม')}</Button>}
+        {groups.length > 0 && <Button size="s" icon={Ungroup} disabled={groups.every(g => g.locked)} onClick={ungroupSelection}>{t('Ungroup', 'แยกกลุ่ม')}</Button>}
         {elements.length > 2 && <>
           <IconButton icon={AlignHorizontalSpaceBetween} label={t('Equal gaps across', 'เว้นระยะแนวนอนเท่ากัน')} onClick={() => distribute('x')} />
           <IconButton icon={AlignVerticalSpaceBetween} label={t('Equal gaps down', 'เว้นระยะแนวตั้งเท่ากัน')} onClick={() => distribute('y')} />
@@ -53,18 +55,33 @@ export function sizeTo(el: SlideElement, axis: 'w' | 'h', value: number, proport
   if (el.type === 'line') refitLine(el);
 }
 
+/** Inside a group too, X and Y count from the slide's corner: places within the group shift whenever its frame changes. */
+const openMatrix = () => { const slide = currentSlide(); return slide ? activeMatrix(slide, useEditor.getState().groupId) : IDENTITY; };
+export function placeOf(el: SlideElement): Pt {
+  const m = openMatrix(), c = apply(m, { x: el.x + el.w / 2, y: el.y + el.h / 2 });
+  return m === IDENTITY ? { x: el.x, y: el.y } : { x: +(c.x - el.w / 2).toFixed(3), y: +(c.y - el.h / 2).toFixed(3) };
+}
+export function moveTo(el: SlideElement, axis: 'x' | 'y', to: number): void {
+  const d = deltaIn(openMatrix(), { x: 0, y: 0, [axis]: to - placeOf(el)[axis] });
+  el.x += d.x; el.y += d.y;
+}
+
 export function PositionSection({ elements }: { elements: SlideElement[] }) {
   // Pictures and groups keep their proportions until the person says otherwise.
   const [choice, setChoice] = useState<boolean | null>(null);
   const keep = choice ?? elements.every(e => e.type === 'image' || e.type === 'group');
   const free = elements.filter(e => !e.locked), off = !free.length;
   const heightFollows = elements.every(e => e.type === 'text' && e.text.fit === 'height' && !e.text.curve);
-  const num = (key: 'x' | 'y' | 'rotation' | 'skewX' | 'skewY', label: string, prefix: string, unit: string, over: { min?: number; max?: number } = {}) => (
+  const place = (axis: 'x' | 'y', label: string) => (
+    <NumberField label={label} prefix={axis.toUpperCase()} unit="" disabled={off} value={common(elements, e => placeOf(e)[axis])}
+      onChange={v => edit(free, axis, el => moveTo(el as SlideElement, axis, v))} />
+  );
+  const num = (key: 'rotation' | 'skewX' | 'skewY', label: string, prefix: string, unit: string, over: { min?: number; max?: number } = {}) => (
     <NumberField label={label} prefix={prefix} unit={unit} disabled={off} value={common(elements, e => e[key])} {...over} onChange={v => edit(free, key, el => { (el as Pick<ElementBase, typeof key>)[key] = v; })} />
   );
   return (
     <Section title={t('Position and size', 'ตำแหน่งและขนาด')} collapsible>
-      <div className="in-pair">{num('x', t('From the left', 'ห่างจากซ้าย'), 'X', '')}{num('y', t('From the top', 'ห่างจากบน'), 'Y', '')}</div>
+      <div className="in-pair">{place('x', t('From the left', 'ห่างจากซ้าย'))}{place('y', t('From the top', 'ห่างจากบน'))}</div>
       <div className="in-pair has-link">
         <NumberField label={t('Width', 'ความกว้าง')} prefix={t('W', 'กว้าง')} disabled={off} min={0} max={20000} value={common(elements, e => e.w)} onChange={v => edit(free, 'w', el => sizeTo(el as SlideElement, 'w', v, keep))} />
         <IconButton icon={keep ? Link2 : Link2Off} size="s" label={keep ? t('Proportions are kept', 'คงสัดส่วนไว้') : t('Proportions can change', 'สัดส่วนเปลี่ยนได้')} active={keep} onClick={() => setChoice(!keep)} />

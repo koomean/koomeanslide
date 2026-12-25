@@ -84,7 +84,7 @@ function ownItems(el: SlideElement): MenuItem[] {
 
 export function elementItems(els: SlideElement[]): MenuItem[] {
   const one = els.length === 1 ? els[0] : null, locked = els.every(e => e.locked), own = one ? ownItems(one) : [];
-  const groups = els.some(e => e.type === 'group') && !locked;
+  const groups = els.some(e => e.type === 'group' && !e.locked);
   return [
     ...clipItems(),
     { label: t('Duplicate', 'ทำซ้ำ'), icon: CopyPlus, shortcut: keysOf('Duplicate'), onSelect: () => duplicateSelection() },

@@ -6,6 +6,7 @@ import { AssetProvider } from '../../render/assets';
 import { useDeckAssets, useDeckFonts } from '../../render/useDeck';
 import { DeckColors } from '../../ui';
 import { deckColors } from '../actions';
+import { fitGroups } from '../groupFrames';
 import { inGesture, useEditor } from '../store';
 import { fixTextHeights } from '../textHeights';
 
@@ -56,6 +57,6 @@ function remeasure(): void {
   const { deck, editingId } = useEditor.getState();
   if (!deck) return;
   if (editingId || inGesture()) { setTimeout(remeasure, 600); return; }
-  const next = produce(deck, d => { fixTextHeights({ ...deck, theme: { ...deck.theme } }, deck, d); });
+  const right = produce(deck, d => { fixTextHeights({ ...deck, theme: { ...deck.theme } }, deck, d); }), next = produce(right, d => { fitGroups(deck, deck, right, d); });
   if (next !== deck) useEditor.setState({ deck: next });
 }
