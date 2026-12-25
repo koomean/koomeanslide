@@ -10,6 +10,8 @@ A slide maker that runs in the browser: as easy to start with as Canva, with the
 
 **Make slides.** Shapes, straight and curved lines, pictures, freehand drawing and a pen for Bézier curves. Combine shapes and pictures by union, subtract, intersect and fragment. Text can bend along a curve and take an outline, shadow, glow, neon, glass or 3D look. Start from a built-in template, or save your own slides as one.
 
+**Let any AI write them.** Press *Make with AI*, say what the slides are about and copy the message into ChatGPT, Claude, Gemini or any other assistant. It answers with a `.kslide` file, or with text to paste. The app turns that into finished slides with layouts, charts, drawings and motion, ready to present or to edit.
+
 **Animate them.** 77 effects and 17 slide changes, including morph. Effects can overlap, wait for each other, start on a click or on a click on a certain element, and loop until the next click or until the slide ends. Draw your own motion paths, set keyframes on a timeline, or press Record and move things by hand. The *Austerlitz 1805* template shows what is possible.
 
 **Present.** Click, tap, swipe, use the arrow keys or a remote control. Presenter view gives you your notes, a clock, and the previous and next slide, while the other screen shows only the slides. Point with a laser, pen or highlighter.
@@ -67,6 +69,22 @@ The app is a set of static files plus one small [Cloudflare Worker](https://deve
 ## How it is built
 
 TypeScript, React, Vite and Cloudflare Workers. Every slide is drawn as SVG, and every animation is a pure function of time, so scrubbing, exporting and presenting all show the same picture. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the parts and how they fit together.
+
+### The text form of a .kslide file
+
+A `.kslide` file normally holds a whole deck with its pictures and fonts. It can also be plain JSON text with only the content of the slides, and the app does the design:
+
+```json
+{
+  "format": "kslide-ai", "version": 1, "title": "Why bees matter", "style": "forest",
+  "slides": [
+    { "layout": "cover", "title": "Why bees matter", "subtitle": "Small insects behind a third of our food" },
+    { "layout": "steps", "title": "How a flower becomes a fruit", "items": [{ "title": "Visit", "text": "A bee looks for nectar" }, { "title": "Carry", "text": "Pollen sticks to it" }] }
+  ]
+}
+```
+
+[src/ai/guide.md](src/ai/guide.md) describes all of it. It is also what assistants get to read.
 
 ## License
 

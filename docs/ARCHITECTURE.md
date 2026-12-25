@@ -30,6 +30,7 @@ src/ui/         buttons, fields, dialogs, colour picker, i18n
 src/editor/     canvas, tools, inspector, timeline panel
 src/player/     playback, presenter console, shared-link viewer
 src/home/       home screen, built-in templates
+src/ai/         slides from the answer of any AI assistant: the message for it, the reader, styles and layouts
 worker/         Cloudflare Worker: share API, session, static assets
 ```
 
@@ -272,6 +273,15 @@ Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
 - Watching (`/s` and `/api/public`) has its own, higher limit than signing in and uploading, because a whole class can sit behind one address. Over it, `/s/:shareId` is still a page, with a message and a button to try again.
 - A link that does not allow copies has a file without speaker notes and hidden slides, apart from hidden slides that a visible one links to (`share/forViewers.ts`). The setting and the file change together in one `PUT`, so neither is ever ahead of the other.
 
+## Slides from an AI assistant
+
+An assistant writes content and layout names as JSON, never positions, so any of them can do it and the result still looks designed. The way through `src/ai`: `loose.ts` reads JSON with the mistakes chats make (curly quotes, comments, missing commas, cut off in the middle, several parts), `read.ts` turns other names for the same things into one form, `build.ts` moves what a layout cannot hold to a slide of its own, `layouts.ts` with `chart.ts`, `diagram.ts` and `free.ts` draws, and `styles.ts` holds the ten looks.
+
+- Nothing that was written may get lost. What does not fit is divided, what is unknown is reported as an `Issue`.
+- Text sizes come from measuring (`Sheet.fit`), so fonts are loaded before the deck is built.
+- `guide.md` is the contract. A new layout, style or field is added there, in `read.ts` and in `tests/ai.test.ts`, which builds every layout in every style.
+- `icons.json` is made from lucide-react by `npm run icons`.
+
 ## Interface modules
 
 State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Whoever changes the deck after waiting for a file, a font or the clipboard awaits `gestureOver()` first, because each step of a drag starts again from the deck as it was before the drag. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
@@ -310,6 +320,11 @@ home/templates: BUILTIN_TEMPLATES: { id: string; label: Label; group: Label; bui
 home/layouts:   SLIDE_LAYOUTS: { id: string; label: Label; build(deck: Pick<Deck, 'theme' | 'size'>): Slide }[]
                 // their boxes carry `placeholder`, see below
 home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, .pdf with progress and import notes; returns the new deck id
+
+// ai (prefix ai-)
+AiPage (default export)                      // the three steps at /ai
+ai/index.ts:  deckFromAnswer(text: string): Promise<{ deck: Deck; issues: Issue[] }>   // throws NoSlides or DeckError. Also reads text .kslide files
+ai/prompt.ts: promptFor(wish: Wish): string  // guide.md with the names of layouts, styles, shapes and effects filled in
 
 // player (prefix pl-)
 PlayPage, ConsolePage, SharedPage (default exports, prop id)
