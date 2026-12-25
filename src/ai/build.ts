@@ -3,7 +3,7 @@ import { FONTS } from '../fonts';
 import { paintColor } from '../model/color';
 import type { AssetMeta, Deck, Slide, SlideElement, Transition, TransitionType } from '../model/types';
 import { drawFree, paintOf } from './free';
-import type { IconSet } from './icons';
+import { findIcon, type IconSet } from './icons';
 import { DRAW, MOST, MOST_ROWS, type Beat, type Job, type Stored } from './layouts';
 import type { AiDeck, AiSlide, Issue, Item, Layout, Picture } from './read';
 import { Sheet } from './sheet';
@@ -129,6 +129,7 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures }: Parts): { deck: Dec
   for (const whole of ai.slides) {
     const pieces = place(whole, stored);
     if (pieces.length > 1) issues.push({ slide: whole.n, code: 'split', detail: String(pieces.length) });
+    for (const name of new Set([whole.icon, ...[...whole.items, ...whole.blocks, ...whole.blocks.flatMap(b => b.items)].map(i => i.icon)])) if (name && !findIcon(icons, name)) issues.push({ slide: whole.n, code: 'icon', detail: name });
     if (whole.picture && pictureKey(whole.picture) && !stored(whole.picture)) issues.push({ slide: whole.n, code: 'picture' });
     for (const a of pieces) {
       if (a.layout === 'section') part++;

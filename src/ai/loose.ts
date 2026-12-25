@@ -136,7 +136,8 @@ class Reader {
       do i++; while (i < stop && SPACE.test(s[i]));
       return s[i] === undefined || /["'\u201c\u2018{}[\]\d/+-]/.test(s[i]) || /^(true|false|null|[A-Za-z_]\w*\s*:)/.test(s.slice(i, i + 60));
     }
-    return c === '/' || (CLOSERS[c] !== undefined && s.slice(i - 1, i) === '\n');
+    // A forgotten comma: the next text is on a line of its own, or it is the name of a field.
+    return c === '/' || (CLOSERS[c] !== undefined && (s[i - 1] === '\n' || /^.[A-Za-z_]\w{0,30}["'\u201d\u2019]\s*:/.test(s.slice(i, i + 50))));
   }
 }
 
