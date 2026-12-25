@@ -64,7 +64,7 @@ const jsonBody = (method: string, data: unknown): RequestInit => ({ method, head
 export interface TransferOptions {
   /** 0..1 */
   onProgress?: (part: number) => void;
-  /** aborting rejects with a DOMException named AbortError */
+  /** Aborting rejects with a DOMException named AbortError. An upload that is completely sent can no longer be stopped, and goes on. */
   signal?: AbortSignal;
 }
 
@@ -72,10 +72,12 @@ export interface TransferOptions {
 function uploadFile<T>(method: 'POST' | 'PUT', path: string, body: Blob, { onProgress, signal }: TransferOptions): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(aborted()); return; }
-    const xhr = new XMLHttpRequest(), cancel = () => { xhr.abort(); };
+    let sent = false;
+    const xhr = new XMLHttpRequest(), cancel = () => { if (!sent) xhr.abort(); };
     xhr.open(method, path);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = e => { if (e.lengthComputable && e.total) onProgress?.(e.loaded / e.total); };
+    xhr.upload.onload = () => { sent = true; onProgress?.(1); };
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status > 299) { reject(failure(xhr.status, xhr.responseText)); return; }
       try { resolve(JSON.parse(xhr.responseText) as T); } catch { reject(new ApiError('unknown', xhr.status)); }
@@ -144,6 +146,24 @@ export async function stopCopies(deckId: Id, share: ShareInfo, options: Transfer
   const file = await packDeck(forViewers(deck), id => blobs.get(id), thumb);
   const { share: next } = await uploadFile<{ share: ShareSummary }>('PUT', `/api/shares/${share.id}?allowCopy=0`, file, options);
   const info = toInfo(next, share.deckUpdatedAt);
+  await remember(deckId, info);
+  return info;
+}
+
+/**
+ * What the server says about a link that this device remembers. An upload whose answer got lost may have gone through, and
+ * then the note here is wrong about who may copy and what was uploaded. Undefined when the link is gone.
+ */
+export async function checkShare(deckId: Id, share: ShareInfo): Promise<ShareInfo | undefined> {
+  let now: PublicShare;
+  try { now = await getPublicShare(share.id); } catch (e) {
+    if (!(e instanceof ApiError && e.code === 'not-found')) throw e;
+    await remember(deckId, undefined);
+    return undefined;
+  }
+  if (now.allowCopy === share.allowCopy && now.updatedAt === share.updatedAt) return share;
+  // Which version of the deck went up is not known here, so updating the link is offered.
+  const info = { ...share, allowCopy: now.allowCopy, updatedAt: now.updatedAt, deckUpdatedAt: 0 };
   await remember(deckId, info);
   return info;
 }

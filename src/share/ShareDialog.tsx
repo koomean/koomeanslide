@@ -5,9 +5,9 @@ import { renderThumb } from '../exporters';
 import { getDeckMeta } from '../storage/db';
 import { Button, confirm, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
 import { useEditor } from '../editor/store';
-import { ApiError, getMe, publishDeck, signOut, stopCopies, unpublish, updateShare, type Me } from './client';
+import { ApiError, checkShare, getMe, publishDeck, signOut, stopCopies, unpublish, updateShare, type Me } from './client';
 import { askToStop, LinkList } from './ui/LinkList';
-import { isAbort, serviceProblem, shareProblem, type ServiceProblem } from './ui/problems';
+import { isAbort, isUnclear, serviceProblem, shareProblem, type ServiceProblem } from './ui/problems';
 import { ShareLink, whatIsUploaded } from './ui/ShareLink';
 import { SignIn } from './ui/SignIn';
 import './ui/share.css';
@@ -23,31 +23,37 @@ function Body({ onClose }: { onClose(): void }) {
   const [share, setShare] = useState<ShareInfo | null | undefined>(undefined);
   const [tab, setTab] = useState<'deck' | 'all'>('deck');
 
-  const look = useCallback(() => {
+  /** Who is signed in, and what the server says about the link. What this device remembers of it is not enough to tell people what they have shared. */
+  const look = useCallback(async () => {
     setProblem(null); setMe(null);
-    getMe().then(setMe, e => setProblem(serviceProblem(e)));
-  }, []);
-  useEffect(look, [look]);
-  useEffect(() => { if (deckId) getDeckMeta(deckId).then(m => setShare(m?.share ?? null), () => setShare(null)); }, [deckId]);
+    try {
+      const known = deckId ? (await getDeckMeta(deckId).catch(() => null))?.share : undefined;
+      setShare(known ?? null);
+      const answer = await getMe();
+      if (deckId && known && answer.user?.canShare) setShare(await checkShare(deckId, known) ?? null);
+      setMe(answer);
+    } catch (e) { setProblem(serviceProblem(e)); }
+  }, [deckId]);
+  useEffect(() => { void look(); }, [look]);
   // Being signed out elsewhere shows up as a refused request, so the account is asked for again.
-  const failed = (e: unknown) => { if (isAbort(e)) return; if (e instanceof ApiError && (e.code === 'sign-in-required' || e.code === 'not-allowed')) look(); toast(shareProblem(e), { tone: 'error' }); };
+  const failed = (e: unknown) => { if (isAbort(e)) return; if (e instanceof ApiError && (e.code === 'sign-in-required' || e.code === 'not-allowed')) void look(); toast(shareProblem(e), { tone: 'error' }); };
 
   const user = me?.user ?? null, mayShare = !!user?.canShare, waiting = share === undefined || (!me && !problem);
   return (
     <Dialog open onClose={onClose} width={520} title={tab === 'all' ? t('Your links', 'ลิงก์ของคุณ') : t('Share this deck', 'แชร์งานนี้')}
       description={tab === 'all' ? undefined : t('A copy is uploaded, and anyone with the link can open and play it, without an account.', 'ระบบจะอัปโหลดสำเนา ทุกคนที่มีลิงก์เปิดดูและเล่นได้โดยไม่ต้องมีบัญชี')}
       footer={user && <div className="sh-foot">
-        <span className="sh-user">{user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" />}{user.name}<button type="button" onClick={() => { signOut().then(look, failed); }}>{t('Sign out', 'ออกจากระบบ')}</button></span>
+        <span className="sh-user">{user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" />}{user.name}<button type="button" onClick={() => { signOut().then(() => look(), failed); }}>{t('Sign out', 'ออกจากระบบ')}</button></span>
         {mayShare && <Button variant="ghost" onClick={() => setTab(tab === 'all' ? 'deck' : 'all')}>{tab === 'all' ? t('Back', 'กลับ') : t('All my links', 'ลิงก์ทั้งหมดของฉัน')}</Button>}
       </div>}>
       {waiting ? <Spinner label={t('Checking', 'กำลังตรวจสอบ')} />
         : tab === 'all' && mayShare ? <LinkList currentId={share?.id} onRemoved={id => { if (share?.id === id) setShare(null); }} />
         : <>
           {share && !mayShare && <p className="sh-known">{t('This deck already has a link:', 'งานนี้มีลิงก์อยู่แล้ว:')} <a href={share.url} target="_blank" rel="noopener">{share.url}</a></p>}
-          {problem ? <Unavailable problem={problem} onRetry={look} />
-            : !user ? <SignIn clientId={me!.clientId} onSignedIn={setMe} />
-            : !mayShare ? <NoPermission name={user.name} onRetry={look} />
-            : <DeckShare share={share ?? null} title={title} changed={!!share && deckUpdatedAt > share.deckUpdatedAt} onShare={setShare} onFailed={failed} />}
+          {problem ? <Unavailable problem={problem} onRetry={() => { void look(); }} />
+            : !user ? <SignIn clientId={me!.clientId} onSignedIn={() => { void look(); }} />
+            : !mayShare ? <NoPermission name={user.name} onRetry={() => { void look(); }} />
+            : <DeckShare share={share ?? null} title={title} changed={!!share && deckUpdatedAt > share.deckUpdatedAt} onShare={setShare} onFailed={failed} onUnclear={() => { void look(); }} />}
         </>}
     </Dialog>
   );
@@ -79,7 +85,7 @@ function NoPermission({ name, onRetry }: { name: string; onRetry(): void }) {
 }
 
 /** Makes, updates and ends the link of the open deck. */
-function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareInfo | null; title: string; changed: boolean; onShare(s: ShareInfo | null): void; onFailed(e: unknown): void }) {
+function DeckShare({ share, title, changed, onShare, onFailed, onUnclear }: { share: ShareInfo | null; title: string; changed: boolean; onShare(s: ShareInfo | null): void; onFailed(e: unknown): void; onUnclear(): void }) {
   const [allow, setAllow] = useState(false), [progress, setProgress] = useState<number | null>(null), [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
@@ -99,7 +105,9 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
       if (missing) toast(t('{n} pictures or fonts are missing on this device, so the link doesn’t have them either.', 'รูปหรือฟอนต์ {n} ไฟล์ไม่มีในเครื่องนี้ ลิงก์จึงไม่มีด้วย', { n: missing }), { tone: 'error' });
     } catch (e) {
       if (share && e instanceof ApiError && e.code === 'not-found') { await unpublish(share.id, deck.id).catch(() => undefined); onShare(null); }
-      onFailed(e);
+      if (!share && isUnclear(e) && !isAbort(e)) toast(t('The connection was lost. If the upload got through, you will find the link under “All my links”.', 'การเชื่อมต่อขาดหาย หากอัปโหลดสำเร็จแล้ว จะเห็นลิงก์ใน “ลิงก์ทั้งหมดของฉัน”'), { tone: 'error' });
+      else onFailed(e);
+      if (share && isUnclear(e)) onUnclear();
     } finally { if (abort.current === control) { abort.current = null; setProgress(null); } }
   };
   /** What is uploaded depends on this switch, so the file is replaced with it. */
@@ -118,7 +126,7 @@ function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareI
       <div className="sh-progress">
         <p>{progress === 0 ? t('Preparing the slides…', 'กำลังเตรียมสไลด์…') : percent < 100 ? t('Uploading, {n}%', 'กำลังอัปโหลด {n}%', { n: percent }) : t('Finishing…', 'ใกล้เสร็จแล้ว…')}</p>
         <progress max={100} value={progress === 0 ? undefined : percent} aria-label={t('Upload', 'อัปโหลด')} />
-        <Button onClick={() => abort.current?.abort()}>{t('Cancel', 'ยกเลิก')}</Button>
+        <Button disabled={progress === 1} onClick={() => abort.current?.abort()}>{t('Cancel', 'ยกเลิก')}</Button>
       </div>
     );
   }

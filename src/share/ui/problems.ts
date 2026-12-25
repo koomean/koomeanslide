@@ -15,6 +15,9 @@ export function serviceProblem(e: unknown): ServiceProblem {
 
 export const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
 
+/** True when an upload that failed here may still have gone through on the server. */
+export const isUnclear = (e: unknown): boolean => isAbort(e) || (e instanceof ApiError && (e.status === 0 || e.status >= 500 || e.code === 'unknown'));
+
 /** One sentence on what happened and what to do. */
 export function shareProblem(e: unknown): string {
   if (e instanceof GoogleError) {

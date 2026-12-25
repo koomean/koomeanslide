@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDeck, makeSlide, makeText, makeTextElement } from '../src/model/factory';
-import { ApiError, downloadShare, getMe, listShares, publishDeck, signIn, stopCopies, unpublish, updateShare } from '../src/share/client';
+import { ApiError, checkShare, downloadShare, getMe, listShares, publishDeck, signIn, stopCopies, unpublish, updateShare } from '../src/share/client';
 import { forViewers } from '../src/share/forViewers';
 import { packDeck, unpackDeck } from '../src/storage/file';
 
@@ -14,7 +14,7 @@ class FakeXhr {
   static last: FakeXhr;
   static reply: { status: number; text: string } | 'offline' | 'wait' = { status: 201, text: JSON.stringify({ share: summary }) };
   method = ''; url = ''; status = 0; responseText = ''; body?: Blob;
-  upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number; total: number }) => void } = {};
+  upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number; total: number }) => void; onload?: () => void } = {};
   onload?: () => void; onerror?: () => void; onabort?: () => void; onloadend?: () => void;
   constructor() { FakeXhr.last = this; }
   open(method: string, url: string) { this.method = method; this.url = url; }
@@ -81,6 +81,36 @@ describe('publishing', () => {
     stop.abort();
     expect(await going).toBe('AbortError');
     expect(await failed(publishDeck(makeDeck(), { signal: stop.signal }))).toBe('AbortError');
+  });
+
+  it('cannot be stopped once everything is sent, because the server may already have it', async () => {
+    FakeXhr.reply = 'wait';
+    const stop = new AbortController(), progress = vi.fn(), deck = makeDeck(), before = FakeXhr.last, going = updateShare(deck, { ...summary, allowCopy: true }, { signal: stop.signal, onProgress: progress });
+    await vi.waitFor(() => { expect(FakeXhr.last).not.toBe(before); expect(FakeXhr.last.body).toBeDefined(); });
+    const xhr = FakeXhr.last;
+    xhr.upload.onload!();
+    expect(progress).toHaveBeenLastCalledWith(1);
+    stop.abort();
+    xhr.status = 200; xhr.responseText = JSON.stringify({ share: summary }); xhr.onload!(); xhr.onloadend!();
+    expect(await going).toMatchObject({ allowCopy: true });
+    expect(setShare).toHaveBeenLastCalledWith(deck.id, expect.objectContaining({ allowCopy: true }));
+  });
+
+  it('believes the server about a link, not the note on this device', async () => {
+    const share = { id: summary.id, url: summary.url, allowCopy: false, createdAt: 1, updatedAt: 2, deckUpdatedAt: 7 }, says = (now: object) => fetchMock.mockResolvedValueOnce(Response.json({ title: 't', size: 9, author: 'a', ...now }));
+    says({ allowCopy: false, updatedAt: 2 });
+    expect(await checkShare('d', share)).toBe(share);
+    expect(setShare).not.toHaveBeenCalled();
+    says({ allowCopy: true, updatedAt: 5 });
+    const found = await checkShare('d', share);
+    expect(found).toEqual({ ...share, allowCopy: true, updatedAt: 5, deckUpdatedAt: 0 });
+    expect(setShare).toHaveBeenLastCalledWith('d', found);
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'not-found' }, { status: 404 }));
+    expect(await checkShare('d', share)).toBeUndefined();
+    expect(setShare).toHaveBeenLastCalledWith('d', undefined);
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    expect(await failed(checkShare('d', share))).toEqual(['offline', 0]);
+    expect(setShare).toHaveBeenCalledTimes(2);
   });
 
   it('changes and turns off a link', async () => {
