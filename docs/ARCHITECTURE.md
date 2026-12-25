@@ -115,7 +115,7 @@ interface GlyphRun { text: string; x: number; width: number; style: ResolvedStyl
 interface Line { y: number /* baseline */; x: number; width: number; ascent: number; descent: number; runs: GlyphRun[]; bullet?: GlyphRun; paragraph: number }
 interface TextLayout { lines: Line[]; width: number; height: number; scaleX: number; scaleY: number; fontScale: number; clusters: number }
 layoutText(body: TextBody, w: number, h: number, theme: Theme): TextLayout      // cached; invalidated by fontsReady
-textHeight(body, w, theme): number                       // for fit 'height'
+textHeight(body, w, theme): number                       // for fit 'height'; at least body.minHeight, which the top and bottom handles set
 countParts(body, by: 'paragraph' | 'word' | 'letter'): number
 // render/text/TextView.tsx  <TextView body w h theme split?: 'paragraph'|'word'|'letter' id />   pure SVG
 
@@ -261,7 +261,7 @@ insertPictures(files: Blob[], at?: Pt): Promise<Id[]>   // fills a waiting pictu
 // editor/canvas/textCommands.ts   act on the open text selection when there is one, else on whole elements
 applyTextStyle(patch: Partial<TextStyle>): void
 applyParagraph(patch: Partial<Omit<Paragraph, 'runs'>>): void
-setTextFit(fit: TextFit): void   toggleTextStyle(…)   stepTextSize(…)   openText(id, { caret })
+setTextFit(fit: TextFit): void   setTextStretch(on: boolean): void   toggleTextStyle(…)   stepTextSize(…)   openText(id, { caret })
 useTextFormat(): { style: Partial<TextStyle>; para: Partial<Omit<Paragraph, 'runs'>> } | null   // missing key = mixed values
 
 // editor/animate (prefix an-)

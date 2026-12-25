@@ -250,6 +250,7 @@ function readText(v: unknown): TextBody {
     padding: blank.padding.map((d, i) => num(pad[i], -5000, 5000, d)) as TextBody['padding'],
     wrap: bool(r.wrap, true), fit: pick(r.fit, { none: 1, height: 1, shrink: 1, stretch: 1 }, 'none'), effects: readEffects(r.effects),
   };
+  if (body.fit === 'height') put(body, 'minHeight', optNum(r.minHeight, 0, 20000));
   put(body, 'curve', readCurve(r.curve));
   return body;
 }

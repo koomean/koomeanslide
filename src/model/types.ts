@@ -134,6 +134,8 @@ export interface TextBody {
    * shrink: font scales down to fit. stretch: glyphs are scaled freely in x and y to fill the box.
    */
   fit: 'none' | 'height' | 'shrink' | 'stretch';
+  /** with fit height: the box is at least this tall, padding included. Set by pulling its top or bottom handle. */
+  minHeight?: number;
   effects: TextEffects;
   curve?: TextCurve;
 }

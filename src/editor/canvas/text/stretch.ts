@@ -31,9 +31,9 @@ export function breakWhereWrapped(body: TextBody, w: number, h: number, theme: T
 /** The same picture with fit 'stretch': the box closes around the text, so its scale starts at 1. */
 export function toStretched(el: TextElement, theme: Theme): TextElement {
   if (el.text.fit === 'stretch') return el;
-  const { text } = el, [pt, pr, pb, pl] = text.padding;
+  const { minHeight: _, ...text } = el.text, [pt, pr, pb, pl] = text.padding;
   if (text.curve || !text.paragraphs.some(p => p.runs.some(r => r.text.trim()))) return { ...el, text: { ...text, fit: 'stretch' } };
-  const plain = layoutText(text, el.w, el.h, theme), scale = plain.fontScale, body: TextBody = { ...text, paragraphs: breakWhereWrapped(text, el.w, el.h, theme), fit: 'stretch' };
+  const plain = layoutText(el.text, el.w, el.h, theme), scale = plain.fontScale, body: TextBody = { ...text, paragraphs: breakWhereWrapped(el.text, el.w, el.h, theme), fit: 'stretch' };
   const flow = layoutText(body, el.w, el.h, theme), w = Math.max(1, flow.width * scale), h = Math.max(1, flow.height * scale);
   const { align } = text.paragraphs[0], free = el.w - pl - pr - w;
   const left = align === 'center' ? free / 2 : align === 'right' ? free : 0, top = plain.lines[0].y - plain.lines[0].ascent - pt;

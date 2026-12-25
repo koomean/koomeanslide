@@ -24,18 +24,18 @@ const keepsRatio = (el: SlideElement): boolean => el.type === 'image' || (el.typ
 
 /**
  * wrap: the side handles of a box that follows its text change the width, and lines break anew.
- * scale: its other handles make the text itself larger or smaller, evenly.
+ * tall: its top and bottom handles change the height, which stays until the text needs more. The letters keep their size.
+ * scale: its corners make the text itself larger or smaller, evenly.
  * stretch: the letters deform with the box, with Ctrl or Cmd on any handle, or Shift on a corner.
  * box: everything else simply takes the new size.
  */
-export type TextMode = 'wrap' | 'scale' | 'stretch' | 'box';
+export type TextMode = 'wrap' | 'tall' | 'scale' | 'stretch' | 'box';
 export function textMode(el: SlideElement, grip: Grip, keys: Pick<Sample, 'mod' | 'shift'>): TextMode {
   if (el.type !== 'text' || el.text.fit === 'stretch') return 'box';
   if (keys.mod) return 'stretch';
-  if (el.text.curve && el.text.fit !== 'shrink') return isCorner(grip) && keys.shift ? 'stretch' : 'scale';
-  if (el.text.fit !== 'height') return 'box';
-  if (grip.hy === 0.5) return 'wrap';
-  return isCorner(grip) && keys.shift ? 'stretch' : 'scale';
+  if (isCorner(grip) && (el.text.fit === 'height' || (el.text.curve && el.text.fit === 'none'))) return keys.shift ? 'stretch' : 'scale';
+  if (el.text.fit !== 'height' || el.text.curve) return 'box';
+  return grip.hy === 0.5 ? 'wrap' : 'tall';
 }
 const canSkew = (el: SlideElement): boolean => el.type === 'shape' || el.type === 'image' || (el.type === 'text' && el.text.fit === 'stretch');
 
@@ -48,11 +48,19 @@ export function resizedElement(el: SlideElement, grip: Grip, to: Pt, keys: Pick<
     const text = next as TextElement, { size } = text.text.style, [, pr, , pl] = text.text.padding;
     const box = resizeBox(el, grip, to, { ratio: mode === 'scale', centre: keys.alt, minW: mode === 'wrap' ? pl + pr + size * 0.7 : (el.w * 4) / size, minH: 1, lead });
     if (mode === 'wrap') text.text.wrap = true;
-    else scaleTextIn(text, box.w / el.w);
+    else {
+      scaleTextIn(text, box.w / el.w);
+      if (text.text.minHeight) text.text.minHeight *= box.w / el.w;
+    }
     const w = box.w, h = text.text.curve ? (el.h * w) / el.w : textHeight(text.text, w, theme);
     const ax = keys.alt || grip.hx === 0.5 ? 0.5 : 1 - grip.hx, ay = mode === 'wrap' ? 0 : keys.alt ? 0.5 : 1 - grip.hy;
     Object.assign(text, pin({ ...boxOf(el), w, h }, ax, ay, apply(elementMatrix(el), { x: ax * el.w, y: ay * el.h })));
     return text;
+  }
+  if (mode === 'tall') {
+    const { text } = next as TextElement, needs = textHeight({ ...text, minHeight: undefined }, el.w, theme), box = resizeBox(el, grip, to, { centre: keys.alt, minH: needs, lead });
+    if (box.h - needs > 0.5) text.minHeight = box.h; else delete text.minHeight;
+    return Object.assign(next, box);
   }
   const ratio = isCorner(grip) && mode !== 'stretch' && keepsRatio(el) !== keys.shift;
   const box = resizeBox(el, grip, to, { ratio, centre: keys.alt, flip: canFlip(el), minW: 2, minH: 2, lead });

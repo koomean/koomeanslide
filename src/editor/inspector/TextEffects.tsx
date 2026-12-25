@@ -90,7 +90,7 @@ function setCurve(el: WithText, curve: TextCurve | undefined): void {
   const was = !!el.text.curve;
   if (curve) el.text.curve = curve; else delete el.text.curve;
   if (el.type !== 'text') return;
-  if (curve && !was && el.text.fit === 'height') { el.text.fit = 'none'; el.text.vAlign = 'middle'; }
+  if (curve && !was && el.text.fit === 'height') { el.text.fit = 'none'; el.text.vAlign = 'middle'; delete el.text.minHeight; }
   if (!curve && was) { el.text.fit = 'height'; el.text.vAlign = 'top'; }
 }
 

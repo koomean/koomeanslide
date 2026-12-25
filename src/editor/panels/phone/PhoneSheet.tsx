@@ -13,7 +13,7 @@ import { LookRows, PictureSection } from '../../inspector/PictureSection';
 import { FillAndBorderSection, LineSection, ShapeSection } from '../../inspector/ShapeSection';
 import { SlideSection } from '../../inspector/SlideSection';
 import { CurveSection, TextEffectsSection } from '../../inspector/TextEffects';
-import { AlignRow, ListRow, SizeWeightRow, SpacingRows, StyleButtons } from '../../inspector/TextSection';
+import { AlignRow, ListRow, SizeWeightRow, SpacingRows, StretchRow, StyleButtons } from '../../inspector/TextSection';
 import { useSelected } from '../../inspector/useSelected';
 import { useEditor } from '../../store';
 import { InsertContent, insertTabs } from '../insert/InsertPanel';
@@ -56,7 +56,7 @@ function Content({ sheet, elements }: { sheet: SheetName; elements: SlideElement
   const format = useTextFormat(), bodies = withText(elements);
   switch (sheet) {
     case 'font': return <FontList value={format?.style.font} />;
-    case 'text': return <div className="ui-stack"><SizeWeightRow /><StyleButtons /><AlignRow bodies={bodies} /><ListRow /></div>;
+    case 'text': return <div className="ui-stack"><SizeWeightRow /><StyleButtons /><AlignRow bodies={bodies} /><StretchRow bodies={bodies} /><ListRow /></div>;
     case 'textEffects': return <><TextEffectsSection elements={elements} /><CurveSection elements={elements} /></>;
     case 'spacing': return <div className="ui-stack"><SpacingRows bodies={bodies} /></div>;
     case 'fill': return <>

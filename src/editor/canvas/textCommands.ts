@@ -140,8 +140,13 @@ export function setTextFit(fit: TextBody['fit']): void {
   onElements((body, el) => {
     const from = originals.get(el.id);
     if (fit === 'stretch' && el.type === 'text' && from?.type === 'text' && body.fit !== 'stretch') Object.assign(el, structuredClone(toStretched(from, deck.theme)));
-    else body.fit = fit;
+    else { body.fit = fit; delete body.minHeight; }
   }, 'text-fit');
+}
+/** The switch beside the alignment. Off gives the box back the way it usually holds text. */
+export function setTextStretch(on: boolean): void {
+  if (on) setTextFit('stretch');
+  else onElements((body, el) => { if (body.fit === 'stretch') body.fit = body.curve ? 'none' : el.type === 'shape' ? 'shrink' : 'height'; }, 'text-fit');
 }
 
 /* ------------------------------------------------------------- reading */

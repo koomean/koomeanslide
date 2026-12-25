@@ -6,8 +6,9 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SlideElement, TextBody } from '../../model/types';
 import { DEFAULT_THEME, ptToPx, pxToPt } from '../../model/factory';
-import { Button, ColorField, IconButton, NumberField, Row, Section, Segmented, Select, SliderField, t, tl } from '../../ui';
-import { applyParagraph, applyTextStyle, useTextFormat } from '../canvas/textCommands';
+import { Button, ColorField, IconButton, NumberField, Row, Section, Segmented, Select, SliderField, Switch, t, tl, useCoarse } from '../../ui';
+import { isMac } from '../canvas/shortcutList';
+import { applyParagraph, applyTextStyle, setTextFit, setTextStretch, useTextFormat } from '../canvas/textCommands';
 import { editText, useEditor } from '../store';
 import { common, hasWords, ofType, withText, type WithText } from './common';
 import { FontPicker } from './FontPicker';
@@ -35,6 +36,7 @@ export function TextSection({ elements }: { elements: SlideElement[] }) {
         <SizeWeightRow />
         <StyleButtons />
         <AlignRow bodies={bodies} />
+        <StretchRow bodies={bodies} />
         <ListRow />
       </Section>
       <Section title={t('Spacing and box', 'ระยะห่างและกล่องข้อความ')} collapsible defaultOpen={false}>
@@ -87,6 +89,15 @@ export function AlignRow({ bodies }: { bodies: WithText[] }) {
   );
 }
 
+/** The same choice as "Stretch to fill" in the list below, kept in plain view: letters that go wherever the box is pulled. */
+export function StretchRow({ bodies }: { bodies: WithText[] }) {
+  const on = bodies.length > 0 && bodies.every(e => e.text.fit === 'stretch'), keys = !useCoarse() && bodies.every(e => e.type === 'text');
+  return (
+    <Switch label={t('Stretch to fill the box', 'ยืดตัวอักษรให้เต็มกล่อง')} checked={on} disabled={!bodies.length} onChange={setTextStretch}
+      hint={on || !keys ? t('The letters follow every handle.', 'ลากจุดดึงจุดใดก็ยืดตัวอักษรได้') : t('Or hold {key} and pull any handle.', 'หรือกด {key} ค้างไว้แล้วลากจุดดึงจุดใดก็ได้', { key: isMac ? '⌘' : 'Ctrl' })} />
+  );
+}
+
 export function ListRow() {
   const para = useTextFormat()?.para ?? {}, { bullet, level = 0 } = para;
   const chars = ['•', '◦', '▪', '–', '✓', '→', '★'], formats = ['1.', '1)', 'a.', 'A.', 'i.', 'I.'] as const;
@@ -130,7 +141,7 @@ export function SpacingRows({ bodies }: { bodies: WithText[] }) {
           { value: 'normal', label: t('Normal', 'ปกติ') }, { value: 'super', label: t('Superscript', 'ตัวยก'), icon: Superscript }, { value: 'sub', label: t('Subscript', 'ตัวห้อย'), icon: Subscript }]} />
       </Row>
       <Row label={t('Box', 'กล่อง')}>
-        <Select label={t('How the box behaves', 'พฤติกรรมของกล่อง')} value={fit} options={fits.filter(f => !boxed || f.value !== 'height')} onChange={v => edit(bodies, 'fit', el => { el.text.fit = v; })} />
+        <Select label={t('How the box behaves', 'พฤติกรรมของกล่อง')} value={fit} options={fits.filter(f => !boxed || f.value !== 'height')} onChange={setTextFit} />
       </Row>
       {fit && <p className="ui-hint">{fits.find(f => f.value === fit)?.hint}</p>}
       <SliderField label={t('Inner margin', 'ระยะขอบใน')} min={0} max={80} unit="px" value={common(bodies, e => Math.max(...e.text.padding))} onChange={v => edit(bodies, 'padding', el => { el.text.padding = [v, v, v, v]; })} />

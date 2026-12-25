@@ -265,6 +265,7 @@ export function scaleElement(el: SlideElement, k: number): void {
   if (text) {
     text.style.size *= k;
     text.padding = text.padding.map(p => p * k) as [number, number, number, number];
+    if (text.minHeight) text.minHeight *= k;
     for (const p of text.paragraphs) { p.spaceBefore *= k; p.spaceAfter *= k; for (const r of p.runs) if (r.style?.size) r.style.size *= k; }
   }
 }

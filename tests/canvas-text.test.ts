@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { makeDeck, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import type { Paragraph, SlideElement } from '../src/model/types';
 import { currentSlide, mutateElements, openDeck, select, undo, useEditor } from '../src/editor/store';
-import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, toggleTextStyle } from '../src/editor/canvas/textCommands';
+import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, setTextStretch, toggleTextStyle } from '../src/editor/canvas/textCommands';
 import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/paste';
 import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
 import { collapseHistory, lastEntry, takeOptions } from '../src/editor/canvas/text/session';
 import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
 import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
 import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
+import { sizeTo } from '../src/editor/inspector/ArrangeSection';
+import { validateDeck } from '../src/model/validate';
 
 const base = makeText('x').style;
 const start = (...elements: SlideElement[]) => { openDeck(makeDeck({ slides: [makeSlide({ elements })] })); };
@@ -123,6 +125,40 @@ describe('clipboard', () => {
     const clip = readClip(JSON.stringify({ elements: [{ ...presetShape('rect', 0, 0, 10, 10), x: 'far', evil: 1, link: { type: 'url', url: 'javascript:alert(1)' } }] }));
     expect(JSON.stringify(clip)).not.toMatch(/evil|javascript/);
     expect(clip === null || Number.isFinite(clip.elements[0].x)).toBe(true);
+  });
+});
+
+describe('the height of a text box', () => {
+  const box = (minHeight?: number) => makeTextElement(makeText('a', { size: 20 }, {}, { minHeight }), 0, 0, 200, 40, { id: 'a' });
+  const write = (words: string) => mutateElements(['a'], e => { if (e.type === 'text') e.text.paragraphs[0].runs = [{ text: words }]; });
+  it('follows the text, but not below the height set by hand', () => {
+    start(box(150));
+    write('b');
+    expect(el('a').h).toBe(150);
+    write('many words '.repeat(60));
+    const { h } = el('a');
+    expect(h).toBeGreaterThan(150);
+    write('b');
+    expect(el('a').h).toBe(150);
+    mutateElements(['a'], e => sizeTo(e as SlideElement, 'h', 90, false));
+    expect(el('a').h).toBe(90);
+    mutateElements(['a'], e => sizeTo(e as SlideElement, 'h', 5, false));
+    expect(el('a').h).toBeGreaterThan(20);
+    undo();
+    expect(el('a')).toMatchObject({ h: 90, text: { minHeight: 90 } });
+  });
+  it('is kept in files, and only where it counts', () => {
+    const deck = makeDeck({ slides: [makeSlide({ elements: [box(150), makeTextElement(makeText('b', {}, {}, { fit: 'shrink', minHeight: 9 }), 0, 0, 10, 10), makeTextElement(makeText('c', {}, {}, { minHeight: 'x' as never }), 0, 0, 10, 10)] })] });
+    expect(validateDeck(JSON.parse(JSON.stringify(deck))).slides[0].elements.map(e => e.type === 'text' && e.text.minHeight)).toEqual([150, undefined, undefined]);
+  });
+  it('is forgotten when the box behaves differently, and the switch stretches and gives the box back', () => {
+    start(box(150), presetShape('rect', 0, 0, 90, 90, { id: 'r', text: makeText('x', {}, {}, { fit: 'shrink' }) }));
+    select(['a', 'r']);
+    setTextStretch(true);
+    expect([body('a'), body('r')]).toMatchObject([{ fit: 'stretch' }, { fit: 'stretch' }]);
+    expect(body('a').minHeight).toBeUndefined();
+    setTextStretch(false);
+    expect([body('a').fit, body('r').fit]).toEqual(['height', 'shrink']);
   });
 });
 
