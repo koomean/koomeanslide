@@ -180,6 +180,19 @@ describe('evaluate', () => {
     const list = [slideRight('1', click, { repeat: { mode: 'until-slide-end' } }), anim('2', click, { target: 'b' })];
     for (const overlap of [true, false]) expect(frameOf(list, () => at(50_250, 0, 0, 700), overlap).x).toBeCloseTo(25);
   });
+  it('keeps a step that was cut short over, also when the time of its later effects comes', () => {
+    // Shown, then taken away again, both later than the click that ends their step.
+    const list = [
+      anim('in', click, { target: 'a', cls: 'entrance', effect: 'appear', duration: 0, delay: 2000 }),
+      anim('out', ref('with', 'in'), { target: 'a', cls: 'exit', effect: 'disappear', duration: 0, delay: 1000 }),
+      anim('loop', ref('with', 'in'), { target: 'a', cls: 'emphasis', effect: 'spin', duration: 400, delay: 500, repeat: { mode: 'until-next' } }),
+      anim('next', click, { target: 'b' }),
+    ];
+    for (const now of [1200, 2100, 2600, 2900, 3100, 9000]) {
+      const frame = frameOf(list, () => at(now, 0, 100, 1100), false);
+      expect([now, frame.visible]).toEqual([now, false]);
+    }
+  });
   it('lets effects overlap clicks, or jumps to their ends', () => {
     const list = [slideRight('1', click), slideRight('late', withPrev, { target: 'b', delay: 5000 }), anim('2', click, { target: 'c' })];
     expect(frameOf(list, () => at(500, 0, 0, 300), true).x).toBeCloseTo(50);

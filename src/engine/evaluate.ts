@@ -187,11 +187,12 @@ function begin(item: Item, clock: Clock, main: Clock, head: Playhead, overlap: b
     return true;
   }
   const cut = !overlap && next !== Infinity;
-  if (head.now < began) {
-    if (!cut || endless) return false;
+  // The next step came before this one's turn: it was over at that moment, and stays so when its own time comes round.
+  if (cut && !endless && began > next) {
     item.began = next; item.time = item.total; item.ended = true;
     return true;
   }
+  if (head.now < began) return false;
   item.time = head.now - began;
   if (!item.infinite) {
     item.ended = cut || item.time >= item.total;

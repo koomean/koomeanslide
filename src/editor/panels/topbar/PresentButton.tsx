@@ -16,7 +16,7 @@ export function startPresenting(from: 'here' | 'start', console: boolean): void 
 export const presentItems = (): MenuItem[] => [
   { label: t('From this slide', 'จากสไลด์นี้'), icon: Play, onSelect: () => startPresenting('here', false) },
   { label: t('From the beginning', 'จากสไลด์แรก'), icon: SkipBack, onSelect: () => startPresenting('start', false) },
-  { label: t('With notes on this screen', 'พร้อมหน้าจอผู้นำเสนอ'), icon: MonitorPlay, onSelect: () => startPresenting('here', true) },
+  { label: t('Presenter view, with notes', 'มุมมองผู้นำเสนอ พร้อมโน้ต'), icon: MonitorPlay, onSelect: () => startPresenting('here', true) },
 ];
 
 export function PresentButton({ compact }: { compact: boolean }) {
