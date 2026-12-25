@@ -1,10 +1,10 @@
 /** Bringing slides from another deck into this one: templates, other files, saved work. */
+import { scaleAnimation, scaleElement } from '../../engine/scale';
 import type { AssetMeta, Deck, Id, Slide, SlideElement, TextBody, Theme } from '../../model/types';
 import { cloneSlide } from '../../model/factory';
 import { isColor, resolveColor } from '../../model/color';
 import { walk } from '../../model/transform';
 import { usedAssets } from '../../model/validate';
-import { scaleElement } from '../actions';
 
 /** Fields that hold words, where "@text" is just text. */
 const WORDS = new Set(['text', 'name', 'notes', 'alt', 'url', 'id', 'morphKey', 'char', 'preset', 'effect']);
@@ -28,11 +28,11 @@ export function fitSlide(slide: Slide, from: Deck['size'], to: Deck['size']): vo
   const k = Math.min(to.w / from.w, to.h / from.h), dx = (to.w - from.w * k) / 2, dy = (to.h - from.h * k) / 2;
   for (const el of slide.elements) {
     // An element that covers the whole slide is a backdrop: it keeps covering, whatever the new shape of the slide.
-    if (isBackdrop(el, from)) { stretchBackdrop(el, to); continue; }
+    const backdrop = isBackdrop(el, from);
     scaleElement(el, k);
-    el.x += dx; el.y += dy;
+    if (backdrop) stretchBackdrop(el, to); else { el.x += dx; el.y += dy; }
   }
-  for (const a of slide.animations) if (a.path) for (const n of a.path.nodes) for (const p of [n, n.hin, n.hout]) if (p) { p.x *= k; p.y *= k; }
+  for (const a of slide.animations) scaleAnimation(a, k);
 }
 const isBackdrop = (el: SlideElement, size: Deck['size']): boolean =>
   el.type === 'shape' && !el.rotation && el.geom.kind === 'preset' && el.geom.preset === 'rect' && !el.text

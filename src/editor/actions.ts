@@ -1,5 +1,6 @@
 /** Editing commands shared by the canvas, inspector, menus and keyboard. */
 import { current, isDraft } from 'immer';
+import { scaleAnimation, scaleElement } from '../engine/scale';
 import type { Animation, Deck, GroupElement, Id, Paint, Slide, SlideElement, Theme } from '../model/types';
 import { cloneAnimations, cloneElements, cloneSlide, makeGroup, makeSlide, uid } from '../model/factory';
 import { decompose, elementBounds, elementMatrix, findElement, multiply, resizeElement, unionRects, walk } from '../model/transform';
@@ -248,25 +249,13 @@ export function setSlideSize(w: number, h: number, mode: 'fit' | 'keep'): void {
       const dx = (w - deck.size.w * k) / 2, dy = (h - deck.size.h * k) / 2;
       for (const slide of deck.slides) {
         for (const el of slide.elements) { scaleElement(el as SlideElement, k); el.x += dx; el.y += dy; }
-        for (const a of slide.animations) if (a.path) for (const n of a.path.nodes) for (const p of [n, n.hin, n.hout]) if (p) { p.x *= k; p.y *= k; }
+        for (const a of slide.animations) scaleAnimation(a as Animation, k);
       }
+      for (const g of deck.settings.guides) g.at = g.at * k + (g.axis === 'x' ? dx : dy);
+      deck.settings.grid = Math.round(deck.settings.grid * k * 100) / 100;
     }
     deck.size = { w, h };
   });
-}
-/** Even scaling of everything that has a size, including text, outlines and effects. */
-export function scaleElement(el: SlideElement, k: number): void {
-  if (el.type === 'group') for (const c of el.children) scaleElement(c, k);
-  if (el.type === 'line') for (const p of [el.a, el.b, el.c1, el.c2]) if (p) { p.x *= k; p.y *= k; }
-  el.x *= k; el.y *= k; el.w *= k; el.h *= k;
-  if ('stroke' in el && el.stroke) el.stroke.width *= k;
-  if (el.shadow) { el.shadow.dx *= k; el.shadow.dy *= k; el.shadow.blur *= k; el.shadow.spread *= k; }
-  const text = el.type === 'text' || el.type === 'shape' ? el.text : undefined;
-  if (text) {
-    text.style.size *= k;
-    text.padding = text.padding.map(p => p * k) as [number, number, number, number];
-    for (const p of text.paragraphs) { p.spaceBefore *= k; p.spaceAfter *= k; for (const r of p.runs) if (r.style?.size) r.style.size *= k; }
-  }
 }
 
 /* ------------------------------------------------------------- animations */

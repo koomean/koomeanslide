@@ -4,7 +4,7 @@ import type { PartialFrame } from '../frame';
 import {
   blindsClip, checkerClip, clockClip, HIDDEN, insetClip, irisClip, type Pad, padOf, splitClip, stripsClip, tilesClip, wipeClip,
 } from './clip';
-import { choice, DIAGONALS, direction, EIGHT, number, read, SIDES, VECTORS } from './options';
+import { choice, DIAGONALS, direction, EIGHT, number, pixels, read, SIDES, VECTORS } from './options';
 import type { EffectCtx, EffectDef, EffectOption } from './types';
 
 const clamp = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -39,7 +39,7 @@ const reveal = (clip: (p: number, ctx: EffectCtx, pad: Pad) => string) => (p: nu
 const aspectOf = ({ box, pad }: EffectCtx): number => (box.w + (pad?.x ?? 0)) / Math.max(1, box.h + (pad?.y ?? 0));
 
 const flyFrom = direction('left', EIGHT);
-const floatFrom = direction('down', SIDES), floatBy = number('distance', 60, 10, 400, 5);
+const floatFrom = direction('down', SIDES), floatBy = pixels('distance', 60, 10, 400, 5);
 const zoomFrom = number('from', 0.4, 0, 4, 0.1);
 const turnBy = number('degrees', 90, -360, 360, 15);
 const spinTurns = number('turns', 1, 0.25, 6, 0.25), spinWay = choice('direction', 'clockwise', ['clockwise', 'counterclockwise']);
@@ -54,7 +54,7 @@ const swivelAxis = choice('axis', 'vertical', ['vertical', 'horizontal']), swive
 const hinge = direction('up', SIDES);
 const stretchFrom = direction('center', ['center', ...SIDES]);
 const riseFrom = direction('down', ['down', 'up']);
-const blurBy = number('amount', 20, 2, 80, 1);
+const blurBy = pixels('amount', 20, 2, 80, 1);
 const peekFrom = direction('down', SIDES);
 const whipFrom = direction('left', ['left', 'right']);
 

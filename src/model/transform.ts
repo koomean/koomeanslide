@@ -101,8 +101,11 @@ export function resizeElement(el: SlideElement, w: number, h: number): void {
     for (const p of [el.a, el.b, el.c1, el.c2]) if (p) { p.x *= kx; p.y *= ky; }
   } else if (el.type === 'group') {
     for (const child of el.children) {
-      child.x *= kx; child.y *= ky;
-      resizeElement(child, child.w * kx, child.h * ky);
+      // The width of a child that lies on its side runs along the group's height. In between, the nearer one counts.
+      const onSide = Math.abs((((child.rotation % 180) + 180) % 180) - 90) < 45;
+      const cx = (child.x + child.w / 2) * kx, cy = (child.y + child.h / 2) * ky;
+      resizeElement(child, child.w * (onSide ? ky : kx), child.h * (onSide ? kx : ky));
+      child.x = cx - child.w / 2; child.y = cy - child.h / 2;
     }
   }
   el.w = nw; el.h = nh;

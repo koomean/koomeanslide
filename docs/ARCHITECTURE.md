@@ -42,7 +42,7 @@ EASING_NAMES: EasingName[]
 
 // engine/presets.ts
 interface EffectOption { key: string; kind: 'direction' | 'number' | 'color' | 'choice' | 'toggle'; default: string | number | boolean;
-  choices?: string[]; min?: number; max?: number; step?: number }
+  choices?: string[]; min?: number; max?: number; step?: number; px?: true /* a length on the slide */ }
 interface EffectDef { id: string; cls: 'entrance' | 'emphasis' | 'exit'; label: { en: string; th: string };
   icon: string /* lucide icon name */; defaults: Partial<Animation>; options: EffectOption[];
   /** p is eased progress 0..1 (may overshoot). Entrance: 1 = at rest. Exit: 0 = at rest. Emphasis: 0 = at rest. */
@@ -51,6 +51,9 @@ interface EffectCtx { options: Animation['options']; box: Rect; slide: { w: numb
   index: number; count: number /* text part position when split */ }
 EFFECTS: Record<string, EffectDef>;  effectsFor(cls): EffectDef[];  createEffect(cls, effectId, target): Animation
 PATH_PRESETS: { id: string; label: { en; th }; nodes: PathNode[]; closed: boolean }[]   // line, arc, turn, circle, loop, zigzag, wave, spiral...
+
+// engine/scale.ts   even scaling for another slide size; the only list of the fields that are measured in px
+scaledCopy(el, k): SlideElement;  scaleElement(el, k): void;  scaleAnimation(anim, k): void      // the last two mutate
 
 // engine/frame.ts
 interface Frame { visible: boolean; opacity: number; x: number; y: number; scaleX: number; scaleY: number; rotate: number;
