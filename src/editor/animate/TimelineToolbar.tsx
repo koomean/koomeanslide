@@ -62,11 +62,11 @@ function Clock({ slide }: { slide: Slide }) {
   );
 }
 
-export function RecordButton() {
-  const on = useAnimUi(s => s.recording);
+export function RecordButton({ slim }: { slim?: boolean }) {
+  const on = useAnimUi(s => s.recording), label = on ? t('Recording', 'กำลังบันทึก') : t('Record', 'บันทึก');
   return (
-    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-pressed={on} title={t('Move elements on the slide: they get there at the playhead', 'ขยับวัตถุบนสไลด์ แล้ววัตถุจะไปถึงตรงนั้นตอนที่หัวอ่านอยู่')} onClick={recordNow}>
-      <Circle size={12} fill="currentColor" aria-hidden />{on ? t('Recording', 'กำลังบันทึก') : t('Record', 'บันทึก')}
+    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-label={label} aria-pressed={on} title={t('Move elements on the slide: they get there at the playhead', 'ขยับวัตถุบนสไลด์ แล้ววัตถุจะไปถึงตรงนั้นตอนที่หัวอ่านอยู่')} onClick={recordNow}>
+      <Circle size={12} fill="currentColor" aria-hidden />{!slim && label}
     </Button>
   );
 }
