@@ -1,7 +1,7 @@
 import { headingOn } from '../../../engine/path';
 import type { Animation, Easing, GroupElement, Pt, ShapeElement, SlideElement } from '../../../model/types';
 import { scaledCopy } from '../../../player/scale';
-import { grouped, ink, lin, Page, solid, UNTIL_CLICK, type Key, type Play } from '../kit';
+import { grouped, ink, lin, Page, solid, t, UNTIL_CLICK, type Key, type Play } from '../kit';
 import { ALLIED, FRENCH, theme } from './map';
 
 export type Arm = 'foot' | 'horse' | 'guard';
@@ -9,6 +9,16 @@ interface Unit { side: string; arm: Arm; x: number; y: number; /** degrees, 0 fa
 /** Where a slide looks at the map: this map point at this slide point, k times as large. */
 export interface Camera { x: number; y: number; atX: number; atY: number; k: number; unit: number }
 export const WHOLE: Camera = { x: 0, y: 0, atX: 0, atY: 0, k: 1, unit: 1 };
+
+/** What each unit is called in the timeline. */
+const commander = (id: string): string => ({
+  lannes: t('Lannes', 'ลาน'), murat: t('Murat', 'มูรา'), bernadotte: t('Bernadotte', 'แบร์นาดอต'), guard: t('Imperial Guard', 'กองทหารรักษาพระองค์'),
+  vandamme: t('Vandamme', 'วองดาม'), sthilaire: t('St-Hilaire', 'แซงต์-อีแลร์'), legrand: t('Legrand', 'เลอกร็อง'), davout: t('Davout', 'ดาวู'),
+  bagration: t('Bagration', 'บากราติออน'), constantine: t('Constantine', 'คอนสแตนติน'), liechtenstein: t('Liechtenstein', 'ลิกเตนสไตน์'),
+  kollowrat: t('Kollowrat', 'คอลโลวรัท'), przyb: t('Przybyszewski', 'พชือบือเชฟสกี'), langeron: t('Langeron', 'ล็องเฌอรง'),
+  dokhturov: t('Dokhturov', 'ดอคตูรอฟ'), kienmayer: t('Kienmayer', 'คีนไมเออร์'),
+}[id] ?? id);
+const unitName = (key: string): string => { const [id, i] = key.split('-'); return `${commander(id)} ${Number(i) + 1}`; };
 
 const RAD = Math.PI / 180;
 /** A turn between -90 and 90, because a unit looks the same from both ends. */
@@ -51,7 +61,7 @@ export class Field {
       if (leaveOut.some(name => id.startsWith(`${name}-`))) { this.units.delete(id); continue; }
       const c = place(cam, u.x, u.y), k = cam.unit, w = 11 * k, h = 20 * k;
       const fill = u.arm === 'horse' ? lin(28, [0, u.side], [0.36, u.side], [0.36, '#ffffff'], [0.64, '#ffffff'], [0.64, u.side], [1, u.side]) : solid(u.side);
-      const el = page.rect(c.x - w / 2, c.y - h / 2, w, h, fill, { rotation: u.turn, stroke: ink(u.arm === 'guard' ? '@accent3' : '#ffffff', (u.arm === 'guard' ? 2 : 1.3) * k, { join: 'miter' }) }, id);
+      const el = page.rect(c.x - w / 2, c.y - h / 2, w, h, fill, { name: unitName(id), rotation: u.turn, stroke: ink(u.arm === 'guard' ? '@accent3' : '#ffffff', (u.arm === 'guard' ? 2 : 1.3) * k, { join: 'miter' }) }, id);
       this.drawn.set(id, { el, from: { x: u.x, y: u.y }, base: u.turn, offset: { x: 0, y: 0 } });
     }
   }

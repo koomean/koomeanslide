@@ -84,6 +84,8 @@ function timing({ on = 'with', delay, ms, ease, repeat, auto, after, origin, spl
 
 /* ------------------------------------------------------------------ page */
 
+const UNNAMED = new Set(['Text', 'Shape', 'Picture', 'Line', 'Group']);
+
 /** Collects one slide. Elements land in the order they are added, back to front. */
 export class Page {
   readonly elements: SlideElement[] = [];
@@ -93,7 +95,8 @@ export class Page {
 
   /** `key` ties an element to the one with the same key on the slide before, for morph. */
   add<T extends SlideElement>(el: T, key?: string): T {
-    el.name = '';
+    // The names every new element gets would make morph take strangers for the same thing.
+    if (UNNAMED.has(el.name)) el.name = '';
     if (key) el.morphKey = key;
     this.elements.push(el);
     return el;
