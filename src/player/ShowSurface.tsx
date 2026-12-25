@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from 'react';
 import type { Deck, Id } from '../model/types';
 import { t } from '../ui';
 import { openWebLink, type Command } from './commands';
@@ -13,7 +13,7 @@ import { SlidePlayer, type SlidePlayerHandle } from './SlidePlayer';
 import { defaultBrush } from './ToolPalette';
 import { useInkTool, type Brush } from './useInkTool';
 
-const IDLE = 2400, SWIPE = 46;
+const IDLE = 2400, SWIPE = 46, HOLD = 450, BAR = 64, ECHO = 350;
 
 export interface ShowSurfaceProps {
   deck: Deck;
@@ -111,6 +111,9 @@ export function ShowSurface({ deck, controller, assets, ink, onCommand, onExit, 
 
   /* ------------------------------------------------------------- pointer */
   const press = useRef<{ x: number; y: number; at: number; id: number } | null>(null);
+  /** When a finger last called up the bar. The click that follows the same tap must not press the button now under it. */
+  const called = useRef(-ECHO);
+  const onClickCapture = (e: MouseEvent) => { if (e.timeStamp - called.current < ECHO) { e.stopPropagation(); e.preventDefault(); } };
   const onPointerDown = (e: PointerEvent) => {
     if ((e.target as Element).closest('.pl-controls, .pl-grid')) return;
     if (!audience && tool.down(e)) { press.current = null; return; }
@@ -139,11 +142,12 @@ export function ShowSurface({ deck, controller, assets, ink, onCommand, onExit, 
       if (!controller.hit(ids)) return; // something on the slide that waits for a click still gets it
     }
     if (audience && canFullscreen() && !isFullscreen()) { void enterFullscreen(); return; }
-    if (touch) {
-      // The bar lives at the bottom, so a tap there only calls it up.
-      const calling = !awake && e.clientY > innerHeight * 0.88;
-      stir();
-      if (calling) return;
+    if (touch && !audience) {
+      // The bar lives at the bottom, so a tap there calls it up, and so does a finger held still. Any other tap clears it
+      // away: on a small screen it would cover part of every slide that comes.
+      if (e.clientY > innerHeight - Math.max(BAR, innerHeight * 0.12) || e.timeStamp - start.at > HOLD) { called.current = e.timeStamp; stir(); return; }
+      clearTimeout(idle.current);
+      setAwake(false);
     }
     if (openWebLink(controller, ids)) return;
     if (controller.getState().screen === 'slide' && controller.hit(ids)) onCommand({ do: 'press', ids });
@@ -153,7 +157,7 @@ export function ShowSurface({ deck, controller, assets, ink, onCommand, onExit, 
   const number = deck.slides.length ? controller.index + 1 : 0, blank = state.screen !== 'slide';
   return (
     <div className={`pl-show${!awake && !brush.tool ? ' is-idle' : ''}${brush.tool ? ` has-${brush.tool}` : ''}`} data-slide={number} data-step={controller.step}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => tool.leave()}
+      onClickCapture={onClickCapture} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => tool.leave()}
       onContextMenu={e => { e.preventDefault(); stir(); }}>
       <SlidePlayer ref={player} deck={deck} controller={controller} assets={assets}>
         <InkLayer ink={ink} slideId={slide.id} size={deck.size} />
