@@ -3,6 +3,7 @@ import { scaleAnimation, scaleElement } from '../../engine/scale';
 import type { AssetMeta, Deck, Id, Slide, SlideElement, TextBody, Theme } from '../../model/types';
 import { cloneSlide } from '../../model/factory';
 import { isColor, resolveColor } from '../../model/color';
+import { isPrompt } from '../../model/placeholder';
 import { walk } from '../../model/transform';
 import { usedAssets } from '../../model/validate';
 
@@ -75,7 +76,7 @@ export function slideLabel(slide: Slide): string {
   if (slide.name) return slide.name;
   let best = '', size = 0;
   walk(slide.elements, el => {
-    const text = el.type === 'text' || el.type === 'shape' ? el.text : undefined;
+    const text = (el.type === 'text' || el.type === 'shape') && !isPrompt(el) ? el.text : undefined;
     const words = text?.paragraphs.map(p => p.runs.map(r => r.text).join('')).join(' ').replace(/\s+/g, ' ').trim();
     if (text && words && text.style.size > size) { best = words; size = text.style.size; }
   });

@@ -41,7 +41,7 @@ export function AnimSettings({ onSwap, onBack }: { onSwap(ids: Id[]): void; /** 
         <span className="an-actions">
           <IconButton size="s" icon={Play} label={t('Play', 'เล่น')} onClick={() => playAnimations(ids)} />
           <IconButton size="s" icon={RefreshCw} label={t('Change effect', 'เปลี่ยนเอฟเฟกต์')} onClick={() => onSwap(ids)} />
-          <IconButton size="s" icon={CopyPlus} label={t('Duplicate', 'ทำซ้ำ')} onClick={duplicatePicked} />
+          <IconButton size="s" icon={CopyPlus} label={t('Duplicate', 'ทำสำเนา')} onClick={duplicatePicked} />
           <IconButton size="s" icon={Copy} label={t('Copy', 'คัดลอก')} onClick={() => copyAnims(ids)} />
           <IconButton size="s" icon={Trash2} tone="danger" label={t('Delete', 'ลบ')} onClick={() => removePicked(ids)} />
         </span>

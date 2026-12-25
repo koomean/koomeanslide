@@ -6,7 +6,7 @@ import { getDeckMeta, loadDeck, restoreDeck, saveDeck } from '../storage/db';
 import { StorageError } from '../storage/errors';
 import { Button, Dialog, EmptyState, Spinner, t, toast, useCompact, usePhone } from '../ui';
 import { dropChanges, useAutosave } from './autosave';
-import { useShortcuts } from './canvas';
+import { putLatePictures, useShortcuts } from './canvas';
 import { DeckResources } from './panels/DeckResources';
 import { DesktopLayout } from './panels/DesktopLayout';
 import { DialogHost } from './panels/dialogs/DialogHost';
@@ -99,6 +99,7 @@ function Trouble({ phase, onRetry }: { phase: Exclude<Phase, 'loading' | 'ready'
 function Session({ onSwap, onReload, onKept }: { onSwap(deck: Deck): void; onReload(): void; onKept(): void }) {
   // Its cleanup writes the last change, so it has to run before the deck is closed below.
   useAutosave();
+  useEffect(putLatePictures, []);
   useEffect(() => () => {
     // A new session for a swapped deck has not mounted yet, but its deck is already in the store.
     const leaving = useEditor.getState().deck;

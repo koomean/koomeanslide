@@ -1,5 +1,6 @@
 import { makeDeck, uid } from '../model/factory';
 import type { Deck, DeckMeta, Id, ShareInfo } from '../model/types';
+import { isPrompt } from '../model/placeholder';
 import { capText, LIMITS, usedAssets } from '../model/validate';
 import { collectSoon, withRoom } from './assets';
 import { fromStored, toStored, transact, type DeckRow, type StoredFile, type Tx, type VersionRow } from './database';
@@ -177,9 +178,10 @@ export async function renameDeck(id: Id, title: string): Promise<void> {
 }
 
 /** Stores `deck` as a new deck with its own id, with the thumbnail of `from` when there is one. */
-async function storeCopy(deck: Deck, from: Id, kind: DeckMeta['kind'], thumb?: Blob): Promise<Deck> {
+/** Without a thumb the copy takes the original's; null leaves it without one, and the home page makes it. */
+async function storeCopy(deck: Deck, from: Id, kind: DeckMeta['kind'], thumb?: Blob | null): Promise<Deck> {
   const now = Date.now(), copy: Deck = { ...deck, id: uid(16), createdAt: now, updatedAt: now };
-  await saveDeck(copy, { kind, thumb: thumb ?? fromStored(await transact(['thumbs'], 'readonly', tx => tx.objectStore('thumbs').get(from))) });
+  await saveDeck(copy, { kind, thumb: thumb === null ? undefined : thumb ?? fromStored(await transact(['thumbs'], 'readonly', tx => tx.objectStore('thumbs').get(from))) });
   return copy;
 }
 
@@ -245,7 +247,9 @@ export async function saveAsTemplate(deck: Deck, name: string, thumb?: Blob): Pr
 
 /** Makes and stores a new deck from a template, ready to open. */
 export async function deckFromTemplate(id: Id): Promise<Deck> {
-  return storeCopy(await mustFind(id), id, 'deck');
+  const deck = await mustFind(id);
+  // The picture of a template shows its prompts, and that of a deck does not.
+  return storeCopy(deck, id, 'deck', deck.slides[0]?.elements.some(isPrompt) ? null : undefined);
 }
 
 /** Makes and stores an empty deck. */

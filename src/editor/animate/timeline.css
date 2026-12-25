@@ -28,6 +28,13 @@
 .an-scrubber::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; border: 0; background: var(--blue); }
 .an-scrubber::-moz-range-thumb { width: 24px; height: 24px; border: 0; background: var(--blue); }
 @container (max-width: 900px) { .an-zoom { display: none; } .an-toolbar > .ui-btn-ghost { display: none; } .an-clock > span { max-width: 110px; } }
+/* Beside an open panel the bar gives up what can be done another way: dragging the playhead, folding one row, zooming out. */
+@container (max-width: 650px) { .an-step, .an-clock > span, .an-foldall, .an-toolbar > .an-rule { display: none; } .an-clock { flex: none; } }
+@container (max-width: 530px) { .an-toolbar { flex-wrap: wrap; } }
+@media (pointer: coarse) {
+  @container (max-width: 740px) { .an-step, .an-clock > span, .an-foldall, .an-toolbar > .an-rule { display: none; } .an-clock { flex: none; } }
+  @container (max-width: 610px) { .an-toolbar { flex-wrap: wrap; } .an-fit, .an-toolbar .an-record > span { display: none; } .an-toolbar .an-record { min-width: 40px; padding: 0; } }
+}
 
 .an-board { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: none; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .an-board:focus-visible:not([data-quiet]) { box-shadow: inset 0 0 0 2px var(--blue); }
@@ -119,6 +126,8 @@ button.an-fold:hover { background: color-mix(in srgb, var(--ink) 10%, transparen
 .an-phone-bar { display: flex; align-items: center; gap: 4px; padding: 0 10px; }
 .an-phone-bar .an-clock { flex: 1; margin: 0 2px; }
 .an-phone-bar .an-clock > span { display: none; }
+.an-phone-bar .an-record { flex: none; width: 44px; padding: 0; }
+@media (max-width: 350px) { .an-phone-bar .an-speed { display: none; } }
 .an-chips { display: flex; gap: 6px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
 .an-chips button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: none; color: var(--ink-2); font-size: var(--fs-s); }
 .an-chips button[aria-selected='true'] { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); font-weight: 600; }

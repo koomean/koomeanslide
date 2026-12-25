@@ -48,7 +48,7 @@ function OpenHost() {
         <p className="hm-open-name">{now.name}</p>
         <div className="hm-open-choices">
           <button type="button" autoFocus onClick={() => now.onPick('editable')}>
-            <PencilRuler size={22} aria-hidden /><strong>{t('Editable', 'แก้ไขได้')}</strong><span>{t('Text, shapes and pictures become objects you can change. Fonts and spacing may shift a little.', 'ข้อความ รูปร่าง และรูปภาพกลายเป็นวัตถุที่แก้ได้ ฟอนต์และระยะห่างอาจเพี้ยนเล็กน้อย')}</span>
+            <PencilRuler size={22} aria-hidden /><strong>{t('Editable', 'แก้ไขได้')}</strong><span>{t('Text, shapes and pictures become objects you can change. Fonts and spacing may shift a little.', 'ข้อความ รูปทรง และรูปภาพกลายเป็นวัตถุที่แก้ได้ ฟอนต์และระยะห่างอาจเพี้ยนเล็กน้อย')}</span>
           </button>
           <button type="button" onClick={() => now.onPick('pictures')}>
             <Images size={22} aria-hidden /><strong>{t('As pictures', 'เป็นรูปภาพ')}</strong><span>{t('Every page looks exactly like the PDF, but its text cannot be edited.', 'ทุกหน้าเหมือน PDF ทุกอย่าง แต่แก้ข้อความไม่ได้')}</span>

@@ -1,5 +1,6 @@
 /** Commands for the whole deck: files, copies, saving. */
 import type { Deck, Id } from '../../../model/types';
+import { withPrompts } from '../../../model/placeholder';
 import { DeckError } from '../../../model/validate';
 import { download, fileName, inTime, renderThumb } from '../../../exporters';
 import { drawCover } from '../../../home/cover';
@@ -72,7 +73,7 @@ export async function keepAsTemplate(name: string): Promise<boolean> {
   const deck = useEditor.getState().deck;
   if (!deck) return false;
   try {
-    void drawCover(deck, await saveAsTemplate(deck, name));
+    void drawCover(withPrompts(deck), await saveAsTemplate(deck, name));
     toast(t('Saved. Find it under Templates.', 'บันทึกแล้ว ดูได้ที่เทมเพลต'), { tone: 'success' });
     return true;
   } catch (e) { failed(e); return false; }

@@ -12,7 +12,7 @@ export type Tool =
   | { id: 'hand' }
   | { id: 'text' }
   | { id: 'shape'; preset: string }
-  | { id: 'line'; kind: 'straight' | 'curve' | 'elbow'; arrow?: boolean }
+  | { id: 'line'; kind: 'straight' | 'curve' | 'elbow'; arrow?: boolean; dash?: boolean }
   | { id: 'pen' }                                   // click for corners, drag for curves
   | { id: 'draw' }                                  // freehand
   | { id: 'nodes'; elementId: Id }                  // edit the points of a path or shape
@@ -70,10 +70,10 @@ const get = useEditor.getState;
 const set = useEditor.setState;
 
 export function openDeck(deck: Deck): void {
-  gesture = null;
+  release();
   set({ ...initialState(), deck, slideId: deck.slides[0]?.id ?? '' });
 }
-export function closeDeck(): void { gesture = null; set(initialState()); }
+export function closeDeck(): void { release(); set(initialState()); }
 
 /* ---------------------------------------------------------------- reading */
 
@@ -168,6 +168,14 @@ export const inGesture = (): boolean => gesture !== null;
 /** The deck without a drag that is still going on, which may yet be cancelled. `revision` counts the changes in this one. */
 export const settledDeck = (): Deck | null => gesture?.base ?? get().deck;
 
+let waiting: (() => void)[] = [];
+/**
+ * Resolves once no drag is running. Whoever changes the deck after waiting for a file, a font or the clipboard waits for
+ * this as well: the next step of a drag starts from the deck as it was before, and would take the change away again.
+ */
+export const gestureOver = (): Promise<void> => (gesture ? new Promise(resolve => { waiting.push(resolve); }) : Promise.resolve());
+function release(): void { gesture = null; for (const go of waiting.splice(0)) go(); }
+
 export function updateGesture(recipe: DeckRecipe): void {
   if (!gesture) return;
   const [deck, patches, inverse] = change(gesture.base, recipe);
@@ -179,7 +187,7 @@ export function updateGesture(recipe: DeckRecipe): void {
 /** Ends the drag as one undo step. Nothing is recorded when nothing changed. */
 export function endGesture(): void {
   const g = gesture;
-  gesture = null;
+  release();
   if (!g || !g.patches.length) return;
   const s = get();
   set({
@@ -190,7 +198,7 @@ export function endGesture(): void {
 
 export function cancelGesture(): void {
   if (gesture) set({ deck: gesture.base });
-  gesture = null;
+  release();
 }
 
 /* ---------------------------------------------------------------- history */

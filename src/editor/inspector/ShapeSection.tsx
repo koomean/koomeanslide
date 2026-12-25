@@ -1,8 +1,9 @@
-import { SplinePointer } from 'lucide-react';
+import { ImagePlus, SplinePointer } from 'lucide-react';
 import { useState } from 'react';
 import type { Geometry, SlideElement } from '../../model/types';
 import { SHAPES } from '../../render/shapes';
 import { Button, Popover, Section, Segmented, t, tl } from '../../ui';
+import { fillPictureBox } from '../canvas';
 import { ShapeGrid } from '../panels/insert/ShapeGrid';
 import { ShapeIcon } from '../panels/topbar/ToolButtons';
 import { setTool } from '../store';
@@ -18,6 +19,7 @@ export function ShapeSection({ elements }: { elements: SlideElement[] }) {
   if (!shapes.length || shapes.length !== elements.length) return null;
   return (
     <Section title={t('Shape', 'รูปทรง')}>
+      {shapes.length === 1 && shapes[0].placeholder === 'picture' && <Button block variant="primary" icon={ImagePlus} disabled={shapes[0].locked} onClick={() => fillPictureBox(shapes[0].id)}>{t('Choose a picture', 'เลือกรูปภาพ')}</Button>}
       <ShapeButton shapes={shapes} />
       <AdjustRows elements={elements} />
       {shapes.length === 1 && <Button block icon={SplinePointer} disabled={shapes[0].locked} onClick={() => setTool({ id: 'nodes', elementId: shapes[0].id })}>{t('Edit points', 'แก้ไขจุด')}</Button>}
@@ -31,7 +33,7 @@ function ShapeButton({ shapes }: { shapes: Of<'shape'>[] }) {
   return (
     <Popover open={open} onOpenChange={setOpen} align="end" className="in-shape-pop" trigger={
       <button type="button" className="in-shape-button">
-        <ShapeIcon preset={info?.id ?? 'pentagon'} size={22} /><span>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงเอง') : t('Mixed shapes', 'หลายรูปทรง')}</span><small>{t('Change', 'เปลี่ยน')}</small>
+        <ShapeIcon preset={info?.id ?? 'pentagon'} size={22} /><span>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงที่ปรับเอง') : t('Mixed shapes', 'หลายรูปทรง')}</span><small>{t('Change', 'เปลี่ยน')}</small>
       </button>}>
       <ShapeGrid selected={preset} onPick={id => { changeShape(shapes, id); setOpen(false); }} />
     </Popover>

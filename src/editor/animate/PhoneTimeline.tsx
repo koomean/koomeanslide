@@ -23,7 +23,7 @@ export function PhoneTimeline({ slide }: { slide: Slide }) {
   if (swap) return <Gallery replace={swap} onClose={() => setSwap(null)} />;
   return (
     <div className="an-phone">
-      <div className="an-phone-bar"><Transport slide={slide} slim /><RecordButton /></div>
+      <div className="an-phone-bar"><Transport slide={slide} slim /><RecordButton slim /></div>
       {picked.length > 0 ? <><Scrubber step={section.index} length={length} /><AnimSettings onSwap={setSwap} onBack={() => pickAnims([])} /></> : <>
       <div className="an-chips" role="tablist" aria-label={t('Steps', 'ขั้นตอน')}>
         {sections.map(s => <button key={s.track} type="button" role="tab" aria-selected={s === section} onClick={() => { setStep(s.index); seek(s.index, 0); }}>{s.kind === 'auto' ? t('At the start', 'ตอนเปิด') : sectionName(s, names)}</button>)}

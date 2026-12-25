@@ -23,5 +23,5 @@ export function textSize(body: TextBody): number {
   return body.paragraphs.reduce((n, p) => p.runs.reduce((m, r) => Math.max(m, r.style?.size ?? body.style.size), n), 0) || body.style.size;
 }
 
-/** A text box, or a shape someone has written in. */
-export const hasWords = (el: SlideElement): boolean => el.type === 'text' || (el.type === 'shape' && !!el.text?.paragraphs.some(p => p.runs.some(r => r.text)));
+/** A text box, or a shape someone has written in. The word on a box that waits for a picture is only a prompt. */
+export const hasWords = (el: SlideElement): boolean => el.type === 'text' || (el.type === 'shape' && el.placeholder !== 'picture' && !!el.text?.paragraphs.some(p => p.runs.some(r => r.text)));

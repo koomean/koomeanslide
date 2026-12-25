@@ -71,7 +71,7 @@ export function problemOf(error: unknown, name: string): Problem {
 type Part = 'text' | 'pictures' | 'shapes' | 'motion' | 'objects' | 'slides';
 const PARTS: Record<Part, Label> = {
   slides: { en: 'Slides', th: 'สไลด์' }, text: { en: 'Text and fonts', th: 'ข้อความและฟอนต์' }, pictures: { en: 'Pictures and media', th: 'รูปภาพและสื่อ' },
-  objects: { en: 'Charts and objects', th: 'แผนภูมิและวัตถุ' }, shapes: { en: 'Shapes and effects', th: 'รูปร่างและเอฟเฟกต์' }, motion: { en: 'Animation', th: 'แอนิเมชัน' },
+  objects: { en: 'Charts and objects', th: 'แผนภูมิและวัตถุ' }, shapes: { en: 'Shapes and effects', th: 'รูปทรงและเอฟเฟกต์' }, motion: { en: 'Animation', th: 'แอนิเมชัน' },
 };
 const NOTES: Record<ImportNoteCode, [part: Part, en: string, th: string]> = {
   'font-replaced': ['text', 'Fonts that are not available here were replaced with similar ones', 'ฟอนต์ที่ไม่มีที่นี่ถูกแทนด้วยฟอนต์ที่ใกล้เคียง'],
@@ -88,15 +88,15 @@ const NOTES: Record<ImportNoteCode, [part: Part, en: string, th: string]> = {
   'picture-effect': ['pictures', 'Colour or artistic effects on pictures were left out', 'เอฟเฟกต์สีหรือเอฟเฟกต์ศิลปะบนรูปถูกตัดออก'],
   media: ['pictures', 'Sound and video became still pictures', 'เสียงและวิดีโอกลายเป็นภาพนิ่ง'],
   chart: ['objects', 'Charts could not be read and were left out', 'อ่านแผนภูมิไม่ได้จึงตัดออก'],
-  'chart-drawn': ['objects', 'Charts became shapes. You can restyle them, but not edit their data', 'แผนภูมิกลายเป็นรูปร่าง ปรับหน้าตาได้ แต่แก้ข้อมูลไม่ได้'],
-  smartart: ['objects', 'SmartArt became plain shapes or was left out', 'SmartArt กลายเป็นรูปร่างธรรมดาหรือถูกตัดออก'],
+  'chart-drawn': ['objects', 'Charts became shapes. You can restyle them, but not edit their data', 'แผนภูมิกลายเป็นรูปทรง ปรับหน้าตาได้ แต่แก้ข้อมูลไม่ได้'],
+  smartart: ['objects', 'SmartArt became plain shapes or was left out', 'SmartArt กลายเป็นรูปทรงธรรมดาหรือถูกตัดออก'],
   'ole-object': ['objects', 'Objects from other apps, such as spreadsheets, became pictures or were left out', 'วัตถุจากแอปอื่น เช่น ตารางคำนวณ กลายเป็นรูปภาพหรือถูกตัดออก'],
   'content-unsupported': ['objects', 'Some content has no match here and was left out', 'เนื้อหาบางอย่างไม่มีสิ่งเทียบเท่าที่นี่จึงตัดออก'],
   'item-skipped': ['objects', 'Items that could not be read were left out', 'รายการที่อ่านไม่ได้ถูกตัดออก'],
   'pattern-fill': ['shapes', 'Pattern fills became plain colours', 'พื้นแบบลวดลายเปลี่ยนเป็นสีพื้น'],
   'effect-simplified': ['shapes', 'Some shadows, glows and 3D effects were simplified', 'เงา แสงเรือง และเอฟเฟกต์ 3 มิติบางอย่างถูกทำให้เรียบง่ายขึ้น'],
   'line-style': ['shapes', 'Compound or unusual lines became plain lines', 'เส้นแบบซ้อนหรือแบบพิเศษเปลี่ยนเป็นเส้นธรรมดา'],
-  'shape-simplified': ['shapes', 'Some shapes were replaced with simpler ones', 'รูปร่างบางแบบถูกแทนด้วยแบบที่เรียบง่ายกว่า'],
+  'shape-simplified': ['shapes', 'Some shapes were replaced with simpler ones', 'รูปทรงบางแบบถูกแทนด้วยแบบที่เรียบง่ายกว่า'],
   'animation-replaced': ['motion', 'Animations were replaced with the closest effect here', 'แอนิเมชันถูกแทนด้วยเอฟเฟกต์ที่ใกล้เคียงที่สุดที่นี่'],
   'animation-skipped': ['motion', 'Animations without a match were removed', 'แอนิเมชันที่ไม่มีสิ่งเทียบเท่าถูกตัดออก'],
   'paragraph-build': ['motion', 'Text that appeared in parts may now appear in a different order or all at once', 'ข้อความที่ค่อย ๆ ขึ้นทีละส่วนอาจขึ้นในลำดับอื่นหรือขึ้นพร้อมกัน'],

@@ -1,5 +1,6 @@
 import type { Deck, Id, Pt, Rect, Slide, TextBody, Theme } from '../model/types';
 import { parseHex } from '../model/color';
+import { isUnseen } from '../model/placeholder';
 import { boundsOfPoints, apply, elementMatrix, IDENTITY, multiply, walk, type Mat } from '../model/transform';
 import { fontStack } from '../fonts/stack';
 import { geometryInset } from '../render/shapes';
@@ -56,7 +57,7 @@ const hasEffects = (body: TextBody): boolean => Object.values(body.effects).some
 export function textLines(deck: Pick<Deck, 'size' | 'theme' | 'settings' | 'slides'>, slide: Slide): TextLine[] {
   const { w, h } = deck.size, lines: TextLine[] = [], shown = new Map<Id, number>(), blurs = new Map<Id, number>();
   walk(slide.elements, (el, parent, matrix) => {
-    const opacity = el.hidden ? 0 : (parent ? shown.get(parent.id) ?? 0 : 1) * el.opacity;
+    const opacity = isUnseen(el) ? 0 : (parent ? shown.get(parent.id) ?? 0 : 1) * el.opacity;
     const blur = Math.max(el.blur ?? 0, parent ? blurs.get(parent.id) ?? 0 : 0);
     shown.set(el.id, opacity);
     blurs.set(el.id, blur);

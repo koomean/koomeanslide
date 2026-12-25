@@ -29,13 +29,13 @@ export function StartField({ slots }: { slots: Slot[] }) {
 
   const options: SelectOption<Kind>[] = [
     { value: 'click', label: t('On click', 'เมื่อคลิก') },
-    { value: 'with', label: t('With previous', 'พร้อมก่อนหน้านี้') },
-    { value: 'after', label: t('After previous', 'หลังก่อนหน้านี้') },
+    { value: 'with', label: t('With previous', 'พร้อมกับอันก่อนหน้า') },
+    { value: 'after', label: t('After previous', 'ต่อจากอันก่อนหน้า') },
     { value: 'auto', label: t('As slide opens', 'เมื่อเปิดสไลด์') },
     ...(others.length ? [
-      { value: 'withRef' as const, label: t('With a chosen animation', 'พร้อมแอนิเมชันที่เลือก'), group: t('Linked', 'ผูกกับ') },
-      { value: 'afterRef' as const, label: t('After a chosen animation', 'หลังแอนิเมชันที่เลือก'), group: t('Linked', 'ผูกกับ') }] : []),
-    { value: 'object', label: t('When an object is clicked', 'เมื่อคลิกวัตถุ'), group: t('Linked', 'ผูกกับ') },
+      { value: 'withRef' as const, label: t('With a chosen animation', 'พร้อมกับแอนิเมชันที่เลือก'), group: t('Linked', 'ผูกกับสิ่งอื่น') },
+      { value: 'afterRef' as const, label: t('After a chosen animation', 'ต่อจากแอนิเมชันที่เลือก'), group: t('Linked', 'ผูกกับสิ่งอื่น') }] : []),
+    { value: 'object', label: t('When an object is clicked', 'เมื่อคลิกวัตถุ'), group: t('Linked', 'ผูกกับสิ่งอื่น') },
   ];
   const choose = (next: Kind) => {
     if (next === 'withRef' || next === 'afterRef') {
@@ -52,7 +52,7 @@ export function StartField({ slots }: { slots: Slot[] }) {
     <>
       <Row label={t('Start', 'เริ่ม')}><Select label={t('Start', 'เริ่ม')} value={kind} options={options} onChange={choose} /></Row>
       {list.length > 0 && (
-        <Row label={kind === 'withRef' ? t('Together with', 'พร้อมกับ') : t('After', 'หลังจาก')}>
+        <Row label={kind === 'withRef' ? t('Together with', 'พร้อมกับ') : t('After', 'ต่อจาก')}>
           <Select label={t('Animation to wait for', 'แอนิเมชันที่รอ')} value={refs.size === 1 ? [...refs][0] : undefined}
             options={list.map(s => ({ value: s.anim.id, label: `${names.get(s.anim.target) ?? ''}: ${effectName(s.anim)}`, group: sections.get(s.track) }))}
             onChange={ref => set({ on: kind === 'withRef' ? 'with' : 'after', ref })} />

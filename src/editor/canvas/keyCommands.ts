@@ -2,10 +2,12 @@
 import type { SlideElement } from '../../model/types';
 import { redo as redoText, undo as undoText } from '@tiptap/pm/history';
 import { addSlide, deleteSelection, duplicateSelection, groupSelection, reorder, setLocked, ungroupSelection } from '../actions';
+import { hasWords } from '../inspector/common';
 import { currentSlide, redo, select, selectedElements, selectSlide, setScrub, setTool, undo, useEditor, type Tool } from '../store';
 import { useCanvas } from './canvasStore';
 import { nudge } from './gestures/move';
 import { cancelSession, inSession } from './gestures/session';
+import { fillPictureBox } from './insertPictures';
 import { selectAll } from './menu/items';
 import { isMac } from './shortcutList';
 import { stageRoot } from './onScreen';
@@ -75,6 +77,7 @@ function enter(): boolean {
   const [el, more] = selectedElements();
   if (!el || more || el.locked || tool.id !== 'select') return false;
   if (el.type === 'group') { select(el.children.length ? [el.children.at(-1)!.id] : [], el.id); return true; }
+  if (el.placeholder === 'picture') { fillPictureBox(el.id); return true; }
   return canHoldText(el) && openText(el.id, { caret: 'all' });
 }
 
@@ -165,15 +168,21 @@ export function runKey(e: KeyboardEvent, onStage: boolean): boolean {
   if (e.key === ' ') { if (onStage && !useCanvas.getState().space) useCanvas.setState({ space: true }); return onStage; }
   if (e.key === 'Home' && !selection.length) return onStage && goSlide(() => 0);
   if (e.key === 'End' && !selection.length) return onStage && goSlide((_, last) => last);
-  if (startsTyping(e)) return false;   // the letter goes on into the text that has just opened
   const next = !e.shiftKey && !e.repeat ? TOOLS[letterOf(e)] : undefined;
+  if (!(next && emptyShapeSelected()) && startsTyping(e)) return false;   // the letter goes on into the text that has just opened
   if (next && !textSession()) setTool(next);
   return !!next;
 }
 
-/** A letter typed while one box or shape is selected goes into its text. */
+/** Right after drawing a shape the next tool is wanted more often than words in the shape. */
+function emptyShapeSelected(): boolean {
+  const [el, more] = selectedElements();
+  return !more && el?.type === 'shape' && !hasWords(el);
+}
+
+/** A letter typed while one box or shape is selected goes into its text, in place of the words a layout left there. */
 function startsTyping(e: KeyboardEvent): boolean {
   if (useEditor.getState().tool.id !== 'select' || useEditor.getState().editingId || (e.key.length !== 1 && e.key !== 'Process')) return false;
   const [el, more] = selectedElements();
-  return !more && canHoldText(el) && !el.locked && openText(el.id, { caret: 'end' });
+  return !more && canHoldText(el) && !el.locked && openText(el.id, { caret: el.placeholder ? 'all' : 'end' });
 }

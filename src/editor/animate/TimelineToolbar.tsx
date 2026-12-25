@@ -23,9 +23,9 @@ export function Transport({ slide, slim }: { slide: Slide; slim?: boolean }) {
     <>
       <div className="an-group-buttons">
         <IconButton icon={SkipBack} label={t('To the start', 'ไปจุดเริ่มต้น')} side="top" onClick={() => seek(playhead().ms > 0 ? playhead().step : Math.max(0, playhead().step - 1), 0)} />
-        {!slim && <IconButton icon={StepBack} label={t('One frame back', 'ถอยหนึ่งเฟรม')} shortcut="," side="top" onClick={() => stepBy(-FRAME)} />}
+        {!slim && <IconButton className="an-step" icon={StepBack} label={t('One frame back', 'ถอยหนึ่งเฟรม')} shortcut="," side="top" onClick={() => stepBy(-FRAME)} />}
         <IconButton icon={playing ? Pause : Play} tone="primary" label={playing ? t('Pause', 'พัก') : t('Play from here', 'เล่นจากตรงนี้')} shortcut={t('Space', 'Space')} side="top" onClick={togglePreview} />
-        {!slim && <IconButton icon={StepForward} label={t('One frame forward', 'ไปหน้าหนึ่งเฟรม')} shortcut="." side="top" onClick={() => stepBy(FRAME)} />}
+        {!slim && <IconButton className="an-step" icon={StepForward} label={t('One frame forward', 'ไปหน้าหนึ่งเฟรม')} shortcut="." side="top" onClick={() => stepBy(FRAME)} />}
         <IconButton icon={Square} label={t('Stop and show the slide at rest', 'หยุดและแสดงสไลด์ปกติ')} side="top" disabled={!shown} onClick={stopAll} />
         <IconButton icon={Repeat} label={t('Repeat this step', 'เล่นวนเฉพาะช่วงนี้')} active={loop} side="top" onClick={() => setAnimUi({ loop: !loop })} />
         <Menu trigger={<Button variant="ghost" size="s" className="an-speed" aria-label={t('Speed {n} times', 'ความเร็ว {n} เท่า', { n: speed })}>{speed}×</Button>} side="top"
@@ -62,11 +62,11 @@ function Clock({ slide }: { slide: Slide }) {
   );
 }
 
-export function RecordButton() {
-  const on = useAnimUi(s => s.recording);
+export function RecordButton({ slim }: { slim?: boolean }) {
+  const on = useAnimUi(s => s.recording), label = on ? t('Recording', 'กำลังบันทึก') : t('Record', 'บันทึก');
   return (
-    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-pressed={on} title={t('Moving an element on the slide sets keyframes at the playhead', 'ขยับวัตถุบนสไลด์แล้วจะตั้งคีย์เฟรมที่หัวอ่าน')} onClick={recordNow}>
-      <Circle size={12} fill="currentColor" aria-hidden />{on ? t('Recording', 'กำลังบันทึก') : t('Record', 'บันทึก')}
+    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-label={label} aria-pressed={on} title={t('Move elements on the slide: they get there at the playhead', 'ขยับวัตถุบนสไลด์ แล้ววัตถุจะไปถึงตรงนั้นตอนที่หัวอ่านอยู่')} onClick={recordNow}>
+      <Circle size={12} fill="currentColor" aria-hidden />{!slim && <span>{label}</span>}
     </Button>
   );
 }
@@ -82,11 +82,11 @@ export function TimelineToolbar({ slide, zoom, foldable }: { slide: Slide; zoom:
       <RecordButton />
       <IconButton icon={Diamond} label={t('Add keyframe at the playhead', 'เพิ่มคีย์เฟรมที่หัวอ่าน')} shortcut="K" side="top" disabled={!key} onClick={() => { if (key) keyAtPlayhead(key, 'all'); }} />
       <span className="an-rule" />
-      <IconButton icon={folded ? ChevronsUpDown : ChevronsDownUp} label={folded ? t('Unfold all elements', 'กางทุกวัตถุ') : t('Fold all elements', 'พับทุกวัตถุ')} side="top" disabled={!foldable.length} onClick={() => setAnimUi({ closed: new Set(folded ? [] : foldable) })} />
+      <IconButton className="an-foldall" icon={folded ? ChevronsUpDown : ChevronsDownUp} label={folded ? t('Unfold all elements', 'กางทุกวัตถุ') : t('Fold all elements', 'พับทุกวัตถุ')} side="top" disabled={!foldable.length} onClick={() => setAnimUi({ closed: new Set(folded ? [] : foldable) })} />
       <IconButton icon={ZoomOut} label={t('Zoom out', 'ย่อ')} side="top" onClick={() => zoom.zoomTo(zoom.scale / 1.5)} />
       <input className="an-zoom" type="range" min={0} max={1} step={0.005} value={zoom.share} aria-label={t('Zoom', 'ซูม')} onChange={e => zoom.setShare(Number(e.target.value))} onKeyDown={e => e.stopPropagation()} />
       <IconButton icon={ZoomIn} label={t('Zoom in', 'ขยาย')} side="top" onClick={() => zoom.zoomTo(zoom.scale * 1.5)} />
-      <IconButton icon={UnfoldHorizontal} label={t('Fit everything', 'แสดงทั้งหมด')} side="top" onClick={zoom.fit} />
+      <IconButton className="an-fit" icon={UnfoldHorizontal} label={t('Fit everything', 'แสดงทั้งหมด')} side="top" onClick={zoom.fit} />
     </div>
   );
 }

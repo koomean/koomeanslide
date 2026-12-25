@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DeckMeta, Id } from '../model/types';
+import { withPrompts } from '../model/placeholder';
 import { listDecks, onDecksChanged, peekDeck, setThumb } from '../storage/db';
 import { gotStuck } from '../storage/drawing';
 import { coverOf } from './cover';
@@ -42,7 +43,7 @@ function useMissingCovers(shelf: Shelf | null): void {
     const timer = window.setTimeout(async () => {
       tried.add(missing.id);
       try {
-        const deck = await peekDeck(missing.id), cover = deck && await coverOf(deck);
+        const deck = await peekDeck(missing.id), cover = deck && await coverOf(shelf!.templates.includes(missing) ? withPrompts(deck) : deck);
         if (cover) await setThumb(missing.id, cover);
       } catch { /* storage says so itself wherever it matters */ }
       setTurn(turn + 1);   // a deck that got no picture must not keep the others waiting

@@ -1,5 +1,6 @@
 import { type Frame, restFrame } from '../engine/frame';
 import { matchMorph } from '../engine/transition';
+import { isUnseen } from '../model/placeholder';
 import { resizeElement } from '../model/transform';
 import type { Id, Slide, SlideElement } from '../model/types';
 import { sameLook, scaledCopy, solidPaint } from './scale';
@@ -40,11 +41,11 @@ const touches = (el: SlideElement, frames: Map<Id, Frame>): boolean => frames.ha
  * left them, and what waits for its entrance on the new slide stays out.
  */
 export function planMorph(from: Slide, fromFrames: Map<Id, Frame>, to: Slide, toFrames: Map<Id, Frame>): MorphItem[] {
-  const old: Slide = { ...from, elements: from.elements.flatMap(el => (el.hidden ? [] : bake(el, fromFrames) ?? [])) };
+  const old: Slide = { ...from, elements: from.elements.flatMap(el => (isUnseen(el) ? [] : bake(el, fromFrames) ?? [])) };
   // Inside groups too: what waits there would be seen during the morph and vanish at its end.
   const arrived = (el: SlideElement): SlideElement[] => {
-    if (el.hidden || toFrames.get(el.id)?.visible === false) return [];
-    return [el.type === 'group' && el.children.some(c => touches(c, toFrames)) ? { ...el, children: el.children.flatMap(arrived) } : el];
+    if (isUnseen(el) || toFrames.get(el.id)?.visible === false) return [];
+    return [el.type === 'group' && el.children.some(c => isUnseen(c) || touches(c, toFrames)) ? { ...el, children: el.children.flatMap(arrived) } : el];
   };
   const next: Slide = { ...to, elements: to.elements.flatMap(arrived) };
   const { pairs, leaving, entering } = matchMorph(old, next);

@@ -7,7 +7,7 @@ import { pickAnims } from './commands';
 import { placedOf, useSlide } from './facts';
 import { centreOf, polygon, shownCorners } from './overlayMath';
 import { frameOf, playhead, useFrames } from './preview';
-import { type Change, ensure, write } from './record';
+import { type Change, ensure, makeRoom, write } from './record';
 import { toggleOpen } from './ui';
 
 type Grip = 'move' | 'scale' | 'turn';
@@ -31,10 +31,10 @@ export function RecordLayer() {
     let ids = useEditor.getState().selection;
     if (e.shiftKey && grip === 'move' && !ids.includes(id)) select(ids = [...ids, id], groupId);
     else if (!ids.includes(id)) select(ids = [id], groupId);
-    const free = ids.filter(x => !placed.get(x)?.el.locked), at = playhead(), from = toSlide(e), box = shownCorners(placed, id, frameOf);
+    const free = ids.filter(x => !placed.get(x)?.el.locked), from = toSlide(e), box = shownCorners(placed, id, frameOf);
     if (!free.length || !box) return;
     const c = centreOf(box), angle = (p: Pt) => (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI, far = (p: Pt) => Math.hypot(p.x - c.x, p.y - c.y);
-    let ready = slide, going = false, turned = 0, last = angle(from);
+    let ready = slide, at = playhead(), going = false, turned = 0, last = angle(from);
     const anims: Id[] = [];
     const move = (m: globalThis.PointerEvent) => {
       if (m.pointerId !== e.pointerId) return;
@@ -42,6 +42,8 @@ export function RecordLayer() {
       if (!going) {
         if (Math.hypot(p.x - from.x, p.y - from.y) * scale < 3) return;
         going = true;
+        makeRoom(free);
+        at = playhead();
         for (const x of free) { const made = ensure(ready, x, at); ready = made.slide; anims.push(made.anim); }
         beginGesture();
       }
@@ -94,6 +96,7 @@ function arrows(e: KeyboardEvent): void {
   const placed = placedOf(slide), ids = useEditor.getState().selection.filter(id => placed.has(id) && !placed.get(id)!.el.locked);
   if (!ids.length) return;
   e.preventDefault(); e.stopPropagation();
+  makeRoom(ids);
   const at = playhead(), next = ids.reduce((s, id) => write(s, id, change, at, false).slide, slide);
   mutateSlide(s => { s.animations = next.animations; }, { key: 'anim-record-nudge' });
 }

@@ -1,15 +1,19 @@
 // @vitest-environment happy-dom
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeDeck, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import type { Paragraph, SlideElement } from '../src/model/types';
 import { currentSlide, mutateElements, openDeck, select, undo, useEditor } from '../src/editor/store';
-import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, toggleTextStyle } from '../src/editor/canvas/textCommands';
+import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, setTextStretch, toggleTextStyle } from '../src/editor/canvas/textCommands';
 import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/paste';
 import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
-import { collapseHistory, lastEntry } from '../src/editor/canvas/text/session';
+import { collapseHistory, lastEntry, takeOptions } from '../src/editor/canvas/text/session';
+import { addBreaks } from '../src/editor/canvas/text/stretch';
 import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
 import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
 import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
+import { sizeTo } from '../src/editor/inspector/ArrangeSection';
+import { validateDeck } from '../src/model/validate';
 
 const base = makeText('x').style;
 const start = (...elements: SlideElement[]) => { openDeck(makeDeck({ slides: [makeSlide({ elements })] })); };
@@ -126,6 +130,53 @@ describe('clipboard', () => {
   });
 });
 
+describe('stretching text that is open', () => {
+  it('brings the wrapped lines into the editor and keeps the caret at its letter', () => {
+    const runs = [{ text: 'one two ', style: { weight: 700 } }, { text: 'three  four' }, { text: ' five\vsix' }], wrapped = [{ ...makeText('').paragraphs[0], runs: [{ text: 'a' }] }, { ...makeText('').paragraphs[0], runs }];
+    const to = structuredClone(wrapped);
+    to[1].runs = [{ text: 'one two\v', style: { weight: 700 } }, { text: 'three\vfour' }, { text: '\vfive\vsix' }] as typeof runs;
+    const doc = docFrom(wrapped), start = EditorState.create({ doc }), at = (s: typeof start, word: string) => { let pos = -1; s.doc.descendants((n, p) => { if (n.isText && n.text!.includes(word)) pos = p + n.text!.indexOf(word); }); return pos; };
+    const held = start.apply(start.tr.setSelection(TextSelection.create(doc, at(start, 'four'), at(start, 'four') + 4))), next = held.apply(addBreaks(held, to));
+    expect(paragraphsFrom(next.doc)).toEqual(paragraphsFrom(docFrom(to)));
+    expect(next.doc.textBetween(next.selection.from, next.selection.to)).toBe('four');
+    expect(addBreaks(next, to).docChanged).toBe(false);
+  });
+});
+
+describe('the height of a text box', () => {
+  const box = (minHeight?: number) => makeTextElement(makeText('a', { size: 20 }, {}, { minHeight }), 0, 0, 200, 40, { id: 'a' });
+  const write = (words: string) => mutateElements(['a'], e => { if (e.type === 'text') e.text.paragraphs[0].runs = [{ text: words }]; });
+  it('follows the text, but not below the height set by hand', () => {
+    start(box(150));
+    write('b');
+    expect(el('a').h).toBe(150);
+    write('many words '.repeat(60));
+    const { h } = el('a');
+    expect(h).toBeGreaterThan(150);
+    write('b');
+    expect(el('a').h).toBe(150);
+    mutateElements(['a'], e => sizeTo(e as SlideElement, 'h', 90, false));
+    expect(el('a').h).toBe(90);
+    mutateElements(['a'], e => sizeTo(e as SlideElement, 'h', 5, false));
+    expect(el('a').h).toBeGreaterThan(20);
+    undo();
+    expect(el('a')).toMatchObject({ h: 90, text: { minHeight: 90 } });
+  });
+  it('is kept in files, and only where it counts', () => {
+    const deck = makeDeck({ slides: [makeSlide({ elements: [box(150), makeTextElement(makeText('b', {}, {}, { fit: 'shrink', minHeight: 9 }), 0, 0, 10, 10), makeTextElement(makeText('c', {}, {}, { minHeight: 'x' as never }), 0, 0, 10, 10)] })] });
+    expect(validateDeck(JSON.parse(JSON.stringify(deck))).slides[0].elements.map(e => e.type === 'text' && e.text.minHeight)).toEqual([150, undefined, undefined]);
+  });
+  it('is forgotten when the box behaves differently, and the switch stretches and gives the box back', () => {
+    start(box(150), presetShape('rect', 0, 0, 90, 90, { id: 'r', text: makeText('x', {}, {}, { fit: 'shrink' }) }));
+    select(['a', 'r']);
+    setTextStretch(true);
+    expect([body('a'), body('r')]).toMatchObject([{ fit: 'stretch' }, { fit: 'stretch' }]);
+    expect(body('a').minHeight).toBeUndefined();
+    setTextStretch(false);
+    expect([body('a').fit, body('r').fit]).toEqual(['height', 'shrink']);
+  });
+});
+
 describe('keys', () => {
   const key = (k: string, o: Partial<KeyboardEventInit> = {}) => new KeyboardEvent('keydown', { key: k, code: /^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : k, ...o });
   it('lists every shortcut with a name in both languages, once', () => {
@@ -149,6 +200,21 @@ describe('keys', () => {
     runKey(key('z', { ctrlKey: true }), true);
     expect(currentSlide()!.elements).toHaveLength(3);
     expect(runKey(key('F5'), true)).toBe(false);
+  });
+  it('picks a tool by letter while an empty shape is selected, also on a Thai keyboard, and types everything else', () => {
+    const press = (over: Partial<SlideElement>, ...k: Parameters<typeof key>) => { start(presetShape('rect', 0, 0, 10, 10, { id: 'a', ...over as object })); select(['a']); const used = runKey(key(...k), true), { tool, editingId } = useEditor.getState(); takeOptions(); return [used, tool.id, editingId]; };
+    expect(press({}, 'o', { code: 'KeyO' })).toEqual([true, 'shape', null]);
+    expect(press({}, 'น', { code: 'KeyO' })).toEqual([true, 'shape', null]);
+    expect(press({ placeholder: 'picture', text: makeText('Picture') } as never, 'l', { code: 'KeyL' })).toEqual([true, 'line', null]);
+    expect(press({}, 'x', { code: 'KeyX' })).toEqual([false, 'select', 'a']);
+    expect(press({}, 'O', { code: 'KeyO', shiftKey: true })).toEqual([false, 'select', 'a']);
+    expect(press({ text: makeText('Yes') } as never, 'o', { code: 'KeyO' })).toEqual([false, 'select', 'a']);
+  });
+  it('replaces the words of a placeholder and adds to other words', () => {
+    const caretFor = (over: object) => { start(makeTextElement(makeText('Title'), 0, 0, 90, 20, { id: 'a', ...over })); select(['a']); runKey(key('m', { code: 'KeyM' }), true); return takeOptions().caret; };
+    expect(caretFor({ placeholder: 'text' })).toBe('all');
+    expect(caretFor({ placeholder: 'words' })).toBe('all');
+    expect(caretFor({})).toBe('end');
   });
   it('picks tools by letter only when nothing is selected', () => {
     start(presetShape('rect', 0, 0, 10, 10, { id: 'a' }));

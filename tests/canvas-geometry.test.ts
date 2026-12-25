@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { makeDeck, makeGroup, makeLine, makeSlide, makeStroke, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import { apply, corners, IDENTITY, type Box } from '../src/model/transform';
 import { layoutCurve } from '../src/render/text/curve';
-import type { Pt, SlideElement } from '../src/model/types';
+import { textHeight } from '../src/render/text/layout';
+import type { Pt, SlideElement, TextElement } from '../src/model/types';
 import { adjustPoints, dragAdjust } from '../src/editor/canvas/adjust';
 import { GRIPS, isCorner, normalAngle, resizeBox, skewBox, snapAngle } from '../src/editor/canvas/boxMath';
 import { resizedElement, textMode } from '../src/editor/canvas/gestures/resize';
@@ -11,7 +12,7 @@ import { lineEnds, moveLineEnd, setLineEnds, straighten } from '../src/editor/ca
 import { snapBox, snapPoint, snapTargets } from '../src/editor/canvas/snap';
 import { locate } from '../src/editor/canvas/tree';
 import { toStretched } from '../src/editor/canvas/text/stretch';
-import { fitZoom, originOf, zoomedView } from '../src/editor/canvas/view';
+import { besideCover, clampPan, fitZoom, originOf, zoomedView } from '../src/editor/canvas/view';
 import { cropOf, draftOf, panPicture, resizeFrame, zoomOf, zoomPicture } from '../src/editor/canvas/tools/crop';
 import { outlineOf, writeOutline } from '../src/editor/canvas/tools/nodes';
 
@@ -73,6 +74,32 @@ describe('text boxes', () => {
     const big = resizedElement(el, { hx: 1, hy: 1 }, { x: 600, y: 160 }, none, theme);
     expect(big.type === 'text' && big.text.style.size).toBeCloseTo(48, 0);
     expect([big.x, big.y]).toEqual([100, 100]);
+  });
+  it('gets taller or shorter with the top and bottom handles and leaves the letters alone', () => {
+    const top = { hx: 0.5, hy: 0 } as const, bottom = { hx: 0.5, hy: 1 } as const, needs = textHeight(el.text, el.w, theme);
+    for (const rotation of [0, 30, 180]) for (const flipY of [false, true]) for (const grip of [top, bottom]) {
+      const from = { ...el, h: needs, rotation, flipY }, to = resizedElement(from, grip, { x: 150, y: grip.hy ? needs + 70 : -70 }, none, theme) as TextElement;
+      expect(to).toMatchObject({ w: 300, text: { ...el.text, minHeight: to.h } });
+      expect(to.h).toBeCloseTo(needs + 70);
+      expect(apart(cornerAt(from, 0.5, 1 - grip.hy), cornerAt(to, 0.5, 1 - grip.hy))).toBeLessThan(1e-6);
+      // Back again: the text is the limit, and there the box follows the text as before.
+      const back = resizedElement(to, grip, { x: 150, y: grip.hy ? -500 : 900 }, none, theme) as TextElement;
+      expect(back.h).toBeCloseTo(needs);
+      expect(back.text.minHeight).toBeUndefined();
+    }
+  });
+  it('keeps the height set by hand when lines wrap anew, and scales it at the corners and in groups', () => {
+    const tall = { ...el, h: 200, text: { ...el.text, minHeight: 200 } };
+    expect(resizedElement(tall, { hx: 1, hy: 0.5 }, { x: 400, y: 0 }, none, theme)).toMatchObject({ w: 400, h: 200, text: { minHeight: 200 } });
+    const big = resizedElement(tall, { hx: 1, hy: 1 }, { x: 600, y: 400 }, none, theme) as TextElement;
+    expect([big.h, big.text.minHeight]).toEqual([400, 400]);
+    const group = resizedElement(makeGroup([tall], 0, 0, 400, 300), { hx: 0.5, hy: 1 }, { x: 0, y: 600 }, none, theme);
+    expect(group).toMatchObject({ h: 600, children: [{ h: 400, text: { minHeight: 400, style: { size: 24 } } }] });
+    expect(toStretched(tall, theme).text.minHeight).toBeUndefined();
+  });
+  it('changes only the box when a side of curved text is pulled', () => {
+    const bent = { ...el, text: { ...el.text, fit: 'none' as const, curve: { type: 'arc' as const, amount: 40 } } };
+    for (const grip of GRIPS) expect(textMode(bent, grip, none)).toBe(isCorner(grip) ? 'scale' : 'box');
   });
   it('turns into stretched text that fills any box', () => {
     const loose = toStretched(el, theme), wide = resizedElement(loose, { hx: 1, hy: 1 }, { x: 640, y: 60 }, none, theme);
@@ -171,6 +198,15 @@ describe('view', () => {
     expect(apart(under(view), under(next))).toBeLessThan(1e-6);
     expect(next.fit).toBe(false);
     expect(zoomedView(view, 99, at, canvas, slide).zoom).toBe(8);
+  });
+  it('brings what is selected out from under a panel, but never pushes its left edge off the canvas', () => {
+    const covered = { w: 628, h: 1084, cover: 320 }, view = { zoom: 0.4, x: 0, y: 0, fit: true };
+    const edges = (area: { x: number; y: number; w: number; h: number }) => { const o = originOf({ ...view, x: besideCover(view, area, covered, slide) }, covered, slide); return [o.x + area.x * 0.4, o.x + (area.x + area.w) * 0.4].map(Math.round); };
+    expect(besideCover(view, { x: 40, y: 0, w: 300, h: 100 }, covered, slide)).toBe(0);
+    expect(edges({ x: 900, y: 0, w: 380, h: 720 })).toEqual([140, 292]);
+    expect(edges({ x: 100, y: 0, w: 1100, h: 100 })[0]).toBe(16);
+    const far = besideCover(view, { x: 900, y: 0, w: 380, h: 720 }, covered, slide);
+    expect(clampPan(far, 0, 0.4, covered, slide).x).toBe(far);
   });
 });
 

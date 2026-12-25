@@ -16,7 +16,7 @@ const path = (id: string) => PATH_PRESETS.find(p => p.id === id)!;
 const ICON = (Icon: IconType) => <span className="an-demo is-icon" aria-hidden><Icon size={22} strokeWidth={1.7} /></span>;
 
 const KEYFRAME_CHOICES: Choice[] = [
-  { key: 'blank', cls: 'keyframes', label: { en: 'Start empty', th: 'เริ่มจากว่าง' }, demo: () => <span className="an-demo is-icon" aria-hidden><svg viewBox="0 0 60 24" width="60" height="24"><path d="M6 12h48" className="an-keyline" /><path d="M6 6l6 6-6 6-6-6zM54 6l6 6-6 6-6-6z" fill="currentColor" /></svg></span> },
+  { key: 'blank', cls: 'keyframes', label: { en: 'Start empty', th: 'เริ่มจากว่างเปล่า' }, demo: () => <span className="an-demo is-icon" aria-hidden><svg viewBox="0 0 60 24" width="60" height="24"><path d="M6 12h48" className="an-keyline" /><path d="M6 6l6 6-6 6-6-6zM54 6l6 6-6 6-6-6z" fill="currentColor" /></svg></span> },
   { key: 'hop', cls: 'keyframes', label: { en: 'Hop', th: 'กระโดด' }, demo: active => <EffectDemo cls="keyframes" effect="keyframes" active={active} /> },
 ];
 
@@ -112,7 +112,7 @@ export function Gallery({ replace, onClose }: { replace?: Id[]; onClose(): void 
             <div className="an-tiles">{g.choices.map(c => <Tile key={`${c.cls}:${c.key}`} choice={c} picked={last === `${c.cls}:${c.key}`} onPick={() => choose(c)} />)}</div>
             {g.cls === 'keyframes' && !search && (
               <div className="an-note">
-                <p>{t('Or show it by hand: park the playhead on the time line, then move the element on the slide. Every change becomes a keyframe.', 'หรือทำให้ดูเลย: เลื่อนหัวอ่านบนไทม์ไลน์ไปยังเวลาที่ต้องการ แล้วขยับวัตถุบนสไลด์ ทุกการเปลี่ยนแปลงจะกลายเป็นคีย์เฟรม')}</p>
+                <p>{t('Or show it by hand: move the element on the slide and it travels there within 1 second. For the next stop, park the playhead later on the time line and move it again.', 'หรือทำให้ดูเลย: ขยับวัตถุบนสไลด์ แล้ววัตถุจะเคลื่อนไปตรงนั้นภายใน 1 วินาที ถ้าอยากให้ไปต่อ เลื่อนหัวอ่านบนไทม์ไลน์ไปข้างหน้าแล้วขยับอีกครั้ง')}</p>
                 <Button size="s" onClick={() => { setPanel({ bottom: 'timeline' }); startRecording(); onClose(); }}>{t('Record movement', 'บันทึกการเคลื่อนไหว')}</Button>
               </div>
             )}

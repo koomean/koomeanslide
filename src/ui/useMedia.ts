@@ -10,6 +10,6 @@ export function useMedia(query: string): boolean {
 }
 /** Phones, including phones held sideways. Panels become bottom sheets. */
 export const usePhone = (): boolean => useMedia('(max-width: 720px), (max-height: 480px)');
-/** Tablets and small windows. The inspector overlays the canvas instead of taking space. */
+/** Tablets and small windows. One panel at a time, and the inspector starts closed. */
 export const useCompact = (): boolean => useMedia('(max-width: 1080px)');
 export const useCoarse = (): boolean => useMedia('(pointer: coarse)');

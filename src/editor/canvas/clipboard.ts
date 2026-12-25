@@ -5,14 +5,14 @@ import { validateDeck, visitImageRefs } from '../../model/validate';
 import { getAssetBlob } from '../../storage/assets';
 import { t, toast } from '../../ui';
 import { copySelection, deleteSelection, pasteElements, type ClipData } from '../actions';
-import { selectedElements, useEditor } from '../store';
+import { gestureOver, selectedElements, useEditor } from '../store';
 import { registerAssets } from '../panels/pictures';
 import { insertPictures } from './insertPictures';
 import { isMac } from './shortcutList';
-import { plainText } from './text/textClipboard';
+import { insertParagraphs, plainText } from './text/textClipboard';
 import { htmlToParagraphs, textToParagraphs } from './text/paste';
 import { addParagraphs } from './text/addText';
-import { collapseHistory, lastEntry } from './text/session';
+import { collapseHistory, lastEntry, openText, textSession } from './text/session';
 
 export const CLIP_TYPE = 'application/x-koomean-slide';
 const MARK = 'data-kslide';
@@ -77,6 +77,7 @@ export async function pasteClip(json: string, inPlace: boolean): Promise<Id[]> {
   if (!clip) return [];
   const known = useEditor.getState().deck?.assets ?? {}, fresh = clip.assets.filter(a => !known[a.id]);
   const found = await Promise.all(fresh.map(a => getAssetBlob(a.id).catch(() => undefined)));
+  await gestureOver();
   const { deck, slideId } = useEditor.getState();
   if (!deck || deck.id !== deckId) return [];
   const same = pasted.json === json && pasted.slideId === slideId, times = inPlace ? 0 : same ? pasted.times + 1 : clip.slideId === slideId ? 1 : 0;
@@ -97,18 +98,23 @@ function clipIn(html: string): string | null {
 
 /** Elements first, then pictures, then text. */
 export async function pasteData(data: Pick<DataTransfer, 'getData' | 'files'>, inPlace = false): Promise<boolean> {
-  const html = data.getData('text/html'), json = data.getData(CLIP_TYPE) || (html && clipIn(html));
+  // All of it is read first: the browser takes the clipboard away again once the event is over.
+  const html = data.getData('text/html'), json = data.getData(CLIP_TYPE) || (html && clipIn(html)), text = data.getData('text/plain'), files = [...data.files];
+  const deckId = useEditor.getState().deck?.id;
   if (json && (await pasteClip(json, inPlace)).length) return true;
-  const text = data.getData('text/plain');
   // "Paste without formatting" hands over plain text only; the copy kept in memory knows what it belonged to.
   if (inPlace && !json && (await pasteMemory(text))) return true;
-  const pictures = [...data.files].filter(f => f.type.startsWith('image/'));
+  const pictures = files.filter(f => f.type.startsWith('image/'));
   // Office apps offer a picture of copied text as well; there the text is what people want.
   if (pictures.length && !text.trim()) { await insertPictures(pictures); return true; }
   const paragraphs = html ? htmlToParagraphs(html) : [];
   const list = paragraphs.some(p => p.runs.some(r => r.text.trim())) ? paragraphs : textToParagraphs(text);
   if (!list.some(p => p.runs.some(r => r.text.trim()))) return false;
-  addParagraphs(list);
+  await gestureOver();
+  if (useEditor.getState().deck?.id !== deckId) return true;
+  // With a layout's text box selected, the text is meant for that box.
+  const [el, more] = selectedElements(), open = !more && el?.placeholder && el.placeholder !== 'picture' && openText(el.id, { caret: 'all' }) ? textSession() : null;
+  if (open) insertParagraphs(open.view, list, false); else addParagraphs(list);
   return true;
 }
 

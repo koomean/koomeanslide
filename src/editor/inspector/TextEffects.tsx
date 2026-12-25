@@ -6,6 +6,7 @@ import { curveBounds } from '../../render/text/curve';
 import { useFontsVersion } from '../../render/live';
 import { textHeight, textWidth } from '../../render/text/layout';
 import { ColorField, Row, Section, Segmented, SliderField, Switch, t, tl } from '../../ui';
+import { returnFocus } from '../canvas/textCommands';
 import { MiniElement } from '../panels/MiniElement';
 import { useEditor } from '../store';
 import { common, textSize, withText, type WithText } from './common';
@@ -90,7 +91,7 @@ function setCurve(el: WithText, curve: TextCurve | undefined): void {
   const was = !!el.text.curve;
   if (curve) el.text.curve = curve; else delete el.text.curve;
   if (el.type !== 'text') return;
-  if (curve && !was && el.text.fit === 'height') { el.text.fit = 'none'; el.text.vAlign = 'middle'; }
+  if (curve && !was && el.text.fit === 'height') { el.text.fit = 'none'; el.text.vAlign = 'middle'; delete el.text.minHeight; }
   if (!curve && was) { el.text.fit = 'height'; el.text.vAlign = 'top'; }
 }
 
@@ -140,6 +141,7 @@ export function CurveSection({ elements }: { elements: SlideElement[] }) {
         edit(bodies, 'curve', el => setCurve(el as WithText, v === 'none' ? undefined : { ...CURVE_STARTS[v] }));
         if (v !== 'none') fitCurves(bodies.map(b => b.id));
         else straighten(bodies);
+        returnFocus();
       }} options={[{ value: 'none', label: t('Straight', 'ตรง') }, { value: 'arc', label: t('Arc', 'โค้ง') }, { value: 'wave', label: t('Wave', 'คลื่น') }, { value: 'rise', label: t('Rise', 'เอียงขึ้น') }]} />
       {curve?.type === 'arc' && <SliderField label={t('Bend', 'ความโค้ง')} min={-100} max={100} unit="%" value={curve.amount} onChange={v => change(c => { if (c.type === 'arc') c.amount = v; })} />}
       {curve?.type === 'wave' && <>

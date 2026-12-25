@@ -1,4 +1,5 @@
 import type { Deck, Id, Rect, Slide, SlideElement } from '../model/types';
+import { isUnseen } from '../model/placeholder';
 import { apply, boundsOfPoints, elementMatrix, multiply, rectsTouch, walk, type Mat } from '../model/transform';
 import { insideOutline, mapSubpaths, pathBounds } from '../geometry/cubic';
 import { localOutline } from '../geometry/outline';
@@ -70,7 +71,7 @@ export function textsUnder(slide: Slide, lines: TextLine[]): Map<Id, Rect[]> {
   for (const l of lines) if (l.id) { const list = texts.get(l.id); if (list) list.push(lineBounds(l)); else texts.set(l.id, [lineBounds(l)]); }
   if (!texts.size) return under;
   walk(slide.elements, (el, parent, matrix) => {
-    const opacity = el.hidden ? 0 : (parent ? shown.get(parent.id) ?? 0 : 1) * el.opacity, own = texts.get(el.id);
+    const opacity = isUnseen(el) ? 0 : (parent ? shown.get(parent.id) ?? 0 : 1) * el.opacity, own = texts.get(el.id);
     shown.set(el.id, opacity);
     if (opacity < FAINT) return;
     const area = paintedArea(el, multiply(matrix, elementMatrix(el)), own);

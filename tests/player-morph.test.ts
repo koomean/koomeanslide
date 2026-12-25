@@ -19,6 +19,11 @@ describe('sameLook', () => {
   it('recognises an evenly scaled copy', () => {
     for (const el of samples()) expect(sameLook(el, { ...scaledCopy(el, 2.5), id: 'other', x: 400, rotation: 30, opacity: 0.4 })).toBeCloseTo(2.5);
   });
+  it('scales a height that was set by hand along with the text', () => {
+    const tall = makeTextElement(makeText('Tall', {}, {}, { minHeight: 90 }), 0, 0, 200, 90);
+    expect(scaledCopy(tall, 2).text.minHeight).toBe(180);
+    expect(scaledCopy(makeTextElement(makeText('Low'), 0, 0, 200, 60), 2).text).not.toHaveProperty('minHeight');
+  });
   it('sees a changed outline, colour, text or shape', () => {
     const [shape, text, line] = samples();
     expect(sameLook(shape, { ...scaledCopy(shape, 2), stroke: makeStroke('@text', 3) } as SlideElement)).toBeNull();

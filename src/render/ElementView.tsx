@@ -1,5 +1,6 @@
 import { memo, useCallback, useContext, type CSSProperties } from 'react';
 import type { Id, SlideElement, Theme } from '../model/types';
+import { isPrompt, isUnseen } from '../model/placeholder';
 import { elementMatrix, matrixCss } from '../model/transform';
 import { resolveColor } from '../model/color';
 import { ElementArt, surfacePath } from './ElementArt';
@@ -17,7 +18,7 @@ export interface ElementViewProps {
   hideText?: boolean;
   /** Called with the .ks-el node on mount and null on unmount, for children of groups as well. Pass a stable function. */
   onRef?: (id: Id, node: HTMLElement | null) => void;
-  /** 'edit' shows hidden elements faintly; the other modes leave them out. */
+  /** 'edit' shows hidden elements and untouched placeholders faintly; the other modes leave them out. */
   mode?: RenderMode;
   /** Only read by groups, which pass them down to their children. */
   splits?: Map<Id, PartBy>;
@@ -25,6 +26,8 @@ export interface ElementViewProps {
 }
 
 const HIDDEN_OPACITY = 0.3;
+/** Prompt words are not on the slide yet, so they are lighter than words that are. */
+const PROMPT_OPACITY = 0.5;
 
 /** The element's rotation, skew and flip as one matrix about its own centre; undefined when there is none. */
 export function bodyTransform(el: SlideElement): string | undefined {
@@ -67,12 +70,12 @@ function GlassLayer({ el, opacity }: { el: SlideElement; opacity: number }) {
 export const ElementView = memo(function ElementView({ el, theme, split, hideText, onRef, mode = 'play', splits, hideTextId }: ElementViewProps) {
   const uid = useSafeId(), live = useContext(LiveContext), { id } = el;
   const ref = useCallback((node: HTMLDivElement | null) => onRef?.(id, node), [onRef, id]);
-  if (el.hidden && mode !== 'edit') return null;
-  const opacity = el.opacity * (el.hidden ? HIDDEN_OPACITY : 1), glass = hasGlass(el);
+  if (isUnseen(el) && mode !== 'edit') return null;
+  const opacity = el.opacity * (el.hidden ? HIDDEN_OPACITY : el.placeholder === 'text' ? PROMPT_OPACITY : 1), glass = hasGlass(el);
   const group = el.type === 'group', drawn = !group || !!el.glass;
   const blend = el.blend && el.blend !== 'normal' ? el.blend : undefined;
   return (
-    <div className={`ks-el ks-${el.type}${el.hidden ? ' ks-hidden' : ''}${el.link ? ' ks-link' : ''}`} data-id={id} ref={ref}
+    <div className={`ks-el ks-${el.type}${el.hidden ? ' ks-hidden' : ''}${isPrompt(el) ? ' ks-prompt' : ''}${el.link ? ' ks-link' : ''}`} data-id={id} ref={ref}
       // Blending is repeated here: an animated transform isolates this box, and only its own blend mode then reaches the slide.
       style={{ left: el.x, top: el.y, width: el.w, height: el.h, mixBlendMode: blend }}>
       <div className="ks-anim">

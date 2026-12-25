@@ -47,11 +47,12 @@ export function ArrangeSection({ elements }: { elements: SlideElement[] }) {
   );
 }
 
-/** Resizing by number keeps the top left corner. A box that follows its text sets its own height. */
+/** Resizing by number keeps the top left corner. A box that grows with its text becomes at least as tall as asked. */
 export function sizeTo(el: SlideElement, axis: 'w' | 'h', value: number, proportional: boolean): void {
   const old = { w: el.w, h: el.h }, k = old[axis] ? value / old[axis] : 1;
   const w = axis === 'w' ? value : proportional ? old.w * k : old.w, h = axis === 'h' ? value : proportional ? old.h * k : old.h;
   resizeElement(el, w, h);
+  if (axis === 'h' && el.type === 'text' && el.text.fit === 'height') el.text.minHeight = h;
   if (el.type === 'line') refitLine(el);
 }
 
@@ -71,7 +72,6 @@ export function PositionSection({ elements }: { elements: SlideElement[] }) {
   const [choice, setChoice] = useState<boolean | null>(null);
   const keep = choice ?? elements.every(e => e.type === 'image' || e.type === 'group');
   const free = elements.filter(e => !e.locked), off = !free.length;
-  const heightFollows = elements.every(e => e.type === 'text' && e.text.fit === 'height' && !e.text.curve);
   const place = (axis: 'x' | 'y', label: string) => (
     <NumberField label={label} prefix={axis.toUpperCase()} unit="" disabled={off} value={common(elements, e => placeOf(e)[axis])}
       onChange={v => edit(free, axis, el => moveTo(el as SlideElement, axis, v))} />
@@ -85,7 +85,7 @@ export function PositionSection({ elements }: { elements: SlideElement[] }) {
       <div className="in-pair has-link">
         <NumberField label={t('Width', 'ความกว้าง')} prefix={t('W', 'กว้าง')} disabled={off} min={0} max={20000} value={common(elements, e => e.w)} onChange={v => edit(free, 'w', el => sizeTo(el as SlideElement, 'w', v, keep))} />
         <IconButton icon={keep ? Link2 : Link2Off} size="s" label={keep ? t('Proportions are kept', 'คงสัดส่วนไว้') : t('Proportions can change', 'สัดส่วนเปลี่ยนได้')} active={keep} onClick={() => setChoice(!keep)} />
-        <NumberField label={t('Height', 'ความสูง')} prefix={t('H', 'สูง')} disabled={off || heightFollows} min={0} max={20000} value={common(elements, e => e.h)} onChange={v => edit(free, 'h', el => sizeTo(el as SlideElement, 'h', v, keep))} />
+        <NumberField label={t('Height', 'ความสูง')} prefix={t('H', 'สูง')} disabled={off} min={0} max={20000} value={common(elements, e => e.h)} onChange={v => edit(free, 'h', el => sizeTo(el as SlideElement, 'h', v, keep))} />
       </div>
       <SliderField label={t('Rotation', 'การหมุน')} min={-180} max={180} unit="°" disabled={off} value={common(elements, e => turn(e.rotation))} onChange={v => edit(free, 'rotation', el => { el.rotation = v; })} />
       <div className="in-pair">{num('skewX', t('Slant across', 'เอียงแนวนอน'), '⟋', '°', { min: -80, max: 80 })}{num('skewY', t('Slant down', 'เอียงแนวตั้ง'), '⟍', '°', { min: -80, max: 80 })}</div>

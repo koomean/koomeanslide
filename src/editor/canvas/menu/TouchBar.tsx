@@ -1,5 +1,5 @@
 /** A few commands beside the selection on touch screens, where there is no right click at hand. */
-import { Copy, CopyPlus, Ellipsis, LockOpen, PencilLine, SplinePointer, Trash2, Ungroup, Crop } from 'lucide-react';
+import { Copy, CopyPlus, Ellipsis, ImagePlus, LockOpen, PencilLine, SplinePointer, Trash2, Ungroup, Crop } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SlideElement } from '../../../model/types';
 import { elementBounds, unionRects } from '../../../model/transform';
@@ -8,6 +8,7 @@ import { deleteSelection, duplicateSelection, setLocked, ungroupSelection } from
 import { currentSlide, selectedElements, setTool, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
 import { copyFromMenu } from '../clipboard';
+import { fillPictureBox } from '../insertPictures';
 import { openText } from '../text/session';
 import { activeMatrix } from '../tree';
 import { useViewBox } from '../overlay/useViewBox';
@@ -20,6 +21,7 @@ export function TouchBar() {
 
 const HEIGHT = 48;
 function firstAction(el: SlideElement): { icon: IconType; label: string; run(): void } | null {
+  if (el.placeholder === 'picture') return { icon: ImagePlus, label: t('Choose a picture', 'เลือกรูปภาพ'), run: () => fillPictureBox(el.id) };
   if (el.type === 'text' || el.type === 'shape') return { icon: PencilLine, label: t('Edit text', 'แก้ข้อความ'), run: () => openText(el.id, { caret: 'all' }) };
   if (el.type === 'image') return { icon: Crop, label: t('Crop', 'ครอบตัด'), run: () => setTool({ id: 'crop', elementId: el.id }) };
   return el.type === 'group' ? { icon: Ungroup, label: t('Ungroup', 'แยกกลุ่ม'), run: ungroupSelection } : null;
@@ -33,14 +35,14 @@ function Bar() {
   const count = locked ? 3 : 4 + (first ? 1 : 0) + (one?.type === 'shape' ? 1 : 0), width = count * 42 + 10;
   // Above the selection, clear of the handles. The rotate handle hangs below, so underneath there has to be more room.
   const above = a.y - HEIGHT - 20, below = b.y + 72, top = above > 6 ? above : below + HEIGHT < view.canvas.h - 6 ? below : Math.max(6, Math.min(view.canvas.h - HEIGHT - 6, a.y + 14));
-  const left = Math.max(6, Math.min(view.canvas.w - width - 6, (a.x + b.x) / 2 - width / 2));
+  const left = Math.max(6, Math.min(view.canvas.w - (view.canvas.cover ?? 0) - width - 6, (a.x + b.x) / 2 - width / 2));
   return (
     <div className="cv-touchbar ui-motion" style={{ left, top }} role="toolbar" aria-label={t('Selection', 'สิ่งที่เลือก')}>
       {first && <IconButton icon={first.icon} label={first.label} onClick={first.run} />}
       {one?.type === 'shape' && !locked && <IconButton icon={SplinePointer} label={t('Edit points', 'แก้ไขจุด')} onClick={() => setTool({ id: 'nodes', elementId: one.id })} />}
       <IconButton icon={Copy} label={t('Copy', 'คัดลอก')} onClick={() => copyFromMenu()} />
       {locked ? <IconButton icon={LockOpen} label={t('Unlock', 'ปลดล็อก')} onClick={() => setLocked(false)} /> : <>
-        <IconButton icon={CopyPlus} label={t('Duplicate', 'ทำซ้ำ')} onClick={() => duplicateSelection()} />
+        <IconButton icon={CopyPlus} label={t('Duplicate', 'ทำสำเนา')} onClick={() => duplicateSelection()} />
         <IconButton icon={Trash2} label={t('Delete', 'ลบ')} onClick={deleteSelection} />
       </>}
       <Menu align="end" trigger={<IconButton icon={Ellipsis} label={t('More', 'เพิ่มเติม')} />} items={menuItems()} />

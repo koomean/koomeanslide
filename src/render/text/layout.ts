@@ -120,7 +120,7 @@ export function layoutText(body: TextBody, w: number, h: number, theme: Theme): 
   return layout;
 }
 
-/** Height of a box of width w that holds the text at its set size, padding included. For fit 'height'. */
+/** Height of a box of width w that holds the text at its set size, padding included, or its least height when that is more. For fit 'height'. */
 export function textHeight(body: TextBody, w: number, theme: Theme): number {
   let list = heights.get(body);
   if (!list) heights.set(body, list = []);
@@ -133,7 +133,7 @@ export function textHeight(body: TextBody, w: number, theme: Theme): number {
     const flow = flowText(body, theme, body.wrap ? innerW : Infinity, 1);
     height = flow.height + (body.curve?.type === 'rise' ? Math.abs(Math.tan((body.curve.angle * Math.PI) / 180)) * flow.width : 0);
   }
-  height += pt + pb;
+  height = Math.max(height + pt + pb, (body.fit === 'height' && body.minHeight) || 0);
   list.unshift({ w, theme, height });
   if (list.length > KEEP) list.pop();
   return height;

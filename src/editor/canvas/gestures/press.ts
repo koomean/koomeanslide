@@ -1,5 +1,6 @@
 /** What a press on the canvas does with the select tool. Tools have their own press handlers beside them in tools/. */
 import type { Id, Pt, Slide } from '../../../model/types';
+import { fillPictureBox } from '../insertPictures';
 import { closeText, canHoldText, openText } from '../text/session';
 import { currentSlide, select, setScrub, setTool, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
@@ -74,7 +75,7 @@ export function isDouble(e: { clientX: number; clientY: number }, id: Id | ''): 
   return yes;
 }
 
-/** Double click: into a group, into the text, or to the crop of a picture. */
+/** Double click: into a group, into the text, to the crop of a picture, or to the picture a box waits for. */
 export function openElement(at: Located, e: { clientX: number; clientY: number }, hit: Hit | null): void {
   const { el, id } = at;
   if (el.locked) return;
@@ -82,7 +83,8 @@ export function openElement(at: Located, e: { clientX: number; clientY: number }
     const i = hit?.chain.indexOf(id) ?? -1, child = i >= 0 ? hit!.chain[i + 1] : undefined;
     select(child ? [child] : [], id);
   } else if (el.type === 'image') setTool({ id: 'crop', elementId: id });
-  else if (canHoldText(el)) openText(id, { caret: el.text ? { left: e.clientX, top: e.clientY } : 'end' });
+  else if (el.placeholder === 'picture') fillPictureBox(id);
+  else if (canHoldText(el)) openText(id, { caret: el.placeholder ? 'all' : el.text ? { left: e.clientX, top: e.clientY } : 'end' });
 }
 
 export function pressSelect(e: Press): void {

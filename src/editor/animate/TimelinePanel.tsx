@@ -5,11 +5,13 @@ import { Button, EmptyState, t, useCoarse, useCompact, usePhone } from '../../ui
 import { setPanel, useEditor } from '../store';
 import { type Board, sectionIn } from './board';
 import { namesOf, timingOf, useSlide } from './facts';
+import { seconds } from './labels';
 import { rowsOf, sectionsOf } from './layout';
 import { PhoneTimeline } from './PhoneTimeline';
 import { RecordButton, TimelineToolbar } from './TimelineToolbar';
 import { TimelineBoard } from './TimelineBoard';
 import { animUi, setAnimUi, useAnimUi } from './ui';
+import { useStill } from './usePlayhead';
 import { useZoom } from './useZoom';
 import './timeline.css';
 
@@ -22,12 +24,12 @@ export function TimelinePanel() {
 }
 
 function Nothing() {
-  const some = useEditor(s => s.selection.length > 0), recording = useAnimUi(s => s.recording);
+  const some = useEditor(s => s.selection.length > 0), recording = useAnimUi(s => s.recording), time = seconds(useStill().ms).replace(' ', '\u00a0');
   return (
     <div className="an-empty">
-      <EmptyState icon={Clapperboard} title={recording ? t('Recording from 0 seconds', 'กำลังบันทึกจากวินาทีที่ 0') : t('No animations on this slide yet', 'สไลด์นี้ยังไม่มีแอนิเมชัน')}
+      <EmptyState icon={Clapperboard} title={recording ? t('Recording from 0 to {time}', 'กำลังบันทึกช่วง 0 ถึง {time}', { time }) : t('No animations on this slide yet', 'สไลด์นี้ยังไม่มีแอนิเมชัน')}
         action={<span className="an-buttons">{some && !recording && <Button size="s" variant="primary" onClick={() => setPanel({ inspector: 'animate' })}>{t('Choose an animation', 'เลือกแอนิเมชัน')}</Button>}<RecordButton /></span>}>
-        {recording ? t('Move, resize, turn or fade an element. It becomes a keyframe.', 'ขยับ ปรับขนาด หมุน หรือทำให้วัตถุจาง แล้วจะกลายเป็นคีย์เฟรม')
+        {recording ? t('Move, resize, turn or fade an element. It starts as it is now and gets there at {time}.', 'ขยับ ปรับขนาด หมุน หรือทำให้วัตถุจาง วัตถุจะค่อย ๆ เปลี่ยนจากตอนนี้ไปถึงตรงนั้นใน {time}', { time })
           : some ? t('Choose an effect in the Animate tab, or record a movement.', 'เลือกเอฟเฟกต์ในแท็บแอนิเมชัน หรือบันทึกการเคลื่อนไหว')
             : t('Select an element on the slide first.', 'เลือกวัตถุบนสไลด์ก่อน')}
       </EmptyState>

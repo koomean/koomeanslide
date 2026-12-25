@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Deck, Id, Slide, SlideElement, Theme } from '../model/types';
+import { isUnseen } from '../model/placeholder';
 import { elementMatrix, IDENTITY, multiply, walk, type Mat } from '../model/transform';
 import { resolveColor } from '../model/color';
 import { AssetMetaProvider, AssetProvider } from './assets';
@@ -14,7 +15,7 @@ import { BackgroundArt, SlideNumberArt } from './SlideView';
 export interface SlideSvgOptions {
   /** URL of a picture. Use data URLs when the SVG will be loaded as an image, which cannot fetch anything. */
   assetHref: (id: Id) => string | undefined;
-  /** also draw hidden elements */
+  /** also draw hidden elements and untouched placeholders */
   hidden?: boolean;
   /** @font-face rules from embedFontCss, placed in the file */
   css?: string;
@@ -30,7 +31,7 @@ type Deckish = Pick<Deck, 'size' | 'theme' | 'assets' | 'settings' | 'slides'>;
 
 function StaticElement({ el, theme, hidden, mute }: { el: SlideElement; theme: Theme; hidden: boolean; mute?: ReadonlySet<Id> }) {
   const uid = useSafeId();
-  if (el.hidden && !hidden) return null;
+  if (isUnseen(el) && !hidden) return null;
   const box = { x: 0, y: 0, w: el.w, h: el.h };
   let content = (
     <>
@@ -120,7 +121,7 @@ export function glassRegions(slide: Slide): GlassRegion[] {
   slide.elements.forEach((top, index) => {
     const alpha = new Map<Id, number>();
     walk([top], (el, parent, matrix) => {
-      const above = parent ? alpha.get(parent.id) ?? 0 : 1, opacity = el.hidden ? 0 : above * el.opacity;
+      const above = parent ? alpha.get(parent.id) ?? 0 : 1, opacity = isUnseen(el) ? 0 : above * el.opacity;
       alpha.set(el.id, opacity);
       const surface = hasGlass(el) && opacity > 0 ? surfacePath(el) : null;
       if (surface && el.glass) out.push({ id: el.id, index, ...surface, matrix: multiply(matrix, elementMatrix(el)), blur: el.glass.blur, saturation: el.glass.saturation, opacity });

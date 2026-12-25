@@ -1,4 +1,5 @@
 import { zipSync } from 'fflate';
+import { isUnseen } from '../model/placeholder';
 import type { Deck, Id, Rect, Slide } from '../model/types';
 import { elementBounds, rectsTouch, walk } from '../model/transform';
 import { keySlide } from '../player/keySlide';
@@ -52,7 +53,7 @@ export async function exportPdf(deck: Deck, indexes: number[], options: ExportOp
 function webLinks(size: Deck['size'], slide: Slide, covered: ReadonlySet<Id | undefined>): { url: string; rect: Rect }[] {
   const out: { url: string; rect: Rect }[] = [], hidden = new Set<Id>();
   walk(slide.elements, (el, parent, matrix) => {
-    if (el.hidden || el.opacity < FAINT || (parent && hidden.has(parent.id))) hidden.add(el.id);
+    if (isUnseen(el) || el.opacity < FAINT || (parent && hidden.has(parent.id))) hidden.add(el.id);
     else if (el.link?.type === 'url' && !covered.has(el.id)) out.push({ url: el.link.url, rect: elementBounds(el, matrix) });
   });
   return out.filter(l => rectsTouch(l.rect, { x: 0, y: 0, ...size }));

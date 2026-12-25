@@ -9,7 +9,7 @@ export interface ViewBox {
   zoom: number;
   /** the slide's top left corner */
   o: Pt;
-  canvas: { w: number; h: number };
+  canvas: { w: number; h: number; cover?: number };
   slide: { w: number; h: number };
   /** slide coordinates to canvas px */
   at(p: Pt): Pt;

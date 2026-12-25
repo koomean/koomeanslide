@@ -67,7 +67,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, b
     <ToggleGroup.Root type="single" className={cx('ui-segmented', block && 'ui-segmented-block')} aria-label={label}
       value={value ?? ''} onValueChange={v => { if (v) onChange(v as T); }}>
       {options.map(({ value: v, label: l, icon: Icon }) => Icon
-        ? <Tooltip key={v} label={l}><ToggleGroup.Item value={v} aria-label={l} className="ui-segment"><Icon size={17} strokeWidth={1.8} aria-hidden /></ToggleGroup.Item></Tooltip>
+        ? <Tooltip key={v} label={l}><ToggleGroup.Item value={v} aria-label={l} className="ui-segment is-icon"><Icon size={17} strokeWidth={1.8} aria-hidden /></ToggleGroup.Item></Tooltip>
         : <ToggleGroup.Item key={v} value={v} className="ui-segment">{l}</ToggleGroup.Item>)}
     </ToggleGroup.Root>
   );

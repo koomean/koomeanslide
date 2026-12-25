@@ -6,7 +6,7 @@ import { useAssetUrl } from '../../render/assets';
 import { addImageAsset } from '../../storage/assets';
 import { Button, Dialog, t } from '../../ui';
 import { collapseHistory, lastEntry } from '../canvas/text/session';
-import { mutate, useEditor } from '../store';
+import { gestureOver, mutate, selectSlide, useEditor } from '../store';
 import { IMAGE_TYPES, pickFiles, reportFile } from './files';
 import './pictures.css';
 
@@ -53,8 +53,13 @@ async function choosePicture(title = t('Choose a picture', 'เลือกร�
 
 /** Lets someone choose a picture and uses it. Its entry in the deck and the use of it are one undo step. */
 export async function withPicture(use: (meta: AssetMeta) => void, title?: string): Promise<void> {
-  const deckId = useEditor.getState().deck?.id, meta = await choosePicture(title);
-  if (!meta || useEditor.getState().deck?.id !== deckId) return;
+  const { deck: before, slideId } = useEditor.getState(), meta = await choosePicture(title);
+  if (!meta) return;
+  await gestureOver();
+  const { deck } = useEditor.getState();
+  if (!deck || deck.id !== before?.id) return;
+  // `use` works on the open slide, and the picture was chosen for something on this one.
+  if (deck.slides.some(s => s.id === slideId)) selectSlide(slideId);
   const since = lastEntry();
   registerAssets([meta]);
   use(meta);

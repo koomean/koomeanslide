@@ -107,7 +107,7 @@ export function resizeElement(el: SlideElement, w: number, h: number): void {
       resizeElement(child, child.w * (onSide ? ky : kx), child.h * (onSide ? kx : ky));
       child.x = cx - child.w / 2; child.y = cy - child.h / 2;
     }
-  }
+  } else if (el.type === 'text' && el.text.minHeight) el.text.minHeight *= ky;
   el.w = nw; el.h = nh;
 }
 

@@ -19,7 +19,7 @@ import { originOf, panBy, closeUp } from '../view';
 import { effectCss, runCss, type TextLook } from './css';
 import { textPlugins } from './plugins';
 import { docFrom, isBlank, paragraphsFrom, runMark, type RunStyle } from './schema';
-import { canHoldText, collapseHistory, dropHistory, openText, sessionChanged, setSession, takeOptions, typingKey, writeParagraphs, type HistoryEntry } from './session';
+import { canHoldText, collapseHistory, dropHistory, IN_DECK, openText, sessionChanged, setSession, takeOptions, typingKey, writeParagraphs, type HistoryEntry, type Opened } from './session';
 import { copyText, insertParagraphs, plainText, readText } from './textClipboard';
 
 type Holder = Extract<SlideElement, { type: 'text' | 'shape' }>;
@@ -57,10 +57,10 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
   useFontsVersion();
 
   useLayoutEffect(() => {
-    const options = takeOptions(), before = body.paragraphs, hadText = !isBlank(before), { future } = useEditor.getState();
+    const options = takeOptions(), was: Opened = { paragraphs: body.paragraphs, placeholder: el.placeholder }, hadText = !isBlank(body.paragraphs), { future } = useEditor.getState();
     const room = at.path.length === 1 && !el.rotation ? Math.max(160, (useEditor.getState().deck?.size.w ?? 1280) - el.x - 16) : undefined;
     const state = EditorState.create({
-      doc: docFrom(before),
+      doc: docFrom(was.paragraphs),
       plugins: textPlugins(() => look.current, {
         Escape: () => { editText(null); stageRoot()?.focus({ preventScroll: true }); return true; },
         'Mod-z': run(undoAny), 'Mod-y': run(redoAny), 'Mod-Shift-z': run(redoAny),
@@ -77,11 +77,11 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
       dispatchTransaction(tr) {
         const old = v.state, next = old.apply(tr);
         v.updateState(next);
-        if (next.doc !== old.doc) {
+        if (next.doc !== old.doc && !tr.getMeta(IN_DECK)) {
           const paragraphs = paragraphsFrom(next.doc);
           mutate(deck => {
             const s = deck.slides.find(x => x.id === slideId), to = s && locate(s as never, id);
-            if (to) writeParagraphs(elementAt(s as never, to.path), paragraphs, look.current.theme, room);
+            if (to) writeParagraphs(elementAt(s as never, to.path), paragraphs, look.current.theme, was, room);
           }, { key: typingKey(id) });
         }
         if (next.doc !== old.doc || !next.selection.eq(old.selection) || next.storedMarks !== old.storedMarks) sessionChanged();
@@ -106,7 +106,7 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
       v.destroy();
       view.current = null;
       setSession(null);
-      settle({ id, before, hadText, fresh: !!options.fresh, since: options.since === undefined ? null : options.since, undone: useEditor.getState().future !== future && useEditor.getState().future.length > 0 });
+      settle({ id, was, hadText, fresh: !!options.fresh, since: options.since === undefined ? null : options.since, undone: useEditor.getState().future !== future && useEditor.getState().future.length > 0 });
       back?.();
     };
     // The editor is made once for each element (see the key in TextEditor) and reads everything else from refs.
@@ -134,17 +134,16 @@ function Typing({ at, body, theme }: { at: Located & { el: Holder }; body: TextB
     v.focus();
   };
 
-  if (flat) return <div className="cv-flat" style={panelPlace(at, zoom, o, canvas)} onPointerDown={onArea}><div ref={host} className="cv-text-host" /></div>;
-
   const inset = el.type === 'shape' ? geometryInset(el.geom, el.w, el.h) : { t: 0, r: 0, b: 0, l: 0 }, [pt, pr, pb, pl] = body.padding;
   const k = body.fit === 'shrink' ? layoutText(body, el.w - inset.l - inset.r, el.h - inset.t - inset.b, theme).fontScale : 1;
   const area: CSSProperties = {
     left: inset.l + pl, top: inset.t + pt, width: Math.max(1, el.w - inset.l - inset.r - pl - pr) / k, height: Math.max(1, el.h - inset.t - inset.b - pt - pb) / k,
     transform: k === 1 ? undefined : `scale(${k})`, justifyContent: body.vAlign === 'middle' ? 'center' : body.vAlign === 'bottom' ? 'flex-end' : 'flex-start', ...effectCss(look.current),
   };
+  // One tree for both, so the open editor and its caret stay when the text turns into the other kind.
   return (
-    <div className="cv-text" style={{ width: el.w, height: el.h, transform: `translate(${o.x}px, ${o.y}px) scale(${zoom}) ${matrixCss(multiply(at.parent, elementMatrix(el)))}` }} onPointerDown={onArea}>
-      <div className={`cv-text-area${body.wrap ? '' : ' is-nowrap'}`} style={area}><div ref={host} className="cv-text-host" /></div>
+    <div className={flat ? 'cv-flat' : 'cv-text'} style={flat ? panelPlace(at, zoom, o, canvas) : { width: el.w, height: el.h, transform: `translate(${o.x}px, ${o.y}px) scale(${zoom}) ${matrixCss(multiply(at.parent, elementMatrix(el)))}` }} onPointerDown={onArea}>
+      <div className={flat ? undefined : `cv-text-area${body.wrap ? '' : ' is-nowrap'}`} style={flat ? undefined : area}><div ref={host} className="cv-text-host" /></div>
     </div>
   );
 }
@@ -186,10 +185,10 @@ function zoomIn(at: Located, body: TextBody): (() => void) | null {
   return closeUp({ x: b.x - 12, y: b.y - 40, w: wide + 24, h: b.h + 80 }, Math.min(3, 18 / body.style.size));
 }
 
-interface Ending { id: Id; before: TextBody['paragraphs']; hadText: boolean; fresh: boolean; since: HistoryEntry | null; undone: boolean }
+interface Ending { id: Id; was: Opened; hadText: boolean; fresh: boolean; since: HistoryEntry | null; undone: boolean }
 
 /** After typing: one undo step for all of it, none when nothing changed, and no empty boxes left behind. */
-function settle({ id, before, hadText, fresh, since, undone }: Ending): void {
+function settle({ id, was, hadText, fresh, since, undone }: Ending): void {
   const { deck, selection } = useEditor.getState(), index = deck?.slides.findIndex(s => locate(s, id)) ?? -1, at = deck && index >= 0 ? locate(deck.slides[index], id) : null;
   const typed = (e: HistoryEntry) => fresh || e.key === typingKey(id);
   if (undone) {
@@ -200,7 +199,10 @@ function settle({ id, before, hadText, fresh, since, undone }: Ending): void {
   }
   if (!deck || !at || !canHoldText(at.el) || !at.el.text) { collapseHistory(since, typed); return; }
   const { el } = at, blank = isBlank(at.el.text.paragraphs), bare = el.type === 'text' && el.fill.type === 'none' && !el.stroke && !el.glass;
-  if (blank && el.type === 'text' && (fresh || bare)) {
+  if (blank && was.placeholder) {
+    // Left empty, a layout's box asks for its words again.
+    mutate(d => { const to = elementAt(d.slides[index] as never, at.path); if (canHoldText(to) && to.text) { to.text.paragraphs = was.paragraphs; to.placeholder = was.placeholder; } }, { key: typingKey(id) });
+  } else if (blank && el.type === 'text' && (fresh || bare)) {
     if (fresh && dropFresh(id, since)) return;
     mutate(d => {
       const slide = d.slides[index], list = at.path.length > 1 ? (elementAt(slide as never, at.path.slice(0, -1)) as Extract<SlideElement, { type: 'group' }>).children : slide.elements;
@@ -211,7 +213,7 @@ function settle({ id, before, hadText, fresh, since, undone }: Ending): void {
     mutate(d => { const to = elementAt(d.slides[index] as never, at.path); if (to.type === 'shape') delete to.text; }, { key: typingKey(id) });
   }
   const now = useEditor.getState().deck, after = now && index >= 0 ? locate(now.slides[index], id) : null;
-  const unchanged = after && canHoldText(after.el) && (after.el.text ? JSON.stringify(after.el.text.paragraphs) === JSON.stringify(before) : !hadText);
+  const unchanged = after && canHoldText(after.el) && (after.el.text ? JSON.stringify(after.el.text.paragraphs) === JSON.stringify(was.paragraphs) : !hadText);
   if (!(unchanged && dropHistory(since, typed))) collapseHistory(since, typed);
 }
 

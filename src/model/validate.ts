@@ -250,6 +250,7 @@ function readText(v: unknown): TextBody {
     padding: blank.padding.map((d, i) => num(pad[i], -5000, 5000, d)) as TextBody['padding'],
     wrap: bool(r.wrap, true), fit: pick(r.fit, { none: 1, height: 1, shrink: 1, stretch: 1 }, 'none'), effects: readEffects(r.effects),
   };
+  if (body.fit === 'height') put(body, 'minHeight', optNum(r.minHeight, 0, 20000));
   put(body, 'curve', readCurve(r.curve));
   return body;
 }
@@ -334,6 +335,9 @@ function readFilters(v: unknown): ImageFilters {
   };
 }
 
+/** Only a shape can wait for a picture. The mark is dropped wherever filling the box in could not take it away again. */
+const readPlaceholder = (v: unknown, picture: boolean): ElementBase['placeholder'] => (v === 'text' || v === 'words' || (picture && v === 'picture') ? v : undefined);
+
 const HEADS: Record<ArrowHead, 1> = { none: 1, arrow: 1, triangle: 1, circle: 1, diamond: 1, bar: 1 };
 
 /** depth is how many groups enclose this list. */
@@ -353,12 +357,14 @@ function readElement(r: Raw, ctx: SlideContext, depth: number): SlideElement | u
       const el: SlideElement = { ...readBase(r, 'Text', ctx), type: 'text', text: readText(r.text), fill: readPaint(r.fill, NONE) };
       put(el, 'stroke', optStroke(r.stroke));
       put(el, 'radius', optNum(r.radius, 0, 10000));
+      put(el, 'placeholder', readPlaceholder(r.placeholder, false));
       return el;
     }
     case 'shape': {
       const el: SlideElement = { ...readBase(r, 'Shape', ctx), type: 'shape', geom: readGeometry(r.geom), fill: readPaint(r.fill, solid('@accent1')) };
       put(el, 'stroke', optStroke(r.stroke));
       if (isObj(r.text)) el.text = readText(r.text);
+      put(el, 'placeholder', readPlaceholder(r.placeholder, true));
       return el;
     }
     case 'image': {

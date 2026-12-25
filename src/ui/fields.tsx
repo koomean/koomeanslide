@@ -14,14 +14,17 @@ export function Row({ label, children, htmlFor, stack }: { label: string; childr
   return <div className={`ui-row${stack ? ' is-stack' : ''}`}><label htmlFor={htmlFor}>{label}</label><div className="ui-row-control">{children}</div></div>;
 }
 
+/** Sections that were folded or unfolded by hand, by title. They stay so when another element is selected. */
+const folds = new Map<string, boolean>();
+
 export function Section({ title, children, actions, collapsible, defaultOpen = true }: { title: string; children: ReactNode; actions?: ReactNode; collapsible?: boolean; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(() => (collapsible && folds.get(title)) ?? defaultOpen);
   const id = useId();
   return (
     <section className="ui-section">
       <header>
         {collapsible
-          ? <h3><button type="button" className="ui-section-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{title}<ChevronDown size={15} aria-hidden /></button></h3>
+          ? <h3><button type="button" className="ui-section-toggle" aria-expanded={open} aria-controls={id} onClick={() => { folds.set(title, !open); setOpen(!open); }}>{title}<ChevronDown size={15} aria-hidden /></button></h3>
           : <h3>{title}</h3>}
         {actions}
       </header>

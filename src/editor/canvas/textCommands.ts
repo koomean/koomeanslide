@@ -10,8 +10,8 @@ import { currentSlide, mutate, selectedElements, useEditor } from '../store';
 import { locate } from './tree';
 import { eachParagraph, setParagraphs, styleAt } from './text/plugins';
 import { mergeStyle, paragraphFrom, runMark, schema, styleOf, type RunStyle } from './text/schema';
-import { canHoldText, followWidth, shapeText, textSession, useSessionVersion } from './text/session';
-import { toStretched } from './text/stretch';
+import { canHoldText, followWidth, IN_DECK, shapeText, textSession, useSessionVersion } from './text/session';
+import { addBreaks, toStretched } from './text/stretch';
 
 type ParaPatch = Partial<Omit<Paragraph, 'runs'>>;
 type TextHolder = Extract<SlideElement, { type: 'text' | 'shape' }>;
@@ -52,11 +52,11 @@ function styleInEditor(change: (s: RunStyle) => RunStyle): void {
   returnFocus();
 }
 
-/** After a plain button typing goes on. Fields, sliders and open popovers keep the focus. */
-function returnFocus(): void {
+/** After a plain button typing goes on. Fields, sliders and open popovers keep the focus. Safari focuses the panel around a clicked button. */
+export function returnFocus(): void {
   const s = textSession(), at = document.activeElement;
   if (!s || s.view.hasFocus()) return;
-  if (!at || at === document.body || (at instanceof HTMLButtonElement && !at.closest('[role=dialog], [role=menu], [role=listbox], .ui-popover') && at.getAttribute('aria-expanded') !== 'true')) s.view.focus();
+  if (!at || at === document.body || at.getAttribute('role') === 'tabpanel' || (at instanceof HTMLButtonElement && !at.closest('[role=dialog], [role=menu], [role=listbox], .ui-popover') && at.getAttribute('aria-expanded') !== 'true')) s.view.focus();
 }
 
 /* -------------------------------------------------- on whole elements */
@@ -140,8 +140,17 @@ export function setTextFit(fit: TextBody['fit']): void {
   onElements((body, el) => {
     const from = originals.get(el.id);
     if (fit === 'stretch' && el.type === 'text' && from?.type === 'text' && body.fit !== 'stretch') Object.assign(el, structuredClone(toStretched(from, deck.theme)));
-    else body.fit = fit;
+    else { body.fit = fit; delete body.minHeight; }
   }, 'text-fit');
+  const view = textSession()?.view, open = editingBody();
+  if (view && open) view.dispatch(addBreaks(view.state, open.paragraphs).setMeta(IN_DECK, true));
+  returnFocus();
+}
+/** The switch beside the alignment. Off gives the box back the way it usually holds text. */
+export function setTextStretch(on: boolean): void {
+  if (on) setTextFit('stretch');
+  else onElements((body, el) => { if (body.fit === 'stretch') body.fit = body.curve ? 'none' : el.type === 'shape' ? 'shrink' : 'height'; }, 'text-fit');
+  returnFocus();
 }
 
 /* ------------------------------------------------------------- reading */

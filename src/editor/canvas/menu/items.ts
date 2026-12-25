@@ -1,22 +1,26 @@
 /** Entries of the canvas menu, built from what is selected at the moment it opens. */
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
-  ArrowDown, ArrowUp, BringToFront, ClipboardPaste, Copy, CopyPlus, Crop, Grid3x3, Group, ImageUp, Layers, Link, Lock, LockOpen, PencilLine, Ruler, Scissors, SendToBack, Sparkles, SplinePointer, SquareDashedMousePointer, Trash2, Ungroup,
+  ArrowDown, ArrowUp, BringToFront, ClipboardPaste, Copy, CopyPlus, Crop, Grid3x3, Group, ImagePlus, ImageUp, Layers, Link, Lock, LockOpen, PencilLine, Ruler, Scissors, SendToBack, Sparkles, SplinePointer, SquareDashedMousePointer, Trash2, Ungroup,
 } from 'lucide-react';
 import type { SlideElement } from '../../../model/types';
 import { t, type MenuItem } from '../../../ui';
 import { align, deleteSelection, distribute, duplicateSelection, groupSelection, reorder, setLocked, ungroupSelection } from '../../actions';
+import { hasWords } from '../../inspector/common';
 import { replacePicture } from '../../inspector/PictureSection';
 import { showInspector } from '../../panels/uiStore';
 import { currentSlide, mutate, select, selectedElements, setTool, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
 import { canCut, copyFromMenu, pasteFromMenu } from '../clipboard';
+import { fillPictureBox } from '../insertPictures';
 import { shortcutOf } from '../shortcutList';
 import { slideSize } from '../onScreen';
 import { openText } from '../text/session';
 
 /** Keys are left out on touch screens, where there are none to press. */
 const keysOf = (en: string) => (useCanvas.getState().touch ? undefined : shortcutOf(en));
+
+const enterKey = () => keysOf('Edit text, or go into a group');
 
 const line: MenuItem = { type: 'separator' };
 
@@ -34,8 +38,8 @@ function selectedGroup(list: SlideElement[], id: string): Extract<SlideElement, 
 export function orderItems(): MenuItem[] {
   return [
     { label: t('Bring to front', 'ย้ายไปหน้าสุด'), icon: BringToFront, shortcut: keysOf('Bring to front'), onSelect: () => reorder('front') },
-    { label: t('Bring forward', 'เลื่อนขึ้นหน้า'), icon: ArrowUp, shortcut: keysOf('Bring forward'), onSelect: () => reorder('forward') },
-    { label: t('Send backward', 'เลื่อนลงหลัง'), icon: ArrowDown, shortcut: keysOf('Send backward'), onSelect: () => reorder('backward') },
+    { label: t('Bring forward', 'เลื่อนขึ้นหน้าหนึ่งชั้น'), icon: ArrowUp, shortcut: keysOf('Bring forward'), onSelect: () => reorder('forward') },
+    { label: t('Send backward', 'เลื่อนลงหลังหนึ่งชั้น'), icon: ArrowDown, shortcut: keysOf('Send backward'), onSelect: () => reorder('backward') },
     { label: t('Send to back', 'ย้ายไปหลังสุด'), icon: SendToBack, shortcut: keysOf('Send to back'), onSelect: () => reorder('back') },
   ];
 }
@@ -67,9 +71,10 @@ const pasteItem = (): MenuItem => ({ label: t('Paste', 'วาง'), icon: Clipb
 function ownItems(el: SlideElement): MenuItem[] {
   if (el.locked) return [];
   switch (el.type) {
-    case 'text': return [{ label: t('Edit text', 'แก้ข้อความ'), icon: PencilLine, shortcut: keysOf('Edit text, or go into a group'), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } }];
+    case 'text': return [{ label: t('Edit text', 'แก้ข้อความ'), icon: PencilLine, shortcut: enterKey(), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } }];
     case 'shape': return [
-      { label: el.text ? t('Edit text', 'แก้ข้อความ') : t('Add text', 'ใส่ข้อความ'), icon: PencilLine, shortcut: keysOf('Edit text, or go into a group'), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } },
+      ...(el.placeholder === 'picture' ? [{ label: t('Choose a picture', 'เลือกรูปภาพ'), icon: ImagePlus, shortcut: enterKey(), onSelect: () => fillPictureBox(el.id) }] : []),
+      { label: hasWords(el) ? t('Edit text', 'แก้ข้อความ') : t('Add text', 'ใส่ข้อความ'), icon: PencilLine, shortcut: el.placeholder === 'picture' ? undefined : enterKey(), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } },
       { label: t('Edit points', 'แก้ไขจุด'), icon: SplinePointer, onSelect: () => setTool({ id: 'nodes', elementId: el.id }) },
     ];
     case 'image': return [
@@ -87,7 +92,7 @@ export function elementItems(els: SlideElement[]): MenuItem[] {
   const groups = els.some(e => e.type === 'group' && !e.locked);
   return [
     ...clipItems(),
-    { label: t('Duplicate', 'ทำซ้ำ'), icon: CopyPlus, shortcut: keysOf('Duplicate'), onSelect: () => duplicateSelection() },
+    { label: t('Duplicate', 'ทำสำเนา'), icon: CopyPlus, shortcut: keysOf('Duplicate'), onSelect: () => duplicateSelection() },
     line, ...own, ...(own.length ? [line] : []),
     { type: 'sub', label: t('Order', 'ลำดับชั้น'), icon: Layers, items: orderItems() },
     { type: 'sub', label: t('Align', 'จัดแนว'), icon: AlignCenterVertical, disabled: locked, items: alignItems(els.length) },
@@ -117,7 +122,7 @@ function canvasItems(): MenuItem[] {
       line,
       { label: t('Remove all guides', 'ลบเส้นไกด์ทั้งหมด'), disabled: !guides, onSelect: () => mutate(d => { d.settings.guides = []; }) },
     ] },
-    { label: t('Grid', 'ตาราง'), icon: Grid3x3, checked: grid > 0, onSelect: () => mutate(d => { d.settings.grid = grid > 0 ? 0 : GRID; }) },
+    { label: t('Grid', 'เส้นตาราง'), icon: Grid3x3, checked: grid > 0, onSelect: () => mutate(d => { d.settings.grid = grid > 0 ? 0 : GRID; }) },
   ];
 }
 

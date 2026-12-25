@@ -1,4 +1,4 @@
-import { ChevronDown, Image, Minus, MousePointer2, MoveUpRight, PenTool, Pencil, Shapes, Spline, Type, Waypoints } from 'lucide-react';
+import { ChevronDown, createLucideIcon, Image, Minus, MousePointer2, MoveUpRight, PenTool, Pencil, Shapes, Spline, Type, Waypoints } from 'lucide-react';
 import { useState } from 'react';
 import { presetPath } from '../../../render/shapes';
 import { SHAPES } from '../../../render/shapes';
@@ -60,10 +60,13 @@ function ShapeTool({ tool }: { tool: Tool }) {
   );
 }
 
+const CurvedLine = createLucideIcon('curved-line', [['path', { d: 'M4 18C13 18 11 6 20 6', key: 'a' }]]);
+const DashedLine = createLucideIcon('dashed-line', [['path', { d: 'M4 12h2.500M10.750 12h2.500M17.500 12h2.500', key: 'a' }]]);
+
 function LineTool({ tool }: { tool: Tool }) {
   const on = tool.id === 'line' ? tool : null;
-  const item = (label: string, icon: typeof Minus, kind: 'straight' | 'curve' | 'elbow', arrow: boolean) =>
-    ({ label, icon, checked: on?.kind === kind && !!on.arrow === arrow, onSelect: () => setTool({ id: 'line', kind, arrow }) });
+  const item = (label: string, icon: typeof Minus, kind: 'straight' | 'curve' | 'elbow', arrow: boolean, dash = false) =>
+    ({ label, icon, checked: on?.kind === kind && !!on.arrow === arrow && !!on.dash === dash, onSelect: () => setTool({ id: 'line', kind, arrow, dash }) });
   return (
     <Menu align="center" trigger={
       <button type="button" className={`ui-icon-btn ed-split-tool${on ? ' is-active' : ''}`} aria-label={t('Lines and arrows', 'เส้นและลูกศร')} title={t('Lines and arrows', 'เส้นและลูกศร')}>
@@ -71,6 +74,8 @@ function LineTool({ tool }: { tool: Tool }) {
       </button>}
       items={[
         item(t('Line', 'เส้นตรง'), Minus, 'straight', false),
+        item(t('Curved line', 'เส้นโค้ง'), CurvedLine, 'curve', false),
+        item(t('Dashed line', 'เส้นประ'), DashedLine, 'straight', false, true),
         item(t('Arrow', 'ลูกศร'), MoveUpRight, 'straight', true),
         item(t('Curved arrow', 'ลูกศรโค้ง'), Spline, 'curve', true),
         item(t('Elbow connector', 'เส้นเชื่อมหักมุม'), Waypoints, 'elbow', true),

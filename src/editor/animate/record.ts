@@ -10,6 +10,7 @@ import { currentSlide, inGesture, mutateSlide, undo, useEditor, type EditorState
 import { pickAnims, targetOf } from './commands';
 import { placedOf, timingOf } from './facts';
 import { changeOf, changesOther, reach, record, restValue, shareAt } from './keys';
+import { seconds } from './labels';
 import { insertAnims, retime } from './moves';
 import { isPlaying, playhead, seek, stopPreview, type Moment } from './preview';
 import type { Slot } from './timing';
@@ -25,14 +26,35 @@ let dragged = false;
 let atRest = false;
 let busy = false;
 let moment: Moment = { step: 0, ms: 0 };
+/** the person moved the playhead while recording, so it stays where it is */
+let chosen = false;
 
 export function startRecording(): void {
   if (!currentSlide()) return;
   const at = playhead();
   setAnimUi({ recording: true });
   moment = { ...at };
+  chosen = false;
   seek(at.step, at.ms);
   base = currentSlide() ?? null;
+  makeRoom(useEditor.getState().selection);
+}
+
+/** Length of a movement that is recorded from nothing. */
+const FIRST = 1000;
+/**
+ * Before a change of these elements is recorded. At the start of a step an element without keyframes would only get one, which
+ * moves nothing. So the playhead goes on, and the element starts from where it is now.
+ */
+export function makeRoom(ids: readonly Id[]): void {
+  const slide = currentSlide();
+  if (!slide || chosen || moment.ms >= 1 || isPlaying()) return;
+  const mine = ids.map(id => keyframesAt(slide, id, moment));
+  if (mine.some(s => s?.anim.tracks?.some(x => x.keys.length))) return;
+  const slot = mine.find(s => s), once = slot?.anim.repeat.mode === 'count' && slot.anim.repeat.count === 1;
+  // The end of a pass that repeats is already the start of the next one.
+  moment = { step: moment.step, ms: slot ? slot.start + slot.anim.duration - (once ? 0 : 1) : FIRST };
+  seek(moment.step, moment.ms);
 }
 export const stopRecording = (): void => { if (animUi().recording) setAnimUi({ recording: false }); };
 /** Puts the slide at rest, which also ends recording. */
@@ -48,7 +70,10 @@ export function connectRecorder(): () => void {
 function listen(s: EditorState, before: EditorState): void {
   if (busy || !animUi().recording) return;
   if (s.slideId !== before.slideId || !s.deck) { stopRecording(); return; }
-  if (s.scrub && !s.scrub.playing && s.scrub !== before.scrub && !inGesture()) moment = { step: s.scrub.step, ms: s.scrub.ms };
+  if (s.scrub && !s.scrub.playing && s.scrub !== before.scrub && !inGesture()) {
+    if (s.scrub.step !== moment.step || s.scrub.ms !== moment.ms) chosen = true;
+    moment = { step: s.scrub.step, ms: s.scrub.ms };
+  }
   if (s.tool !== before.tool && s.tool.id !== 'select') { stopRecording(); return; }
   // A press on the empty slide puts it at rest. While recording, the moment that is being recorded stays on screen.
   if (!s.scrub && before.scrub && s.deck === before.deck) queueMicrotask(() => { if (animUi().recording && !useEditor.getState().scrub && !inGesture()) seek(moment.step, moment.ms); });
@@ -85,8 +110,10 @@ function convert(): void {
   const changes = read(from, now, selection);
   if (!changes) return;
 
+  makeRoom([...changes.keys()]);
+  const at = { ...moment };
   busy = true;
-  const at = { ...moment }, key = s.past.at(-1)?.key, touched: Id[] = [];
+  const key = s.past.at(-1)?.key, touched: Id[] = [];
   try {
     // A slider keeps adding to one undo step as long as the key is the same. A drag has no key, so its step is replaced.
     if (key === undefined) undo();
@@ -141,6 +168,6 @@ export function write(from: Slide, target: Id, change: Change, at: Moment, fresh
 /** The record button. */
 export function recordNow(): void {
   if (isPlaying()) seek(playhead().step, playhead().ms);
-  if (!animUi().recording && !useEditor.getState().selection.length) toast(t('Recording is on. Select an element and move it.', 'เริ่มบันทึกแล้ว เลือกวัตถุแล้วขยับได้เลย'));
   toggleRecording();
+  if (animUi().recording && !useEditor.getState().selection.length) toast(t('Recording is on. Move an element to where it should be at {time}.', 'เริ่มบันทึกแล้ว ลากวัตถุไปยังจุดที่อยากให้อยู่ตอน {time}', { time: seconds(moment.ms) }));
 }
