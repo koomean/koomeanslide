@@ -1,0 +1,135 @@
+import { Window } from 'happy-dom';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { textToParagraphs } from '../src/editor/canvas/text/paste';
+import { cleanText } from '../src/importers/pdf/thai';
+import { cssRules, plainCss } from '../src/storage/css';
+import { beginDrawing, gotStuck } from '../src/storage/drawing';
+import { AssetError } from '../src/storage/errors';
+import { readFont } from '../src/storage/fontfile';
+import { rasterSize } from '../src/storage/raster';
+import { sanitizeSvg } from '../src/storage/svg';
+
+beforeAll(() => {
+  const win = new Window();
+  vi.stubGlobal('DOMParser', win.DOMParser);
+  vi.stubGlobal('XMLSerializer', win.XMLSerializer);
+});
+
+const svg = (inner: string, attrs = 'width="400" height="400"') => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${attrs}>${inner}</svg>`;
+const times = (n: number, part: (i: number) => string) => Array.from({ length: n }, (_, i) => part(i)).join('');
+const verdict = (source: string): string => { try { return sanitizeSvg(source).changed ? 'changed' : 'kept'; } catch (e) { return e instanceof AssetError ? e.code : String(e); } };
+const milliseconds = (work: () => unknown): number => { const start = performance.now(); work(); return performance.now() - start; };
+
+/** Every level refers to the one below it ten times. */
+const nested: Record<string, (levels: number) => string> = {
+  use: n => svg(`<rect id="a0" width="1" height="1"/>${times(n, i => `<g id="a${i + 1}">${`<use href="#a${i}"/>`.repeat(10)}</g>`)}`),
+  'use of a symbol': n => svg(`<symbol id="a0"><rect width="1" height="1"/></symbol>${times(n, i => `<symbol id="a${i + 1}">${`<use xlink:href="#a${i}"/>`.repeat(10)}</symbol>`)}<use href="#a${n}"/>`),
+  'use of an id in percent signs': n => svg(`<rect id="a-0" width="1" height="1"/>${times(n, i => `<g id="a-${i + 1}">${`<use href="#a%2D${i}"/>`.repeat(10)}</g>`)}`),
+  pattern: n => svg(`<pattern id="a0"><rect width="3" height="3"/></pattern>${times(n, i => `<pattern id="a${i + 1}">${`<rect width="9" height="9" fill="url(#a${i})"/>`.repeat(10)}</pattern>`)}<rect width="9" height="9" fill="url(#a${n})"/>`),
+  'pattern in a style sheet': n => svg(`<style>${times(n + 1, i => `.p${i}{fill:url("#a${i}")}`)}</style><pattern id="a0"><rect/></pattern>${times(n, i => `<pattern id="a${i + 1}">${`<rect class="p${i}"/>`.repeat(10)}</pattern>`)}<rect class="p${n}"/>`),
+  'pattern behind escapes': n => svg(`<pattern id="a0"><rect/></pattern>${times(n, i => `<pattern id="a${i + 1}">${`<rect style="fill:u\\72l(#a${i})"/>`.repeat(10)}</pattern>`)}<rect style="fill:url(#a${n})"/>`),
+  mask: n => svg(`<mask id="a0"><rect/></mask>${times(n, i => `<mask id="a${i + 1}">${`<rect mask="url(#a${i})"/>`.repeat(10)}</mask>`)}<rect mask="url(#a${n})"/>`),
+  'clip path': n => svg(`<clipPath id="a0"><rect/></clipPath>${times(n, i => `<clipPath id="a${i + 1}">${`<rect clip-path="url(#a${i})"/>`.repeat(10)}</clipPath>`)}<rect clip-path="url(#a${n})"/>`),
+  marker: n => svg(`<marker id="a0"><rect/></marker>${times(n, i => `<marker id="a${i + 1}"><path d="M0 0${'L1 1'.repeat(60)}" marker-mid="url(#a${i})"/></marker>`)}<path d="M0 0${'L1 1'.repeat(60)}" marker-mid="url(#a${n})"/>`),
+  'picture in a filter': n => svg(`<rect id="a0"/>${times(n, i => `<filter id="f${i}">${`<feImage href="#a${i}"/>`.repeat(10)}</filter><rect id="a${i + 1}" filter="url(#f${i})"/>`)}`),
+};
+
+describe('pictures that would hold up the browser', () => {
+  it.each(Object.keys(nested))('are refused: nested %s', kind => {
+    expect(verdict(nested[kind](8))).toBe('too-complex');
+    expect(verdict(nested[kind](1))).toBe('kept');
+  });
+
+  it.each([
+    ['masks side by side', svg(`<mask id="m"><rect/></mask>${'<rect mask="url(#m)"/>'.repeat(8000)}`)],
+    ['one text of a book', svg(`<text>${'word '.repeat(40_000)}</text>`)],
+    ['a sheet that matches everything over and over', svg(`<style>${'* * *{fill:red}'.repeat(15_000)}</style>${'<g/>'.repeat(8000)}`)],
+    ['circles of references', svg(times(40, i => `<g id="a${i}">${times(4, j => `<use href="#a${(i + j) % 40}"/>`)}</g>`))],
+  ])('are refused: %s', (_name, source) => expect(verdict(source)).toBe('too-complex'));
+
+  it('are refused before they are read when short names in them swell', () => {
+    const real = globalThis.DOMParser;
+    vi.stubGlobal('DOMParser', class { parseFromString() { throw new Error('read'); } });
+    const names = (value: string) => `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x" [<!ENTITY ns_svg "http://www.w3.org/2000/svg"><!ENTITY ns_ai "${value}">]>${svg('<text>&ns_ai;</text>')}`;
+    try {
+      expect(verdict(names('http://ns.adobe.com/AdobeIllustrator/10.0/'))).toBe('Error: read');
+      expect(verdict(names('x'.repeat(50_000)))).toBe('damaged');
+    } finally { vi.stubGlobal('DOMParser', real); }
+  });
+
+  it('are not mixed up with rich drawings', () => {
+    const shadow = (i: number) => `<filter id="f${i}"><feFlood flood-opacity="0" result="a"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/><feOffset dy="4"/><feGaussianBlur stdDeviation="2"/><feBlend in2="a"/><feBlend in="SourceGraphic"/></filter>`;
+    const drawings = {
+      icon: svg('<path stroke="currentColor" d="M5 12h14M12 5l7 7-7 7"/>', 'width="24" height="24" viewBox="0 0 24 24"'),
+      figma: svg(`<g clip-path="url(#c)">${times(200, i => `<mask id="m${i}" maskUnits="userSpaceOnUse"><path fill="#fff" d="M0 0h9v9z"/></mask><g mask="url(#m${i})"><g filter="url(#f${i})"><rect width="9" height="9" fill="url(#p)"/></g></g>`)}</g><defs>${times(200, shadow)}<pattern id="p"><use xlink:href="#i" transform="scale(.1)"/></pattern><clipPath id="c"><rect width="9" height="9"/></clipPath><image id="i" href="data:image/png;base64,AA=="/></defs>`),
+      illustrator: svg(`<style>.st0{fill:#fff}.st1{opacity:.5;clip-path:url(#s)}</style><defs><rect id="r"/></defs><clipPath id="s"><use xlink:href="#r"/></clipPath>${'<g class="st1"><path class="st0" d="M0 0h1"/><path class="st0" d="M0 0h1"/></g>'.repeat(500)}`),
+      inkscape: svg(`<defs><marker id="Arrow" style="overflow:visible"><path d="M0 0L5-5"/></marker><symbol id="tree"><path d="M0 0h1"/><path d="M0 0h1"/></symbol></defs>${'<path style="fill:none;stroke:#000;marker-end:url(#Arrow)" d="M0 0C1 1 2 2 3 3"/><use xlink:href="#tree"/>'.repeat(1000)}`),
+      arrows: svg(`<marker id="Arrow"><path d="M0 0L5-5"/></marker>${`<path marker-end="url(#Arrow)" d="M0 0${'l1 1'.repeat(2000)}"/>`.repeat(300)}`),
+      map: svg(times(30_000, i => `<path d="M${i} 0l5 3-2 6z"/>`)),
+    };
+    for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');
+  });
+
+  it('get a mark that outlives a frozen page', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+    const done = beginDrawing('good'), mark = kept.get('ks-drawing')!;
+    expect(gotStuck('good')).toBe(false);
+    done();
+    expect(kept.size).toBe(0);
+    kept.set('ks-drawing', mark);   // what the next visit finds when the page never got to done()
+    expect(gotStuck('good')).toBe(true);
+    expect(gotStuck('other')).toBe(false);
+    kept.set('ks-drawing', '{broken');
+    expect(gotStuck('good')).toBe(false);
+  });
+});
+
+describe('reading hostile text', () => {
+  // The old patterns took between seconds and hours for these.
+  it.each([
+    ['a long width', svg('', `width="${'1'.repeat(400_000)}x" height="1"`)],
+    ['comments that never end', svg(`<style>${'/*a'.repeat(150_000)}</style>`)],
+    ['addresses that never end', svg(`<style>${'url('.repeat(150_000)}</style>`)],
+    ['spaces in an address', svg(`<style>url(${' '.repeat(400_000)}x</style>`)],
+    ['quotes and escapes', svg(`<style>${'"\\'.repeat(150_000)}</style>`)],
+  ])('takes no longer than its length: %s', (_name, source) => {
+    expect(milliseconds(() => verdict(source))).toBeLessThan(1500);
+  });
+
+  it('sees through what style sheets allow', () => {
+    expect(plainCss('a{fill:u\\72l( "#x" )}/* } url(y) */')).toMatch(/^a\{fill:url\([ "]*#x[ "]*\)\}$/);
+    expect(plainCss('a{content:"}\\"{ /*"}b{}')).toBe('a{content:" /*"}b{}');
+    expect(cssRules(plainCss('@media all{.a,#b{fill:url(#c)}} g{opacity:.5'))).toEqual([{ selectors: ['.a', '#b'], body: 'fill:url(#c);' }, { selectors: ['g'], body: 'opacity:.5;' }]);
+    expect(cssRules('.a{&:hover{fill:url(#c)}}').map(r => r.selectors)).toEqual([['*'], ['.a']]);
+  });
+
+  it('reads the family of a crafted font at once', () => {
+    const font = new TextEncoder().encode('wOF2' + ' '.repeat(60));
+    for (const name of [`${'variablefont'.repeat(400)}\nx.woff2`, `${'[]'.repeat(400)}\nx.woff2`, `${'-'.repeat(30_000)}x.woff2`]) {
+      expect(milliseconds(() => readFont(font, name))).toBeLessThan(500);
+    }
+    expect(readFont(font, 'Some_Family-SemiBold Italic.woff2').family).toBe('Some Family');
+  });
+});
+
+describe('the readers of other files', () => {
+  it('take no longer than the text is long', () => {
+    expect(milliseconds(() => cleanText('\u0E48'.repeat(100_000)))).toBeLessThan(1000);
+    expect(cleanText('\u0E19\u0E49\u0E33 \u0E01\u0E48\u0E34')).toBe('\u0E19\u0E49\u0E33 \u0E01\u0E34\u0E48');
+    expect(milliseconds(() => textToParagraphs(`${'\n'.repeat(100_000)}x`))).toBeLessThan(1000);
+    expect(textToParagraphs('a\n\nb\n\n').length).toBe(3);
+  });
+});
+
+describe('rasterSize', () => {
+  it('reads the size of each kind from its header', () => {
+    const at = (length: number, parts: [number, string | number[]][]) => { const b = new Uint8Array(length); for (const [i, p] of parts) b.set(typeof p === 'string' ? new TextEncoder().encode(p) : p, i); return b; };
+    expect(rasterSize(at(33, [[0, [0x89]], [1, 'PNG'], [12, 'IHDR'], [16, [0, 0, 1, 0, 0, 0, 0, 9]]]))).toEqual({ w: 256, h: 9 });
+    expect(rasterSize(at(13, [[0, 'GIF89a'], [6, [3, 0, 1, 1]]]))).toEqual({ w: 3, h: 257 });
+    expect(rasterSize(at(30, [[0, [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc2, 0, 11, 8, 1, 0, 2, 0]]]))).toEqual({ w: 512, h: 256 });
+    expect(rasterSize(at(30, [[0, 'RIFF'], [8, 'WEBPVP8X'], [24, [1, 1, 0, 9]]]))).toEqual({ w: 258, h: 10 });
+    expect(rasterSize(at(60, [[4, 'ftypavif'], [30, 'ispe'], [40, [2, 0, 0, 0, 0, 7]]]))).toEqual({ w: 512, h: 7 });
+    expect(rasterSize(new Uint8Array([0xff, 0xd8]))).toBeUndefined();
+  });
+});

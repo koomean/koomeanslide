@@ -29,7 +29,7 @@ export class TextLayout {
 
   private styleOf(c: Chunk): TextStyle {
     const { name, bold, italic, serif, mono } = c.font;
-    const family = name.replace(/[,-].*$/, '').replace(/(PS)?MT$/, '') || (serif ? 'Times' : 'Arial');
+    const family = name.split(/[,-]/, 1)[0].replace(/(PS)?MT$/, '') || (serif ? 'Times' : 'Arial');
     let match = this.fonts.get(family);
     if (!match) {
       match = matchFont(family, mono ? 0x30 : serif ? 0x10 : 0x20);

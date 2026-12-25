@@ -26,7 +26,9 @@ export class ConflictError extends StorageError {
   constructor(reason: 'newer' | 'deleted') { super('conflict'); this.name = 'ConflictError'; this.reason = reason; }
 }
 
-export type AssetErrorCode = 'unsupported-type' | 'damaged' | 'too-large';
+export type AssetErrorCode = 'unsupported-type' | 'damaged' | 'too-large'
+  /** drawing it would hold up the browser */
+  | 'too-complex';
 
 export class AssetError extends Error {
   readonly code: AssetErrorCode;

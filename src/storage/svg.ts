@@ -1,4 +1,6 @@
+import { plainCss } from './css';
 import { AssetError } from './errors';
+import { tooComplex } from './svgCost';
 
 /* SVG pictures are only used as image sources, where browsers run no scripts and load nothing external. This removes the
    active parts anyway, so a file that is saved, shared or opened on its own stays harmless. */
@@ -9,27 +11,27 @@ const XLINK = 'http://www.w3.org/1999/xlink';
 
 const localRef = (value: string): boolean => /^\s*(#|$)/.test(value) || RASTER_DATA.test(value.trim());
 
-/** CSS allows \75rl( for url(, so escapes are resolved before looking. */
-const unescapeCss = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\([0-9a-f]{1,6})\s?|\\([\s\S])/gi,
-  (_, hex: string | undefined, char: string | undefined) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : char ?? ''));
+/** What stands between the brackets of url(), which may be cut off. */
+const refOf = (inside: string): string => inside.trim().replace(/^['"]/, '');
 
 function unsafeCss(css: string): boolean {
-  const text = unescapeCss(css);
+  const text = plainCss(css);
   if (/@import|expression\s*\(|javascript:|-moz-binding|image-set\s*\(|\bsrc\s*\(/i.test(text)) return true;
-  return [...text.matchAll(/url\(\s*(['"]?)([^)]*)/gi)].some(m => !localRef(m[2]));
+  return [...text.matchAll(/url\(([^)]*)/gi)].some(m => !localRef(refOf(m[1])));
 }
 
 /** Drops only the offending rules when the style sheet is plain, and all of it when it hides something behind escapes. */
 function cleanSheet(css: string): string {
-  const plain = css.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)([^)]*)\)/gi, (whole, _quote, ref: string) => (localRef(ref) ? whole : 'none'));
+  const plain = css.replace(/@import[^;]*;?/gi, '').replace(/url\(([^)]*)(?:\)|$)/gi, (whole, inside: string) => (localRef(refOf(inside)) ? whole : 'none'));
   return unsafeCss(plain) ? '' : plain;
 }
 
-const LENGTH = /^\s*\+?(\d*\.?\d+(?:e[+-]?\d+)?)\s*(px|pt|pc|mm|cm|in)?\s*$/i;
+/** Long numbers would make this slow, and no real size needs more than a few digits. */
+const MAX_LENGTH = 64, LENGTH = /^\s*\+?(\d*\.?\d+(?:e[+-]?\d+)?)\s*(px|pt|pc|mm|cm|in)?\s*$/i;
 const UNITS: Record<string, number> = { px: 1, pt: 96 / 72, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 };
 
 function length(value: string | null): number | undefined {
-  const m = value === null ? null : LENGTH.exec(value);
+  const m = value === null || value.length > MAX_LENGTH ? null : LENGTH.exec(value);
   const px = m ? parseFloat(m[1]) * UNITS[(m[2] ?? 'px').toLowerCase()] : 0;
   return px > 0 && px < 1e6 ? px : undefined;
 }
@@ -76,18 +78,28 @@ function cleanNode(node: Element | Document): boolean {
   return changed;
 }
 
+/** Entities are short names for addresses in files from Illustrator. Long ones exist only to swell a small file. */
+function checkEntities(source: string): void {
+  const found = [...source.matchAll(/<!ENTITY/gi)];
+  if (!found.length) return;
+  const rest = source.slice(found.at(-1)!.index), open = /["']/.exec(rest), close = open ? rest.indexOf(open[0], open.index + 1) : -1;
+  if (found.length > 64 || close < 0 || found.at(-1)!.index + close - found[0].index > 20_000) throw new AssetError('damaged');
+}
+
 export interface CleanSvg { text: string; w: number; h: number; changed: boolean }
 
 /**
  * Removes scripts, event handlers, foreignObject and external references. Text that was already clean comes back
- * byte for byte, so its hash, which is its id, stays the same.
+ * byte for byte, so its hash, which is its id, stays the same. Throws AssetError; too-complex is a picture that is safe
+ * to read but would hold up the browser when it is drawn.
  */
 export function sanitizeSvg(source: string): CleanSvg {
-  if ((source.match(/<!ENTITY/gi)?.length ?? 0) > 64) throw new AssetError('damaged');
+  checkEntities(source);
   const doc = new DOMParser().parseFromString(source.replace(/^\ufeff/, ''), 'image/svg+xml');
   const root = doc.documentElement;
   if (!root || root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' || doc.getElementsByTagName('parsererror').length) throw new AssetError('damaged');
   let changed = cleanNode(doc);
+  if (tooComplex(root)) throw new AssetError('too-complex');
   const { w, h } = measure(root);
   // Without a size of its own, some browsers draw nothing when the picture goes onto a canvas for export.
   if (length(root.getAttribute('width')) === undefined || length(root.getAttribute('height')) === undefined) {

@@ -51,6 +51,7 @@ const PROBLEMS: Record<string, [Label, Label]> = {
   'too-deep': [{ en: 'Its groups are nested too deeply', th: 'กลุ่มซ้อนกันลึกเกินไป' }, { en: '“{name}” has groups inside groups beyond what this app can show. Ungroup some of them in the app that made it, then try again.', th: '“{name}” มีกลุ่มซ้อนในกลุ่มมากเกินกว่าที่แอปนี้จะแสดงได้ ยกเลิกกลุ่มบางส่วนในแอปที่สร้างไฟล์ แล้วลองใหม่' }],
   unsafe: [{ en: 'This file was not opened', th: 'ไม่ได้เปิดไฟล์นี้' }, { en: '“{name}” contains something that a real presentation never has, so it was stopped. Ask the sender for a new copy.', th: 'ใน “{name}” มีสิ่งที่งานนำเสนอจริงไม่มี จึงหยุดไว้ก่อน ขอไฟล์ใหม่จากผู้ส่ง' }],
   'unsupported-type': [{ en: 'A picture in it cannot be read', th: 'อ่านรูปในไฟล์นี้ไม่ได้' }, { en: '“{name}” holds a picture or font of a type this browser does not know. Try another browser, or replace that picture and save the file again.', th: '“{name}” มีรูปหรือฟอนต์ชนิดที่เบราว์เซอร์นี้ไม่รู้จัก ลองใช้เบราว์เซอร์อื่น หรือเปลี่ยนรูปนั้นแล้วบันทึกไฟล์ใหม่' }],
+  'too-complex': [{ en: 'A picture in it is too complex', th: 'รูปในไฟล์นี้ซับซ้อนเกินไป' }, { en: '“{name}” holds a drawing with so many parts that it would hold up the browser. Simplify it or save it as PNG, then try again.', th: '“{name}” มีภาพวาดที่มีชิ้นส่วนมากจนทำให้เบราว์เซอร์ค้างได้ ลดรายละเอียดหรือบันทึกเป็น PNG แล้วลองใหม่' }],
   quota: [{ en: 'This device is full', th: 'พื้นที่ในเครื่องเต็ม' }, { en: '“{name}” could not be saved. Delete presentations you no longer need, empty the bin, then try again.', th: 'บันทึก “{name}” ไม่ได้ ลบงานที่ไม่ใช้แล้วและล้างถังขยะ จากนั้นลองใหม่' }],
   unavailable: [{ en: 'This browser does not allow saving', th: 'เบราว์เซอร์นี้ไม่อนุญาตให้บันทึก' }, { en: '“{name}” could not be saved here. Leave private browsing or allow this site to store data, then try again.', th: 'บันทึก “{name}” ไม่ได้ ออกจากโหมดไม่ระบุตัวตนหรืออนุญาตให้เว็บนี้เก็บข้อมูล แล้วลองใหม่' }],
 };
@@ -81,6 +82,7 @@ const NOTES: Record<ImportNoteCode, [part: Part, en: string, th: string]> = {
   'text-warp': ['text', 'WordArt shapes were straightened or turned into a similar curve', 'ข้อความอักษรศิลป์ถูกทำให้ตรงหรือเปลี่ยนเป็นเส้นโค้งที่ใกล้เคียง'],
   'bullet-picture': ['text', 'Picture bullets became round bullets', 'สัญลักษณ์แสดงหัวข้อแบบรูปภาพเปลี่ยนเป็นจุดกลม'],
   'picture-unsupported': ['pictures', 'Pictures of a type that browsers cannot show were left out', 'รูปชนิดที่เบราว์เซอร์แสดงไม่ได้ถูกตัดออก'],
+  'picture-complex': ['pictures', 'Pictures that would hold up the browser were left out. Save them as PNG and add them again', 'รูปที่ซับซ้อนจนทำให้เบราว์เซอร์ค้างถูกตัดออก บันทึกเป็น PNG แล้วเพิ่มใหม่ได้'],
   'picture-missing': ['pictures', 'Pictures were missing from the file', 'มีรูปที่หายไปจากไฟล์'],
   'picture-linked': ['pictures', 'Pictures stored elsewhere were left out, because only a link was in the file', 'รูปที่เก็บไว้ที่อื่นถูกตัดออก เพราะในไฟล์มีเพียงลิงก์'],
   'picture-effect': ['pictures', 'Colour or artistic effects on pictures were left out', 'เอฟเฟกต์สีหรือเอฟเฟกต์ศิลปะบนรูปถูกตัดออก'],

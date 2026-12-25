@@ -37,7 +37,7 @@ export function htmlToParagraphs(html: string): Paragraph[] {
   const flush = (force = false) => {
     while (runs.length && !(runs[0].text = runs[0].text.replace(/^ +/, ''))) runs.shift();
     const tail = runs.at(-1);
-    if (tail) tail.text = tail.text.replace(/[ \v]+$/, '');
+    if (tail) tail.text = tail.text.replace(/(?<![ \v])[ \v]+$/, '');
     const kept = runs.filter(r => r.text);
     if (kept.length || force) out.push(makeParagraph('', { runs: kept.length ? kept : [{ text: '' }], ...(item ? { bullet: item.bullet, level: item.level } : {}) }));
     runs = [];
@@ -81,7 +81,7 @@ export function htmlToParagraphs(html: string): Paragraph[] {
 }
 
 export function textToParagraphs(text: string): Paragraph[] {
-  const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').slice(0, MAX_PARAGRAPHS);
+  const lines = text.replace(/\r\n?/g, '\n').replace(/(?<!\n)\n+$/, '').split('\n').slice(0, MAX_PARAGRAPHS);
   return cap(lines.map(line => makeParagraph(line.replace(CONTROL, '').replace(/\t/g, '  '))));
 }
 

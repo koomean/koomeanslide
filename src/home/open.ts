@@ -11,7 +11,10 @@ const askPdfMode = (name: string): Promise<PdfMode | null> => new Promise(resolv
 
 /** The readers are large and rarely needed, so they are loaded with the first file of their kind. */
 async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void): Promise<{ deck: Deck; notes: ImportNote[] }> {
-  if (kind === 'kslide') return { deck: await (await import('../storage/file')).importDeckFile(file), notes: [] };
+  if (kind === 'kslide') {
+    const notes: ImportNote[] = [], { importDeckFile } = await import('../storage/file');
+    return { deck: await importDeckFile(file, name => { notes.push({ slide: 0, code: 'picture-complex', ...(name && { detail: name }) }); }), notes };
+  }
   const { importPdf, importPptx } = await import('../importers');
   return kind === 'pdf' ? importPdf(file, mode, onProgress) : importPptx(file, onProgress);
 }

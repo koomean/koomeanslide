@@ -38,7 +38,7 @@ async function readPlot(ctx: Ctx, area: Element): Promise<Plot | null> {
     const points = new Map<number, Paint>();
     for (const d of children(ser, 'dPt')) { const p = await own(child(d, 'spPr')); if (p) points.set(num(child(d, 'idx'), 'val') ?? -1, p); }
     const values = cached(child(ser, 'val')).map(v => (v === null || !Number.isFinite(Number(v)) ? null : Number(v)));
-    const cat = child(ser, 'cat'), dates = cat && /[dy]/i.test(textOf([...descendants(cat, 'formatCode')][0]).replace(/"[^"]*"|\[[^\]]*\]/g, ''));
+    const cat = child(ser, 'cat'), dates = cat && /[dy]/i.test(textOf([...descendants(cat, 'formatCode')][0]).replace(/"[^"]*"|\[[^[\]]*\]/g, ''));
     const cats = cached(cat).map(c => (dates && c && Number.isFinite(Number(c)) ? dayOf(Number(c)) : c));
     if (cats.length > labels.length) labels = cats.map(c => c ?? '');
     series.push({ name: cached(child(ser, 'tx'))[0] ?? textOf(path(ser, 'tx', 'v')), values, points, paint: await own(child(ser, 'spPr')) ?? solid(accent(i)) });

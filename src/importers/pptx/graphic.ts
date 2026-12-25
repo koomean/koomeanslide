@@ -54,7 +54,7 @@ async function readDiagram(ctx: Ctx, data: Element, box: Placed): Promise<SlideE
   let drawing = pkg.rel(ctx.part, attr(ext, 'relId'));
   if (!drawing && model) {
     // Files without the pointer still number both parts alike.
-    const number = /(\d+)\.xml$/.exec(model.target)?.[1];
+    const number = /(?<!\d)(\d+)\.xml$/.exec(model.target)?.[1];
     drawing = [...pkg.rels(ctx.part).values()].find(r => r.type === 'diagramDrawing' && (!number || r.target.endsWith(`drawing${number}.xml`)));
   }
   const tree = drawing && !drawing.external ? child(pkg.xml(drawing.target), 'spTree') : undefined;

@@ -19,7 +19,7 @@ const MIME: Record<string, string> = {
 
 /** Stores each picture part once and remembers the ones that cannot be shown. */
 function pictureStore(pkg: Package, log: NoteLog, assets: Record<Id, AssetMeta>, addImage: NonNullable<ImportDeps['addImage']>): Job['picture'] {
-  const known = new Map<string, Promise<AssetMeta | null>>();
+  const known = new Map<string, Promise<AssetMeta | null>>(), complex = new Set<string>();
   const store = async (part: string): Promise<AssetMeta | null> => {
     const name = part.slice(part.lastIndexOf('/') + 1), mime = MIME[name.split('.').pop()?.toLowerCase() ?? ''];
     const bytes = mime ? pkg.bytes(part) : undefined;
@@ -28,13 +28,16 @@ function pictureStore(pkg: Package, log: NoteLog, assets: Record<Id, AssetMeta>,
       const meta = await addImage(new Blob([bytes.slice()], { type: mime }), name);
       assets[meta.id] = meta;
       return meta;
-    } catch { return null; }
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code === 'too-complex') complex.add(part);
+      return null;
+    }
   };
   return async (part, slide) => {
     let job = known.get(part);
     if (!job) known.set(part, job = store(part));
     const meta = await job;
-    if (!meta) log.add(slide, pkg.has(part) ? 'picture-unsupported' : 'picture-missing', part.split('.').pop()?.toUpperCase());
+    if (!meta) log.add(slide, complex.has(part) ? 'picture-complex' : pkg.has(part) ? 'picture-unsupported' : 'picture-missing', part.split('.').pop()?.toUpperCase());
     return meta;
   };
 }

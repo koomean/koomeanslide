@@ -31,6 +31,7 @@ export function fileProblem(error: unknown, name: string, kind: 'picture' | 'fon
     if (code === 'unsupported-type' && kind === 'font') return named('{name} is not a font this browser can use. Choose a TTF, OTF, WOFF or WOFF2 file.', '{name} ไม่ใช่ไฟล์ฟอนต์ที่เบราว์เซอร์นี้ใช้ได้ เลือกไฟล์ TTF, OTF, WOFF หรือ WOFF2');
     if (code === 'unsupported-type') return named('{name} is a type this browser cannot open. Save it as PNG or JPG and try again.', '{name} เป็นชนิดไฟล์ที่เบราว์เซอร์นี้เปิดไม่ได้ บันทึกเป็น PNG หรือ JPG แล้วลองอีกครั้ง');
     if (code === 'too-large') return named('{name} is too large. Make it smaller and try again.', '{name} ใหญ่เกินไป ลดขนาดแล้วลองอีกครั้ง');
+    if (code === 'too-complex') return named('{name} has so many parts that it would hold up the browser. Simplify it or save it as PNG, then try again.', '{name} มีชิ้นส่วนมากจนทำให้เบราว์เซอร์ค้างได้ ลดรายละเอียดหรือบันทึกเป็น PNG แล้วลองอีกครั้ง');
     return named('{name} is damaged and cannot be opened.', '{name} เสียหายจึงเปิดไม่ได้');
   }
   if (error instanceof DeckError && code === 'newer-version') return named('{name} was made with a newer version. Reload this page to update, then try again.', '{name} สร้างจากเวอร์ชันที่ใหม่กว่า โหลดหน้านี้ใหม่เพื่ออัปเดตแล้วลองอีกครั้ง');

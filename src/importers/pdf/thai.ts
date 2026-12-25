@@ -22,7 +22,7 @@ export function cleanText(raw: string): string {
       // Sara am is drawn as a ring and a tail, with the tone mark before or after the ring.
       .replace(new RegExp(`\\u0E4D([${TONE}]?) ?\\u0E32`, 'g'), '$1\u0E33').replace(new RegExp(`([${TONE}])\\u0E4D ?\\u0E32`, 'g'), '$1\u0E33')
       .replace(new RegExp(`\\u0E33([${TONE}])`, 'g'), '$1\u0E33')
-      .replace(new RegExp(`([${TONE}]+)([${VOWEL}]+)`, 'g'), '$2$1')
+      .replace(new RegExp(`(?<![${TONE}])([${TONE}]+)([${VOWEL}]+)`, 'g'), '$2$1')
       // Two short e in a row are one long ae.
       .replace(/\u0E40\u0E40/g, '\u0E41')
       // Bold text is sometimes the same mark drawn twice.

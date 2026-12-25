@@ -35,7 +35,7 @@ describe('problems', () => {
   // The unions are spelled out, so a new code fails to compile here until it has words.
   const imports: Record<ImportErrorCode, 1> = { 'not-a-pptx': 1, 'not-a-pdf': 1, encrypted: 1, 'too-large': 1, damaged: 1, empty: 1 };
   const decks: Record<DeckErrorCode, 1> = { 'not-a-deck': 1, 'newer-version': 1, damaged: 1, 'too-large': 1, 'too-deep': 1, unsafe: 1 };
-  const assets: Record<AssetErrorCode, 1> = { 'unsupported-type': 1, damaged: 1, 'too-large': 1 };
+  const assets: Record<AssetErrorCode, 1> = { 'unsupported-type': 1, damaged: 1, 'too-large': 1, 'too-complex': 1 };
   const errors = [
     ...Object.keys(imports).map(c => new ImportError(c as ImportErrorCode)), ...Object.keys(decks).map(c => new DeckError(c as DeckErrorCode)),
     ...Object.keys(assets).map(c => new AssetError(c as AssetErrorCode)), new StorageFullError(),

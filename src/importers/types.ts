@@ -7,6 +7,7 @@ export const IMPORT_NOTE_CODES = [
   'font-replaced',         // detail: original family → replacement
   'embedded-font',         // fonts stored in the file were not read
   'picture-unsupported',   // detail: format, for example EMF
+  'picture-complex',       // detail: name; drawing it would hold up the browser
   'picture-missing',
   'picture-linked',        // the picture is on the web or another disk, not in the file
   'picture-effect',        // a colour or artistic effect on a picture was left out

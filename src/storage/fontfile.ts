@@ -9,7 +9,13 @@ const WEIGHTS: [RegExp, number][] = [
   [/thin|hairline/i, 100], [/(extra|ultra)[ _-]?light/i, 200], [/light/i, 300], [/medium/i, 500], [/(semi|demi)[ _-]?bold/i, 600],
   [/(extra|ultra)[ _-]?bold/i, 800], [/black|heavy/i, 900], [/bold/i, 700],
 ];
-const STYLE_WORDS = /[ _-]*(thin|hairline|(extra|ultra)[ _-]?light|light|regular|normal|book|medium|(semi|demi|extra|ultra)?[ _-]?bold|black|heavy|italic|oblique|variablefont.*|\[.*\]|\d{3}(?=$|[ _-]))+$/i;
+const STYLE_WORD = /[ _-]*(?:thin|hairline|(?:extra|ultra)[ _-]?light|light|regular|normal|book|medium|(?:semi|demi|extra|ultra)?[ _-]?bold|black|heavy|italic|oblique|variablefont.*|\[[^[\]]*\]|\d{3})$/i;
+/** One word at a time and never on more than a real name can have, because a crafted font may carry a name that takes for ever to match. */
+function withoutStyle(name: string): string {
+  let text = name.slice(0, 200);
+  for (let left = 6; left && STYLE_WORD.test(text); left--) text = text.replace(STYLE_WORD, '');
+  return text;
+}
 
 const tag = (view: DataView, at: number): string => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
 
@@ -44,7 +50,7 @@ function familyName(table: DataView): string | undefined {
   }
   if (!best || best.rank >= 4) return best?.text;
   // Older names carry the weight, as in "Prompt Medium". The weight is kept apart, so the family is just "Prompt".
-  return best.text.replace(STYLE_WORDS, '') || best.text;
+  return withoutStyle(best.text) || best.text;
 }
 
 const cleanFamily = (name: string): string | undefined => {
@@ -57,7 +63,7 @@ export function readFont(bytes: Uint8Array, fileName: string): FontInfo {
   const mime = SIGNATURES[String.fromCharCode(...bytes.subarray(0, 4))];
   if (!mime) throw new AssetError('unsupported-type');
   const stem = fileName.replace(/\.[a-z0-9]+$/i, '');
-  const guess = cleanFamily(stem.replace(STYLE_WORDS, '').replace(/[_-]+/g, ' ').replace(/([\p{Ll}])(\p{Lu})/gu, '$1 $2')) ?? cleanFamily(stem) ?? 'Uploaded font';
+  const guess = cleanFamily(withoutStyle(stem).replace(/[_-]+/g, ' ').replace(/([\p{Ll}])(\p{Lu})/gu, '$1 $2')) ?? cleanFamily(stem) ?? 'Uploaded font';
   const info: FontInfo = { mime, family: guess, weight: WEIGHTS.find(([re]) => re.test(stem))?.[1] ?? 400, italic: /italic|oblique/i.test(stem) };
   if (mime === 'font/woff2') return info;
   try {

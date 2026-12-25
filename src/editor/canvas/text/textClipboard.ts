@@ -48,7 +48,7 @@ export function readText(data: DataTransfer): { paragraphs: Paragraph[]; own: bo
   const html = data.getData('text/html'), text = data.getData('text/plain'), own = html ? readOwn(html) : null;
   if (own?.length) return { paragraphs: own, own: true };
   // Code editors and terminals offer HTML full of colours; their plain text says the same.
-  let paragraphs = html && !/<meta[^>]+vscode|data-vscode/i.test(html) ? htmlToParagraphs(html) : [];
+  let paragraphs = html && !/<meta[^<>]+vscode|data-vscode/i.test(html) ? htmlToParagraphs(html) : [];
   if (!paragraphs.length && text) paragraphs = textToParagraphs(text);
   return paragraphs.length ? { paragraphs, own: false } : null;
 }
