@@ -24,6 +24,15 @@ export function parseRange(value: string): Range[] {
   return out;
 }
 
+/** A unicode-range with everything these ranges leave out. */
+export function outside(ranges: string[]): string {
+  const out: string[] = [], span = (from: number, to: number) => { if (from <= to) out.push(`U+${from.toString(16)}-${to.toString(16)}`); };
+  let next = 0;
+  for (const [from, to] of ranges.flatMap(parseRange).sort((a, b) => a[0] - b[0])) { span(next, from - 1); next = Math.max(next, to + 1); }
+  span(next, 0x10ffff);
+  return out.join(',');
+}
+
 export const inRange = (value: string | undefined, ch: string): boolean => {
   const code = ch.codePointAt(0) ?? 0;
   return !!value && parseRange(value).some(([a, b]) => code >= a && code <= b);

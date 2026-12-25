@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_THEME, defaultSettings, makeDeck, makeParagraph, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
 import type { TextStyle } from '../src/model/types';
-import { filesFor, inRange, nearestWeight, parseRange } from '../src/fonts/match';
-import { CATALOG, catalogFont } from '../src/fonts/stack';
+import { filesFor, inRange, nearestWeight, outside, parseRange } from '../src/fonts/match';
+import { CATALOG, catalogFont, safeFamily } from '../src/fonts/stack';
 import { fontUses } from '../src/fonts/usage';
 
 const text = (t: string, style: Partial<TextStyle> = {}) => makeTextElement(makeText(t, style), 0, 0, 100, 100);
@@ -21,6 +22,11 @@ describe('fontStack', async () => {
     expect(fontStack('x"; } body { background: url(evil)', DEFAULT_THEME)).not.toMatch(/[;{}()]/);
     expect(fontStack('""', DEFAULT_THEME)).toContain('IBM Plex Sans Thai');
   });
+  it('can never name the font of the interface', () => {
+    const css = readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8'), names = new Set([...css.matchAll(/font-family: '([^']+)'/g)].map(m => m[1]));
+    expect(names.size).toBe(1);
+    for (const name of names) { expect(css).toContain(`--font: '${name}'`); expect(safeFamily(name)).not.toBe(name); }
+  });
   it('lists every family of the catalog', () => {
     expect(FONTS).toHaveLength(CATALOG.length);
     expect(FONTS.find(f => f.family === 'Kanit')).toMatchObject({ thai: true, italic: true, category: 'sans' });
@@ -36,6 +42,10 @@ describe('matching', () => {
   it('reads unicode ranges', () => {
     expect(parseRange('U+0000-00FF,U+0131')).toEqual([[0, 255], [305, 305]]);
     expect(inRange('U+0E01-0E5B', 'ก')).toBe(true); expect(inRange('U+0E01-0E5B', 'a')).toBe(false);
+  });
+  it('turns ranges inside out', () => {
+    expect(outside(['U+0041-005A,U+0061', 'U+0000-0040', 'U+0050-0060'])).toBe('U+62-10ffff');
+    expect(outside(['U+0005', 'U+0007-10FFFF'])).toBe('U+0-4,U+6-6');
   });
   it('takes only the subsets that hold used characters', () => {
     const kanit = catalogFont('kanit')!;
@@ -99,6 +109,17 @@ describe('loading and embedding', () => {
     await api.ensureFonts(deck);
     expect(added.find(f => f.family === 'My Font')!.options.weight).toBe('500');
     expect(await api.embedFontCss(deck)).toContain(`@font-face{font-family:"My Font";font-weight:500;font-style:normal;src:url(data:font/ttf;base64,${btoa('ttf')});}`);
+  });
+  it('lets a font from a deck add to a family of ours, but not replace it', async () => {
+    const font = (id: string, family: string, weight: number) => ({ id, kind: 'font' as const, mime: 'font/ttf', name: 'x.ttf', size: 3, family, weight });
+    api.setFontAssetResolver(async () => new Blob(['ttf']));
+    api.registerFonts();
+    const from = added.length;
+    await api.ensureFonts({ ...deckOf(text('x')), assets: { a: font('a', 'ibm plex SANS thai', 400), b: font('b', 'Kanit', 800), c: font('c', 'My Font', 400) } });
+    const [plex, kanit, mine] = added.slice(from).map(f => f.options.unicodeRange);
+    for (const ch of 'Ag กี่ł…') expect(inRange(plex, ch)).toBe(false);
+    for (const ch of '日Ж→') expect(inRange(plex, ch)).toBe(true);
+    expect([kanit, mine]).toEqual([undefined, undefined]);
   });
   it('embeds only the files the slides use, with the fallback for missing characters', async () => {
     const css = await api.embedFontCss(deckOf(text('Hi', { font: 'Inter', weight: 800 })));

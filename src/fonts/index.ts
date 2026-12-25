@@ -1,6 +1,6 @@
 import type { AssetMeta, Deck, Id } from '../model/types';
 import { resetMeasurements } from '../render/text/measure';
-import { coversChar, filesFor } from './match';
+import { coversChar, filesFor, outside } from './match';
 import { CATALOG, catalogFont, fallbackFamily, safeFamily, type FontCategory } from './stack';
 import { fontUses, type FontUse } from './usage';
 
@@ -77,7 +77,11 @@ function loadUpload(meta: AssetMeta): Promise<boolean> {
   const job = (async () => {
     const set = fontSet(), blob = set ? await resolver(meta.id) : undefined;
     if (!set || !blob) return false;
-    const face = new FontFace(safeFamily(meta.family!), await blob.arrayBuffer(), { weight: String(meta.weight ?? 400), style: meta.italic ? 'italic' : 'normal' });
+    const family = safeFamily(meta.family!), weight = meta.weight ?? 400, style = meta.italic ? 'italic' : 'normal';
+    // Every deck and every font preview on this page shares the family names. A file with the name of one of our fonts adds what
+    // ours lacks, a weight or more characters, and replaces nothing.
+    const ours = catalogFont(family), taken = ours?.files.filter(f => f.weight === weight && f.italic === !!meta.italic) ?? [];
+    const face = new FontFace(family, await blob.arrayBuffer(), { weight: String(weight), style, ...(taken.length && { unicodeRange: outside(taken.map(f => ours!.ranges[f.subset]!)) }) });
     await face.load();
     set.add(face);
     return true;
