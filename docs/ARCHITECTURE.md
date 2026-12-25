@@ -207,7 +207,7 @@ validateDeck(input: unknown): Deck                                  // rebuilds 
 usedAssets(deck): Set<Id>
 ```
 
-Slides are stored first and alone. The cover picture is optional and comes later: `drawCover(deck, id?)` in `home/cover.ts` draws it and writes it with `setThumb`, and nobody waits for it, because fonts may be slow or never come. Pass a `thumb` to `saveDeck` only when it is already there. A picture for a file or a link gets a few seconds through `inTime` in `exporters/images.ts`.
+Slides are stored first and alone. The cover picture is optional and comes later: `drawCover(deck, id?)` in `home/cover.ts` draws it and writes it with `setThumb`, and nobody waits for it, because fonts may be slow or never come. The editor draws it a moment after a save, so that closing the page never starts one. Pass a `thumb` to `saveDeck` only when it is already there. A picture for a file or a link gets a few seconds through `inTime` in `exporters/images.ts`.
 
 Autosave writes `settledDeck()`, the deck without a drag that may still be cancelled. Leaving the editor while another tab has changed the deck keeps the open version as a copy, unless the person chose the other one (`dropChanges`).
 

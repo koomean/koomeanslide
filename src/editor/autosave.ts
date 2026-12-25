@@ -10,6 +10,8 @@ import { setSaveState, settledDeck, useEditor } from './store';
 
 const DELAY = 700;
 const COVER_EVERY = 8000;
+/** A page that is being closed saves as well, and must not begin a picture then. */
+const COVER_DELAY = 300;
 
 /** Saves shortly after each change, and at once when the page is hidden. */
 export function useAutosave(): void {
@@ -18,7 +20,7 @@ export function useAutosave(): void {
 
 /** The slides are always written first and alone. The cover picture follows on its own, and no save waits for it. */
 export function startAutosave(): () => void {
-  let timer = 0, running = false, again = false, stopped = false, lastCover = 0;
+  let timer = 0, coverTimer = 0, running = false, again = false, stopped = false, lastCover = 0;
   let savedRevision = useEditor.getState().revision;
 
   const save = async (): Promise<void> => {
@@ -41,10 +43,12 @@ export function startAutosave(): () => void {
     if (stopped) return; // the store may hold another deck by now
     setSaveState(next);
     if (next === 'dirty') { if (again) void save(); else schedule(); }
-    if ((next === 'saved' || next === 'dirty') && Date.now() - lastCover > COVER_EVERY && document.visibilityState === 'visible') {
-      lastCover = Date.now();
-      void drawCover(deck);
-    }
+    if (next === 'saved' || next === 'dirty') { clearTimeout(coverTimer); coverTimer = window.setTimeout(() => cover(deck), COVER_DELAY); }
+  };
+  const cover = (deck: Deck) => {
+    if (Date.now() - lastCover <= COVER_EVERY || document.visibilityState !== 'visible') return;
+    lastCover = Date.now();
+    void drawCover(deck);
   };
   const schedule = () => { clearTimeout(timer); timer = window.setTimeout(save, DELAY); };
   const off = useEditor.subscribe((s, old) => { if (s.revision !== old.revision) schedule(); });
@@ -55,6 +59,7 @@ export function startAutosave(): () => void {
   return () => {
     off();
     clearTimeout(timer);
+    clearTimeout(coverTimer);
     stopped = true;
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('beforeunload', onLeave);

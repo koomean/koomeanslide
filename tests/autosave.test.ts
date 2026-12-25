@@ -66,6 +66,12 @@ describe('autosave', () => {
     expect(writes.map(w => w.x)).toEqual([1, 2]);
     expect(state()).toBe('saved');
   });
+  it('saves when the page is closed, without starting a picture then', async () => {
+    moveTo(3); window.dispatchEvent(new Event('beforeunload', { cancelable: true })); await vi.advanceTimersByTimeAsync(100);
+    expect([writes.map(w => w.x), covers]).toEqual([[3], []]);
+    await vi.advanceTimersByTimeAsync(1000); // the person stayed after all
+    expect(covers).toEqual(['deck']);
+  });
   it('writes the last change on leaving, once, and puts nothing older back later', async () => {
     moveTo(7);
     stop(); await flush();
