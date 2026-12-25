@@ -15,6 +15,8 @@ export function useInkTool({ player, slideId, size, brush, onInk, onLaser }: {
   onInk(change: InkOp): void; onLaser(laser: Laser | null): void;
 }) {
   const stroke = useRef<{ id: string; slideId: Id; pointer: number; last: Pt } | null>(null);
+  /** The stroke ends, whatever the brush is by now. True when there was one. */
+  const lift = (e: PointerEvent): boolean => { const had = !!stroke.current; if (stroke.current?.pointer === e.pointerId) stroke.current = null; return had; };
   const place = (e: PointerEvent): Pt | null => player.current?.toSlide(e.clientX, e.clientY) ?? null;
   const point = (e: globalThis.PointerEvent | PointerEvent): InkPoint | null => {
     const at = player.current?.toSlide(e.clientX, e.clientY);
@@ -53,11 +55,12 @@ export function useInkTool({ player, slideId, size, brush, onInk, onLaser }: {
       return true;
     },
     up(e: PointerEvent): boolean {
-      if (brush.tool === 'laser') { if (e.pointerType === 'touch') onLaser(null); return true; }
-      const s = stroke.current;
-      if (s?.pointer === e.pointerId) stroke.current = null;
-      return !!s || !!brush.tool;
+      const drew = lift(e);
+      if (brush.tool === 'laser' && e.pointerType === 'touch') onLaser(null);
+      return drew || !!brush.tool;
     },
+    /** The system took the pointer away, for a gesture of its own or because it was a palm. */
+    cancel(e: PointerEvent): void { lift(e); if (brush.tool === 'laser') onLaser(null); },
     leave(): void { if (brush.tool === 'laser') onLaser(null); },
   };
 }

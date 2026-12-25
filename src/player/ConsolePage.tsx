@@ -11,6 +11,7 @@ import { recallConsole } from './consoleMemory';
 import { ConsoleNotes } from './ConsoleNotes';
 import { ConsoleStage } from './ConsoleStage';
 import { ConsoleTimer } from './ConsoleTimer';
+import { focusedByKeyboard, keyIsForButton } from './focus';
 import { canFullscreen, enterFullscreen, isFullscreen, leaveFullscreen, useWakeLock } from './fullscreen';
 import { JumpGrid } from './JumpGrid';
 import { keyReader } from './keys';
@@ -69,11 +70,15 @@ function Console({ deck: stored, slide: start }: { deck: Deck; slide: number }) 
     const onKey = (e: KeyboardEvent) => {
       const now = latest.current, target = e.target instanceof HTMLElement ? e.target : null;
       if (now.grid || document.querySelector('.ui-menu, .ui-popover') || target?.closest('input, textarea')) return;
-      if ((e.key === ' ' || e.key === 'Enter') && target?.matches('button:focus-visible, a:focus-visible')) return;
+      if (keyIsForButton(e)) return;
+      // Long notes scroll with the up and down keys once Tab has brought someone there.
+      const notes = e.key === 'ArrowUp' || e.key === 'ArrowDown' ? focusedByKeyboard(target)?.closest('.pl-c-notes-text') : null;
+      if (notes && notes.scrollHeight > notes.clientHeight) return;
       const result = read(e);
       setDigits(result && 'digits' in result ? result.digits : '');
       if (!result) return;
       e.preventDefault();
+      e.stopPropagation();
       if ('command' in result) { command(result.command); return; }
       if (!('action' in result)) return;
       switch (result.action) {
@@ -86,8 +91,10 @@ function Console({ deck: stored, slide: start }: { deck: Deck; slide: number }) 
         case 'exit': if (now.brush.tool) { point(null); setBrush(b => ({ ...b, tool: null })); } break;
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Before anything on the page: a menu button would open at a key that is meant for the show, and a menu that a key has just
+    // closed would be gone before it could be seen here.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [controller, command, draw, point, fill]);
 
   const following = controller.following(), preceding = controller.preceding();

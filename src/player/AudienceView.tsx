@@ -65,5 +65,5 @@ export function AudienceView({ deck, session, slide }: { deck: Deck; session: st
   }, [controller]);
 
   if (over) return <div className="pl-blank is-black pl-end"><p>{t('End of the show', 'จบการนำเสนอ')}</p><span>{t('You can close this window.', 'ปิดหน้าต่างนี้ได้')}</span></div>;
-  return <ShowSurface audience deck={controller.deck} controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={() => undefined} />;
+  return <ShowSurface audience controller={controller} assets={assets} ink={ink} onCommand={onCommand} onExit={() => undefined} />;
 }
