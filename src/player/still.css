@@ -1,0 +1,3 @@
+.pl-still { position: relative; width: 100%; overflow: hidden; }
+.pl-still-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pl-still .ks-body, .pl-lazy .ks-body { pointer-events: none; }

@@ -4,7 +4,11 @@ import { verifyIdToken } from './google';
 import { checkOrigin, cleanText, clientIp, empty, HttpError, json, limit, readJson } from './http';
 import { mayShare } from './portal';
 
-const WEEK = 7 * 86_400;
+/**
+ * In seconds. The portal is only asked for the person's role while they sign in, so this is also the longest time someone
+ * can go on publishing after the role was taken away.
+ */
+const SESSION = 3600;
 
 export interface Session { owner: string; name: string; picture: string; canShare: boolean }
 
@@ -67,10 +71,10 @@ export async function signIn(request: Request, env: Env): Promise<Response> {
   const token = base64Url(crypto.getRandomValues(new Uint8Array(32))), now = Date.now(), previous = await sessionHash(env, request);
   await env.DB.batch([
     env.DB.prepare('INSERT INTO sessions (id_hash, owner, name, picture, can_share, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(await sha256(token), session.owner, session.name, session.picture, session.canShare ? 1 : 0, now, now + WEEK * 1000),
+      .bind(await sha256(token), session.owner, session.name, session.picture, session.canShare ? 1 : 0, now, now + SESSION * 1000),
     ...(previous ? [env.DB.prepare('DELETE FROM sessions WHERE id_hash = ?').bind(previous)] : []),
   ]);
-  return json(describe(session, env), 200, { 'Set-Cookie': cookie(env, request, token, WEEK) });
+  return json(describe(session, env), 200, { 'Set-Cookie': cookie(env, request, token, SESSION) });
 }
 
 export async function signOut(request: Request, env: Env): Promise<Response> {

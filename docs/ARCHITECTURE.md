@@ -242,12 +242,14 @@ State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide
 
 ```ts
 // editor/canvas (prefix cv-)
-<Stage />                                    // fills its parent: slide, selection, tools, text editing, context menu
+<Stage />                                    // fills its parent: slide, selection, tools, text editing, context menu. Loads pictures, not deck fonts: keep it inside DeckResources
+SHORTCUTS                                     // every key with its label, for the help dialog. F5 and Shift+F5 are listed only; the page handles them
 useShortcuts(): void                         // keyboard and clipboard for the whole editor page
 insertPictures(files: Blob[], at?: Pt): Promise<Id[]>
 // editor/canvas/textCommands.ts   act on the open text selection when there is one, else on whole elements
 applyTextStyle(patch: Partial<TextStyle>): void
 applyParagraph(patch: Partial<Omit<Paragraph, 'runs'>>): void
+setTextFit(fit: TextFit): void   toggleTextStyle(…)   stepTextSize(…)   openText(id, { caret })
 useTextFormat(): { style: Partial<TextStyle>; para: Partial<Omit<Paragraph, 'runs'>> } | null   // missing key = mixed values
 
 // editor/animate (prefix an-)
@@ -255,7 +257,8 @@ useTextFormat(): { style: Partial<TextStyle>; para: Partial<Omit<Paragraph, 'run
 <TimelinePanel />                            // bottom panel
 <CanvasPreview />                            // no output; plays store.scrub on the canvas nodes. Stage mounts it
 <MotionPathOverlay />                        // SVG in slide coordinates. Stage mounts it in its overlay
-playPreview(from?: { step: number; ms: number }): void;  stopPreview(): void
+playPreview(from?: { step: number; ms: number }): void;  stopPreview(): void;  usePreviewSplits()
+// Motion paths and keyframe offsets run along the slide's axes, also for elements inside a turned group.
 
 // editor (prefix ed-)
 EditorPage (default export, prop id)         // loads the deck and lays everything out

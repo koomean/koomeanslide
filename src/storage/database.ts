@@ -32,7 +32,8 @@ export type Tx<M extends IDBTransactionMode> = IDBPTransaction<Schema, Store[], 
 let opening: Promise<IDBPDatabase<Schema>> | undefined;
 
 function openDatabase(): Promise<IDBPDatabase<Schema>> {
-  opening ??= openDB<Schema>('koomean-slide', 1, {
+  // Some browsers throw here instead of returning a rejected promise when storage is switched off.
+  opening ??= Promise.resolve().then(() => openDB<Schema>('koomean-slide', 1, {
     upgrade(db) {
       db.createObjectStore('decks');
       db.createObjectStore('meta', { keyPath: 'id' });
@@ -45,7 +46,7 @@ function openDatabase(): Promise<IDBPDatabase<Schema>> {
     // Lets a later version of the app in another tab upgrade; the next call here opens the database again.
     blocking(_current, _blocked, event) { opening = undefined; (event.target as IDBDatabase).close(); },
     terminated() { opening = undefined; },
-  }).catch((cause: unknown) => { opening = undefined; throw new StorageError('unavailable', { cause }); });
+  })).catch((cause: unknown) => { opening = undefined; throw new StorageError('unavailable', { cause }); });
   return opening;
 }
 

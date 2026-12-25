@@ -98,11 +98,11 @@ export function SliderField({ label, value, onChange, min, max, step = 1, unit, 
 }) {
   const scale = format?.scale ?? 1;
   return (
-    <div className="ui-slider-field">
+    <div className="ui-slider-field" onKeyDown={e => e.stopPropagation()}>
       <span className="ui-slider-label">{label}</span>
       <RSlider.Root className="ui-slider" min={min} max={max} step={step} value={[clamp(value ?? min, min, max)]} disabled={disabled} onValueChange={([v]) => onChange(v)}>
         <RSlider.Track className="ui-slider-track"><RSlider.Range className="ui-slider-range" /></RSlider.Track>
-        <RSlider.Thumb className="ui-slider-thumb" aria-label={label} onKeyDown={e => e.stopPropagation()} />
+        <RSlider.Thumb className="ui-slider-thumb" aria-label={label} />
       </RSlider.Root>
       <NumberField label={label} value={value === undefined ? undefined : value * scale} min={min * scale} max={max * scale} step={step * scale}
         unit={format?.unit ?? unit} disabled={disabled} onChange={v => onChange(v / scale)} />

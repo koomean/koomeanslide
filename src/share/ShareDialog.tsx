@@ -1,0 +1,131 @@
+import { CloudOff, RotateCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ShareInfo } from '../model/types';
+import { renderThumb } from '../exporters';
+import { getDeckMeta } from '../storage/db';
+import { Button, Dialog, EmptyState, Spinner, Switch, t, toast } from '../ui';
+import { useEditor } from '../editor/store';
+import { ApiError, getMe, publishDeck, setAllowCopy, signOut, unpublish, updateShare, type Me } from './client';
+import { askToStop, LinkList } from './ui/LinkList';
+import { isAbort, serviceProblem, shareProblem, type ServiceProblem } from './ui/problems';
+import { ShareLink } from './ui/ShareLink';
+import { SignIn } from './ui/SignIn';
+import './ui/share.css';
+
+export function ShareDialog({ open, onClose }: { open: boolean; onClose(): void }) {
+  if (!open) return null;
+  return <Body onClose={onClose} />;
+}
+
+function Body({ onClose }: { onClose(): void }) {
+  const deckId = useEditor(s => s.deck?.id), title = useEditor(s => s.deck?.title ?? ''), deckUpdatedAt = useEditor(s => s.deck?.updatedAt ?? 0);
+  const [me, setMe] = useState<Me | null>(null), [problem, setProblem] = useState<ServiceProblem | null>(null);
+  const [share, setShare] = useState<ShareInfo | null | undefined>(undefined);
+  const [tab, setTab] = useState<'deck' | 'all'>('deck');
+
+  const look = useCallback(() => {
+    setProblem(null); setMe(null);
+    getMe().then(setMe, e => setProblem(serviceProblem(e)));
+  }, []);
+  useEffect(look, [look]);
+  useEffect(() => { if (deckId) getDeckMeta(deckId).then(m => setShare(m?.share ?? null), () => setShare(null)); }, [deckId]);
+  // Being signed out elsewhere shows up as a refused request, so the account is asked for again.
+  const failed = (e: unknown) => { if (isAbort(e)) return; if (e instanceof ApiError && (e.code === 'sign-in-required' || e.code === 'not-allowed')) look(); toast(shareProblem(e), { tone: 'error' }); };
+
+  const user = me?.user ?? null, mayShare = !!user?.canShare, waiting = share === undefined || (!me && !problem);
+  return (
+    <Dialog open onClose={onClose} width={520} title={tab === 'all' ? t('Your links', 'ลิงก์ของคุณ') : t('Share this deck', 'แชร์งานนี้')}
+      description={tab === 'all' ? undefined : t('A copy is uploaded, and anyone with the link can open and play it, without an account.', 'ระบบจะอัปโหลดสำเนา ทุกคนที่มีลิงก์เปิดดูและเล่นได้โดยไม่ต้องมีบัญชี')}
+      footer={user && <div className="sh-foot">
+        <span className="sh-user">{user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" />}{user.name}<button type="button" onClick={() => { signOut().then(look, failed); }}>{t('Sign out', 'ออกจากระบบ')}</button></span>
+        {mayShare && <Button variant="ghost" onClick={() => setTab(tab === 'all' ? 'deck' : 'all')}>{tab === 'all' ? t('Back', 'กลับ') : t('All my links', 'ลิงก์ทั้งหมดของฉัน')}</Button>}
+      </div>}>
+      {waiting ? <Spinner label={t('Checking', 'กำลังตรวจสอบ')} />
+        : tab === 'all' && mayShare ? <LinkList currentId={share?.id} onRemoved={id => { if (share?.id === id) setShare(null); }} />
+        : <>
+          {share && !mayShare && <p className="sh-known">{t('This deck already has a link:', 'งานนี้มีลิงก์อยู่แล้ว:')} <a href={share.url} target="_blank" rel="noopener">{share.url}</a></p>}
+          {problem ? <Unavailable problem={problem} onRetry={look} />
+            : !user ? <SignIn clientId={me!.clientId} onSignedIn={setMe} />
+            : !mayShare ? <NoPermission name={user.name} onRetry={look} />
+            : <DeckShare share={share ?? null} title={title} changed={!!share && deckUpdatedAt > share.deckUpdatedAt} onShare={setShare} onFailed={failed} />}
+        </>}
+    </Dialog>
+  );
+}
+
+function Unavailable({ problem, onRetry }: { problem: ServiceProblem; onRetry(): void }) {
+  const text: Record<ServiceProblem, [string, string]> = {
+    offline: [t('You are offline', 'คุณออฟไลน์อยู่'), t('Sharing needs a connection. You can still download the file and send it yourself.', 'การแชร์ต้องใช้อินเทอร์เน็ต ระหว่างนี้ดาวน์โหลดไฟล์แล้วส่งเองได้')],
+    absent: [t('The sharing service can’t be reached', 'ติดต่อบริการแชร์ไม่ได้'), t('Your deck is safe on this device. Try again in a moment, or download the file and send it yourself.', 'งานของคุณยังอยู่ในเครื่องนี้ ลองอีกครั้งในอีกสักครู่ หรือดาวน์โหลดไฟล์แล้วส่งเอง')],
+    portal: [t('Accounts can’t be checked right now', 'ตรวจสอบบัญชีไม่ได้ในขณะนี้'), t('Try again in a few minutes. Links that already exist keep working.', 'ลองอีกครั้งในอีกไม่กี่นาที ลิงก์ที่มีอยู่แล้วยังใช้ได้')],
+    busy: [t('Too many tries in a short time', 'ลองถี่เกินไป'), t('Wait a few minutes, then try again.', 'รอสักครู่แล้วลองอีกครั้ง')],
+  };
+  return (
+    <EmptyState icon={CloudOff} title={text[problem][0]} action={<Button icon={RotateCw} onClick={onRetry}>{t('Try again', 'ลองอีกครั้ง')}</Button>}>
+      {text[problem][1]}
+      {import.meta.env.DEV && problem === 'absent' && <><br /><code>/api</code> {t('is not running. Start the worker to test sharing.', 'ยังไม่ทำงาน เปิด worker เพื่อทดสอบการแชร์')}</>}
+    </EmptyState>
+  );
+}
+
+function NoPermission({ name, onRetry }: { name: string; onRetry(): void }) {
+  return (
+    <div className="sh-sign">
+      <p><strong>{t('{name}, this account can’t share yet', '{name} บัญชีนี้ยังแชร์ไม่ได้', { name })}</strong></p>
+      <p>{t('The site owner has to give it the “slide” role on koomean.com. After that, check again here.', 'เจ้าของเว็บต้องให้สิทธิ์ “slide” กับบัญชีนี้ใน koomean.com ก่อน แล้วกลับมาตรวจสอบอีกครั้ง')}</p>
+      <Button icon={RotateCw} onClick={onRetry}>{t('Check again', 'ตรวจสอบอีกครั้ง')}</Button>
+    </div>
+  );
+}
+
+/** Makes, updates and ends the link of the open deck. */
+function DeckShare({ share, title, changed, onShare, onFailed }: { share: ShareInfo | null; title: string; changed: boolean; onShare(s: ShareInfo | null): void; onFailed(e: unknown): void }) {
+  const [allow, setAllow] = useState(false), [progress, setProgress] = useState<number | null>(null), [busy, setBusy] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const upload = async () => {
+    const deck = useEditor.getState().deck;
+    if (!deck) return;
+    const control = abort.current = new AbortController();
+    let missing = 0;
+    setProgress(0);
+    try {
+      const thumb = await renderThumb(deck, Math.max(0, deck.slides.findIndex(s => !s.hidden)), 960).catch(() => undefined);
+      control.signal.throwIfAborted();
+      const options = { thumb, signal: control.signal, onProgress: setProgress, onMissing: () => { missing++; } };
+      onShare(share ? await updateShare(deck, share, options) : await publishDeck(deck, { ...options, allowCopy: allow }));
+      if (missing) toast(t('{n} pictures or fonts are missing on this device, so the link doesn’t have them either.', 'รูปหรือฟอนต์ {n} ไฟล์ไม่มีในเครื่องนี้ ลิงก์จึงไม่มีด้วย', { n: missing }), { tone: 'error' });
+    } catch (e) {
+      if (share && e instanceof ApiError && e.code === 'not-found') { await unpublish(share.id, deck.id).catch(() => undefined); onShare(null); }
+      onFailed(e);
+    } finally { if (abort.current === control) { abort.current = null; setProgress(null); } }
+  };
+  const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); } catch (e) { onFailed(e); } finally { setBusy(false); } };
+
+  if (progress !== null) {
+    const percent = Math.round(progress * 100);
+    return (
+      <div className="sh-progress">
+        <p>{progress === 0 ? t('Preparing the slides…', 'กำลังเตรียมสไลด์…') : percent < 100 ? t('Uploading, {n}%', 'กำลังอัปโหลด {n}%', { n: percent }) : t('Finishing…', 'ใกล้เสร็จแล้ว…')}</p>
+        <progress max={100} value={progress === 0 ? undefined : percent} aria-label={t('Upload', 'อัปโหลด')} />
+        <Button onClick={() => abort.current?.abort()}>{t('Cancel', 'ยกเลิก')}</Button>
+      </div>
+    );
+  }
+  if (!share) {
+    return (
+      <div className="sh-start">
+        <Switch label={t('Let people save a copy', 'ให้ผู้อื่นบันทึกสำเนาได้')} hint={t('They can open it in their own editor. Your deck does not change.', 'เปิดแก้ไขเป็นของตัวเองได้ งานของคุณไม่เปลี่ยน')} checked={allow} onChange={setAllow} />
+        <p className="ui-hint">{t('Speaker notes and hidden slides are part of the copy. Later changes stay private until you update the link.', 'โน้ตผู้พูดและสไลด์ที่ซ่อนจะรวมอยู่ในสำเนาด้วย การแก้ไขหลังจากนี้จะยังไม่เผยแพร่จนกว่าคุณจะอัปเดตลิงก์')}</p>
+        <Button variant="primary" block onClick={() => { void upload(); }}>{t('Upload and make a link', 'อัปโหลดและสร้างลิงก์')}</Button>
+      </div>
+    );
+  }
+  const deckId = useEditor.getState().deck?.id;
+  return (
+    <ShareLink share={share} title={title} changed={changed} busy={busy} onUpdate={() => { void upload(); }}
+      onAllow={v => { void run(async () => { if (deckId) onShare(await setAllowCopy(deckId, share, v)); }); }}
+      onStop={() => { void run(async () => { if (await askToStop(title)) { await unpublish(share.id, deckId); onShare(null); toast(t('The link no longer works.', 'ลิงก์ใช้ไม่ได้แล้ว')); } }); }} />
+  );
+}

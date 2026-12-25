@@ -79,7 +79,7 @@ describe('sign-in', () => {
     const response = await post({ idToken: await token() });
     expect(await response.json()).toEqual({ user: { name: 'คูมีน', picture: 'https://lh3.googleusercontent.com/a/x=s96-c', canShare: true }, clientId: CLIENT });
     const cookie = response.headers.get('Set-Cookie')!;
-    expect(cookie).toMatch(/^__Host-ks_session=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=604800$/);
+    expect(cookie).toMatch(/^__Host-ks_session=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=3600$/);
     const stored = JSON.stringify(env.DB.rows('SELECT * FROM sessions'));
     expect(stored).not.toContain(cookie.slice(18, 61));
     expect(stored).not.toMatch(/example\.test|1234567890/);

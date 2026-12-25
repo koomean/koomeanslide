@@ -1,0 +1,30 @@
+.ed-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--mount); padding-top: max(7px, env(safe-area-inset-top)); padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+.ed-top-side, .ed-top-mid, .ed-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ed-top-side.is-end { justify-content: flex-end; gap: 6px; }
+.ed-top-gap { width: 1px; height: 20px; margin: 0 7px; background: var(--line); }
+.ed-title { position: relative; display: inline-grid; min-width: 60px; max-width: 34ch; margin-left: 4px; font-weight: 600; }
+.ed-title::after { content: attr(data-text); visibility: hidden; height: 0; padding: 0 9px; white-space: pre; overflow: hidden; }
+.ed-title input { width: 0; min-width: 100%; height: var(--control); padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-s); background: none; text-overflow: ellipsis; outline: none; grid-row: 1; }
+.ed-title input::placeholder { color: var(--ink-3); font-weight: 400; }
+.ed-title input:hover { border-color: var(--line); }
+.ed-title input:focus { border-color: var(--blue); background: var(--mount-2); }
+.ed-save { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 3px 6px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-3); font-size: var(--fs-s); white-space: nowrap; }
+.ed-save.is-problem { color: var(--danger); font-weight: 500; }
+button.ed-save { cursor: pointer; }
+button.ed-save:hover { background: var(--danger-soft); }
+.ed-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-split-tool { display: inline-flex; justify-content: center; align-items: center; gap: 1px; width: calc(var(--control) + 12px); }
+.ed-split-tool svg:last-child { opacity: 0.65; }
+.ed-zoom { padding: 0 8px; gap: 3px; font-variant-numeric: tabular-nums; }
+.ed-present { display: flex; }
+.ed-present .ui-btn:first-child { border-radius: var(--r-s) 0 0 var(--r-s); }
+.ed-present .ui-btn:last-child { width: 28px; padding: 0; border-radius: 0 var(--r-s) var(--r-s) 0; border-left: 1px solid color-mix(in srgb, var(--on-blue) 35%, transparent); }
+.ui-popover.ed-quick-pop { width: 236px; padding: 8px; }
+.ed-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-bottom: 4px; }
+.ed-quick button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); cursor: pointer; }
+.ed-quick button:hover { background: var(--blue-soft); color: var(--blue); }
+@media (max-width: 1240px) { .ed-top { gap: 6px; } .ed-top .ed-save:not(.is-problem) { display: none; } }
+@media (max-width: 1080px) { .ed-top { grid-template-columns: minmax(80px, 1fr) auto auto; padding-inline: 6px; } .ed-top-gap { margin: 0 3px; } .ed-top-side.is-end { gap: 2px; } .ed-present { margin-left: 4px; } }
+/* The strip and the Elements panel also have pictures and drawing, and fingers zoom without a menu. */
+@media (max-width: 860px) { .ed-top-gap, .ed-top .ed-zoom, .ed-tools > :nth-last-child(-n + 2) { display: none; } .ed-title { min-width: 0; } }
+@media (pointer: coarse) { .ed-present .ui-btn:last-child { width: var(--control); } }

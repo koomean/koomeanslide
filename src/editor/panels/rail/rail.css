@@ -1,0 +1,42 @@
+/* Slide list. Prefix ed-rail, ed-thumb, ed-pic, ed-layouts. */
+.ed-pic, .ed-thumb { display: block; position: relative; flex: none; overflow: hidden; background: var(--mount); }
+.ed-pic > span { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.ed-pic .ks-body { pointer-events: none; }
+
+.ed-rail { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.ed-rail-list { flex: 1; min-height: 0; padding: 10px 10px 10px 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.ed-rail-item { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 5px 0 5px 4px; outline: none; cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.ed-rail-num { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; width: 22px; padding-top: 1px; color: var(--ink-3); font-size: var(--fs-s); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.ed-rail-num svg { color: var(--emphasis); }
+.ed-rail-item .ed-thumb { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); transition: box-shadow 100ms; }
+.ed-rail-item:hover .ed-thumb { box-shadow: 0 0 0 1px var(--line-strong); }
+.ed-rail-item.is-picked .ed-thumb { box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 55%, var(--mount)); }
+.ed-rail-item.is-open .ed-thumb { box-shadow: 0 0 0 2px var(--mount), 0 0 0 4px var(--blue); }
+.ed-rail-item.is-open .ed-rail-num { color: var(--ink); font-weight: 600; }
+.ed-rail-item:focus-visible .ed-thumb { outline: 2px solid var(--blue); outline-offset: 5px; }
+.ed-rail-item.is-hidden .ed-thumb > * { opacity: 0.35; }
+.ed-rail-item.is-moving { opacity: 0.35; }
+.ed-rail-hidden { position: absolute; right: 5px; bottom: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--ink); color: var(--mount); }
+.ed-rail-ghost { position: relative; width: max-content; cursor: grabbing; }
+.ed-rail-ghost .ed-thumb { border-radius: 4px; box-shadow: 0 0 0 2px var(--blue), var(--shadow-2); }
+.ed-rail-ghost b { position: absolute; right: -8px; top: -8px; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--blue); color: var(--on-blue); font-size: var(--fs-s); line-height: 22px; text-align: center; }
+.ed-rail-foot { display: flex; gap: 4px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.ed-rail-foot .ui-btn { flex: 1; min-width: 0; padding: 0 6px; }
+.ed-rail-foot { container-type: inline-size; }
+@container (max-width: 130px) { .ed-rail-foot .ui-btn span { display: none; } }
+
+.ed-rail.is-across { flex-direction: row; }
+.ed-rail.is-across .ed-rail-list { display: flex; align-items: center; gap: 2px; padding: 5px 12px; overflow: auto hidden; scrollbar-width: none; }
+.ed-rail.is-across .ed-rail-list::-webkit-scrollbar { display: none; }
+.ed-rail.is-across .ed-rail-item { padding: 5px; }
+.ed-rail.is-across .ed-rail-num { position: absolute; z-index: 1; left: 8px; bottom: 8px; flex-direction: row; align-items: center; width: auto; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--mount) 86%, transparent); color: var(--ink); font-size: 11px; line-height: 16px; }
+.ed-rail.is-across .ed-rail-num svg { width: 9px; height: 9px; }
+.ed-rail-add { display: grid; place-items: center; flex: none; align-self: stretch; margin: 5px; border: 1px dashed var(--line-strong); border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; }
+.ed-rail-add:hover { border-color: var(--blue); color: var(--blue); }
+
+.ui-popover.ed-layouts-pop { width: 288px; }
+.ed-layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 12px 10px; justify-items: center; }
+.ed-layouts button { display: grid; gap: 5px; justify-items: center; align-content: start; padding: 4px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); font-size: var(--fs-s); line-height: 1.35; cursor: pointer; }
+.ed-layouts .ed-pic { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
+.ed-layouts button:hover { color: var(--ink); }
+.ed-layouts button:hover .ed-pic { box-shadow: 0 0 0 2px var(--blue); }

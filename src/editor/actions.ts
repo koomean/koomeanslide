@@ -179,9 +179,11 @@ export function replaceSelection(next: SlideElement[]): void {
   const old = selectedElements().map(e => e.id);
   mutateSlide(slide => {
     const list = activeList(slide as Slide);
-    const top = list.reduce((at, e, i) => (old.includes(e.id) ? i : at), 0);
-    list.splice(top + 1, 0, ...next);
+    // The old elements go first: a new one may carry on under the id of an old one.
+    const top = list.reduce((at, e, i) => (old.includes(e.id) ? i : at), -1);
+    const at = list.slice(0, top + 1).filter(e => !old.includes(e.id)).length;
     for (let i = list.length - 1; i >= 0; i--) if (old.includes(list[i].id)) list.splice(i, 1);
+    list.splice(at, 0, ...next);
     if (next[0]) for (const a of slide.animations) if (a.target === old[0]) a.target = next[0].id;
     pruneAnimations(slide as Slide);
   }, { select: next.map(e => e.id) });

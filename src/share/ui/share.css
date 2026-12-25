@@ -1,0 +1,33 @@
+/* Share dialog. Prefix sh-. */
+.sh-sign, .sh-start, .sh-link, .sh-progress { display: grid; gap: 12px; }
+.sh-sign { justify-items: start; }
+.sh-google { min-height: 44px; color-scheme: light; }
+.sh-dev { display: flex; align-items: center; gap: 8px; }
+.sh-error { color: var(--danger); font-size: var(--fs-s); line-height: 1.45; }
+.sh-known { margin-bottom: 14px; overflow-wrap: anywhere; }
+.sh-known a, .sh-name a { color: var(--blue); }
+.sh-url { display: flex; gap: 8px; }
+.sh-url .ui-text { flex: 1; min-width: 0; }
+.sh-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-tools a { text-decoration: none; }
+.sh-qr { justify-self: center; width: min(220px, 60vw); border-radius: var(--r-m); }
+.sh-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 12px; border-radius: var(--r-m); background: var(--mount-2); color: var(--ink-2); }
+.sh-state p { flex: 1 1 200px; line-height: 1.45; }
+.sh-state.is-old { background: var(--blue-soft); color: var(--ink); }
+.sh-stop { justify-self: start; min-height: var(--control); padding: 0; border: 0; background: none; color: var(--danger); font-weight: 500; cursor: pointer; }
+.sh-stop:hover { text-decoration: underline; }
+.sh-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
+.sh-progress .ui-btn { justify-self: start; }
+.sh-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.sh-user { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: var(--fs-s); }
+.sh-user img { width: 26px; height: 26px; border-radius: 50%; }
+.sh-user button { min-height: var(--control); padding: 0 4px; border: 0; background: none; color: var(--ink-3); text-decoration: underline; cursor: pointer; }
+.sh-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.sh-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sh-thumb { flex: none; width: 72px; aspect-ratio: 16 / 9; border-radius: 4px; background: var(--mount-2); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.sh-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sh-name { display: grid; flex: 1; min-width: 0; line-height: 1.4; }
+.sh-name a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-name small { color: var(--ink-3); font-size: var(--fs-s); }
+@media (max-width: 480px) { .sh-url { flex-direction: column; } }
+.sh-open, .sh-open:visited { color: var(--ink); text-decoration: none; }

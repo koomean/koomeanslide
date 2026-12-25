@@ -1,0 +1,95 @@
+/* The editing canvas. Prefix cv-. Overlays are drawn in screen px above the slide. */
+/* Marks on the slide keep one blue: they lie on the slide's colours, which do not follow the appearance. */
+.cv-root { --cv-blue: #2563eb; position: absolute; inset: 0; overflow: hidden; background: var(--table); }
+.cv-stage { position: absolute; inset: 0; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.cv-stage.is-keyed:focus::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--blue); opacity: 0.55; pointer-events: none; }
+.cv-stage.is-dragging, .cv-stage.is-dragging * { cursor: var(--cv-drag) !important; }
+.cv-stage.is-dragging .cv-handles, .cv-stage.is-dragging .cv-adjusts { opacity: 0; }
+
+.cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.cv-world .ks-body, .cv-world .ks-hit { pointer-events: none; }
+.cv-dim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cv-dim path { fill: var(--table); fill-opacity: 0.68; }
+.cv-edge { position: absolute; left: 0; top: 0; pointer-events: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent), var(--shadow-2); }
+
+.cv-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cv-motion { pointer-events: visiblePainted; }
+
+/* selection */
+.cv-box { fill: none; stroke: var(--cv-blue); stroke-width: 1.5; }
+.cv-box.is-locked { stroke: var(--ink-3); stroke-dasharray: 5 4; }
+.cv-each { fill: none; stroke: var(--cv-blue); stroke-width: 1; opacity: 0.55; }
+.cv-group { fill: none; stroke: var(--cv-blue); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.8; }
+.cv-hover { fill: none; stroke: var(--cv-blue); stroke-width: 1.5; opacity: 0.65; }
+.cv-line { fill: none; stroke: var(--cv-blue); stroke-width: 1.5; }
+.cv-stem { fill: none; stroke: var(--cv-blue); stroke-width: 1; }
+.cv-knob, .cv-turn { fill: #ffffff; stroke: var(--cv-blue); stroke-width: 1.5; filter: drop-shadow(0 1px 1.5px rgb(22 35 58 / 0.28)); }
+.cv-hit { fill: transparent; stroke: none; pointer-events: all; }
+.cv-hit.is-cross { cursor: crosshair; }
+@media (hover: hover) { .cv-hit:hover { fill: color-mix(in srgb, var(--cv-blue) 16%, transparent); } .cv-crop .cv-hit:hover { fill: transparent; } }
+.cv-adjust { fill: #f5b82e; stroke: #ffffff; stroke-width: 1.5; filter: drop-shadow(0 1px 1.5px rgb(22 35 58 / 0.4)); }
+.cv-lock circle { fill: var(--mount); stroke: var(--line-strong); }
+.cv-lock rect { fill: var(--ink-2); }
+.cv-lock path { fill: none; stroke: var(--ink-2); stroke-width: 1.4; }
+
+/* guides */
+.cv-grid { fill: none; stroke: #7d8ba3; stroke-opacity: 0.32; stroke-width: 1; }
+.cv-guide-line { stroke: var(--keyframes); stroke-width: 1; opacity: 0.75; }
+.cv-guide-hit { stroke: transparent; stroke-width: 9; }
+.is-select .cv-guide-hit { pointer-events: stroke; }
+@media (hover: hover) { .cv-guide:hover .cv-guide-line { opacity: 1; stroke-width: 2; } }
+.cv-smart-line { stroke: var(--cv-blue); stroke-width: 1; }
+.cv-smart-gap { fill: none; stroke: var(--cv-blue); stroke-width: 1; }
+.cv-smart-point { fill: color-mix(in srgb, var(--cv-blue) 18%, transparent); stroke: var(--cv-blue); stroke-width: 1.5; }
+.cv-smart-tag { fill: var(--cv-blue); }
+.cv-smart-text { fill: #ffffff; font: 500 11px var(--font); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.cv-marquee { fill: color-mix(in srgb, var(--cv-blue) 10%, transparent); stroke: var(--cv-blue); stroke-width: 1; }
+
+.cv-readout { position: absolute; left: 0; top: 0; z-index: 3; padding: 2px 8px; border-radius: var(--r-s); background: var(--ink); color: var(--mount); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none; }
+.cv-readout.is-touch { padding: 5px 12px; font-size: 14px; }
+
+/* drawing tools */
+.cv-path { fill: none; stroke: var(--cv-blue); stroke-width: 1.5; }
+.cv-path-back { fill: none; stroke: #ffffff; stroke-width: 3.5; stroke-opacity: 0.75; }
+.cv-path.is-ahead { stroke-dasharray: 4 4; }
+.cv-node { fill: #ffffff; stroke: var(--cv-blue); stroke-width: 1.5; }
+.cv-node.is-picked { fill: var(--cv-blue); stroke: #ffffff; }
+.cv-bend { fill: var(--cv-blue); stroke: #ffffff; stroke-width: 1; }
+.cv-tip { fill: var(--cv-blue); }
+.cv-ink { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* cropping */
+.cv-shade { fill: var(--table); fill-opacity: 0.62; pointer-events: all; }
+.cv-crop-area { fill: transparent; pointer-events: all; cursor: grab; }
+.cv-picture-edge { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 4; }
+.cv-thirds { fill: none; stroke: #ffffff; stroke-width: 1; opacity: 0; }
+.is-dragging .cv-thirds { opacity: 0.7; }
+.cv-bracket { fill: none; stroke: var(--cv-blue); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* text */
+.cv-text { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.cv-text-area { position: absolute; display: flex; flex-direction: column; transform-origin: 0 0; }
+.cv-text-host { flex: none; min-width: 0; pointer-events: auto; cursor: text; }
+.cv-text-area.is-nowrap { align-items: stretch; }
+.cv-prose { outline: none; white-space: break-spaces; overflow-wrap: break-word; word-break: normal; line-break: auto; tab-size: 2; user-select: text; -webkit-user-select: text; font-kerning: normal; font-variant-ligatures: normal; text-rendering: geometricPrecision; -webkit-text-size-adjust: none; }
+.is-nowrap .cv-prose { white-space: pre; overflow-wrap: normal; }
+.cv-prose p { margin: 0; position: relative; min-height: calc(var(--lh) * 1em); }
+.cv-prose .cv-bullet::before { content: attr(data-bullet); position: absolute; margin-left: calc(var(--hang) * -1); font: var(--b-style) var(--b-weight) var(--b-size) / var(--lh) var(--b-font); color: var(--b-color); pointer-events: none; }
+.cv-prose .cv-bullet.is-faint::before { opacity: 0.45; }
+.cv-prose .cv-held { background: color-mix(in srgb, var(--blue) 28%, transparent); }
+.cv-flat { position: absolute; z-index: 4; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--mount); box-shadow: var(--shadow-2); max-height: 40%; overflow: auto; cursor: text; touch-action: pan-y; }
+
+/* bars */
+.cv-bar, .cv-touchbar { position: absolute; z-index: 5; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--mount); box-shadow: var(--shadow-2); }
+.cv-bar { left: 50%; top: 8px; max-width: calc(100% - 16px); padding: 6px 8px; transform: translateX(-50%); white-space: nowrap; }
+.cv-touchbar { gap: 0; padding: 3px 4px; }
+.cv-hint { padding: 3px 8px; color: var(--ink-2); font-size: var(--fs-s); }
+.cv-zoom { display: flex; align-items: center; gap: 10px; padding: 0 6px 0 8px; color: var(--ink-2); font-size: var(--fs-s); }
+.cv-zoom input { width: min(180px, 34vw); accent-color: var(--blue); }
+.cv-widths { display: flex; }
+.cv-widths button { display: grid; place-items: center; width: var(--control); height: var(--control); border: 0; border-radius: var(--r-s); background: none; cursor: pointer; }
+.cv-widths i { display: block; width: 18px; border-radius: 9px; background: var(--ink-2); }
+.cv-widths button:hover { background: var(--mount-2); }
+.cv-widths button[aria-checked='true'] { background: var(--blue-soft); }
+.cv-widths button[aria-checked='true'] i { background: var(--blue); }
+@media (max-width: 720px) { .cv-widths button { width: 36px; } }

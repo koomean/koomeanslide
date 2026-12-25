@@ -1,0 +1,56 @@
+/* Frame of the editor page. Prefix ed-. */
+.ed-root { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; background: var(--table); }
+.ed-main { display: flex; position: relative; min-width: 0; min-height: 0; }
+.ed-center { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ed-canvas { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+
+.ed-strip { display: flex; flex-direction: column; flex: none; gap: 2px; width: 76px; padding: 8px 5px; border-right: 1px solid var(--line); background: var(--mount); overflow-y: auto; scrollbar-width: none; }
+.ed-strip::-webkit-scrollbar { display: none; }
+.ed-strip button { display: grid; justify-items: center; gap: 3px; flex: none; padding: 7px 0 6px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); font-size: 11px; line-height: 1.25; cursor: pointer; }
+.ed-strip button span { max-width: 66px; text-align: center; }
+.ed-strip button:hover { background: var(--mount-2); color: var(--ink); }
+.ed-strip button[aria-pressed='true'] { background: var(--blue-soft); color: var(--blue); }
+.ed-strip hr { flex: none; width: 36px; height: 1px; margin: 4px auto; border: 0; background: var(--line); }
+
+.ed-rail-slot, .ed-insert-slot, .ed-inspector-slot { position: relative; flex: none; min-height: 0; background: var(--mount); }
+.ed-rail-slot, .ed-insert-slot { border-right: 1px solid var(--line); }
+.ed-inspector-slot { border-left: 1px solid var(--line); }
+.is-compact .ed-insert-slot, .is-compact .ed-inspector-slot { position: absolute; z-index: var(--z-panel); top: 0; bottom: 0; box-shadow: var(--shadow-2); }
+.is-compact .ed-insert-slot { left: 76px; transition: opacity 120ms; }
+.ed-dragging .is-compact .ed-insert-slot { opacity: 0; }
+.is-compact .ed-inspector-slot { right: 0; }
+
+.ed-splitter { position: absolute; z-index: 2; touch-action: none; outline: none; }
+.ed-splitter::after { content: ''; position: absolute; background: var(--blue); opacity: 0; transition: opacity 120ms; }
+.ed-splitter:hover::after, .ed-splitter:active::after, .ed-splitter:focus-visible::after { opacity: 1; }
+.ed-splitter.is-left, .ed-splitter.is-right { top: 0; bottom: 0; width: 9px; cursor: col-resize; }
+.ed-splitter.is-left { right: -5px; } .ed-splitter.is-right { left: -5px; }
+.ed-splitter.is-left::after, .ed-splitter.is-right::after { top: 0; bottom: 0; left: 3px; width: 2px; }
+.ed-splitter.is-below { left: 0; right: 0; top: -5px; height: 9px; cursor: row-resize; }
+.ed-splitter.is-below::after { left: 0; right: 0; top: 3px; height: 2px; }
+@media (pointer: coarse) {
+  .ed-splitter.is-left, .ed-splitter.is-right { width: 17px; } .ed-splitter.is-left { right: -9px; } .ed-splitter.is-right { left: -9px; }
+  .ed-splitter.is-left::after, .ed-splitter.is-right::after { left: 7px; }
+  .ed-splitter.is-below { top: -10px; height: 18px; } .ed-splitter.is-below::after { top: 8px; }
+}
+
+.ed-dock { position: relative; display: flex; flex: none; flex-direction: column; border-top: 1px solid var(--line); background: var(--mount); }
+.ed-dock-head { display: flex; align-items: center; flex: none; gap: 2px; padding: 0 6px; }
+.ed-dock-head > button:not(.ui-icon-btn) { height: calc(var(--control) - 2px); padding: 0 10px; border: 0; background: none; color: var(--ink-2); font-weight: 500; cursor: pointer; }
+.ed-dock-head > button:not(.ui-icon-btn):hover { color: var(--ink); }
+.ed-dock-head > button[aria-expanded='true']:not(.ui-icon-btn) { color: var(--blue); font-weight: 600; }
+.ed-dock-count { margin-left: auto; padding: 0 8px; color: var(--ink-3); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+.ed-dock-body { flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+
+.ed-notes { display: flex; height: 100%; }
+.ed-notes textarea { flex: 1; min-width: 0; padding: 12px 18px; border: 0; background: var(--mount); font-size: 15px; line-height: 1.65; resize: none; outline: none; }
+.ed-notes textarea::placeholder { color: var(--ink-3); }
+
+.ed-mini { display: block; position: relative; overflow: hidden; pointer-events: none; }
+.ed-mini > span { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ed-wait { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
+.ed-wait .ui-empty { max-width: 440px; }
+@media (pointer: coarse) {
+  .ed-dock-head > button:not(.ui-icon-btn) { height: var(--control); }
+  .ed-dock-head > .ui-icon-btn { width: var(--control); height: var(--control); }
+}

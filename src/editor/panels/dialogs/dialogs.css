@@ -1,0 +1,50 @@
+.ed-dialog-h { margin: 16px 0 6px; font-size: var(--fs-m); }
+.ed-below { margin-top: 6px; }
+.ed-problem { margin-top: 10px; padding: 9px 12px; border-radius: var(--r-s); background: var(--danger-soft); color: var(--danger); }
+.ed-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.ed-sizes button { display: grid; justify-items: center; gap: 1px; padding: 10px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-m); background: none; cursor: pointer; }
+.ed-sizes button:hover { border-color: var(--line-strong); }
+.ed-sizes button[aria-checked='true'] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.ed-sizes b { font-weight: 500; font-size: var(--fs-s); }
+.ed-sizes small { color: var(--ink-3); font-size: var(--fs-s); }
+.ed-sizes-box { display: grid; place-items: center; height: 52px; }
+.ed-sizes-box i { border: 1.5px solid var(--ink-3); border-radius: 3px; background: var(--mount-2); }
+.ed-sizes button[aria-checked='true'] i { border-color: var(--blue); background: var(--blue-soft); }
+.ed-size-custom { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ed-size-custom .ui-number { flex: 1 1 130px; }
+
+.ed-versions { display: grid; margin: 0; padding: 0; list-style: none; }
+.ed-versions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.ed-versions li:first-child { border-top: 0; }
+.ed-versions span { min-width: 0; }
+.ed-versions b { display: block; font-weight: 500; }
+.ed-versions small { display: block; overflow: hidden; color: var(--ink-3); font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
+
+.ed-drop { display: grid; place-items: center; align-content: center; gap: 4px; width: 100%; min-height: 172px; padding: 20px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-m); background: var(--mount-2); color: var(--ink-2); text-align: center; }
+button.ed-drop { cursor: pointer; }
+button.ed-drop:hover { border-color: var(--blue); color: var(--blue); }
+.ed-drop b { font-weight: 500; color: var(--ink); }
+.ed-drop small { color: var(--ink-3); font-size: var(--fs-s); }
+.ed-import-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin-bottom: 10px; }
+.ed-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; justify-items: center; }
+.ed-pick button { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }
+.ed-pick-pic { display: block; border-radius: 4px; overflow: hidden; background: var(--mount-2); box-shadow: 0 0 0 1px var(--line); opacity: 0.6; }
+.ed-pick button[aria-checked='true'] .ed-pick-pic { box-shadow: 0 0 0 2px var(--blue); opacity: 1; }
+.ed-pick i { position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: var(--on-blue); }
+.ed-pick small { color: var(--ink-3); font-size: var(--fs-s); }
+
+.ed-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 4px 28px; }
+.ed-keys section { break-inside: avoid; }
+.ed-keys h3 { margin: 10px 0 4px; font-size: var(--fs-m); }
+.ed-keys dl { margin: 0; }
+.ed-keys dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.ed-keys dt { color: var(--ink-2); }
+.ed-keys dd { flex: none; margin: 0; }
+.ed-keys kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--mount-2); font: inherit; font-size: var(--fs-s); text-align: center; }
+
+/* Export dialog. Prefix ex-. */
+.ex-form { display: grid; gap: 10px; }
+.ex-form h3 { margin-top: 6px; font-size: var(--fs-m); }
+.ex-form progress { width: 100%; height: 8px; accent-color: var(--blue); }
+.ex-range { width: 100%; }
+.ex-error { margin-top: 5px; color: var(--danger); font-size: var(--fs-s); line-height: 1.45; }

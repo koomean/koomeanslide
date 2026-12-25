@@ -28,7 +28,7 @@
 .ui-segmented-block { display: flex; width: 100%; }
 .ui-segment { display: inline-grid; place-items: center; flex: 1; min-width: 30px; height: calc(var(--control) - 4px); padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: var(--fs-s); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .ui-segment:hover { color: var(--ink); }
-.ui-segment[data-state='on'] { background: var(--mount); color: var(--ink); box-shadow: var(--shadow-1); }
+.ui-segment[data-state='on'], .ui-segment[aria-checked='true'] { background: var(--mount); color: var(--ink); box-shadow: var(--shadow-1); }
 
 .ui-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--control); cursor: pointer; }
 .ui-switch-row.is-disabled { opacity: 0.5; cursor: default; }

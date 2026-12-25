@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { makeDeck, makeSlide, makeText, makeTextElement, presetShape } from '../src/model/factory';
+import type { Paragraph, SlideElement } from '../src/model/types';
+import { currentSlide, mutateElements, openDeck, select, undo, useEditor } from '../src/editor/store';
+import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, toggleTextStyle } from '../src/editor/canvas/textCommands';
+import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/paste';
+import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
+import { collapseHistory, lastEntry } from '../src/editor/canvas/text/session';
+import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
+import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
+import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
+
+const base = makeText('x').style;
+const start = (...elements: SlideElement[]) => { openDeck(makeDeck({ slides: [makeSlide({ elements })] })); };
+const el = (id: string) => currentSlide()!.elements.find(e => e.id === id)!;
+const body = (id: string) => { const e = el(id); if (!('text' in e) || !e.text) throw new Error('no text'); return e.text; };
+
+describe('text and editor document', () => {
+  it('go back and forth without a change', () => {
+    const paragraphs: Paragraph[] = [
+      { ...makeText('a').paragraphs[0], runs: [{ text: 'Plain ' }, { text: 'หนา', style: { weight: 700, color: '@accent' } }, { text: ' soft\vbreak', style: { italic: true, letterSpacing: 2 } }], align: 'center', level: 1, bullet: { type: 'char', char: '•' } },
+      { ...makeText('').paragraphs[0], runs: [], spaceBefore: 12 },
+    ];
+    const back = paragraphsFrom(docFrom(paragraphs));
+    expect(back[0]).toMatchObject(paragraphs[0]);
+    expect(back[1].spaceBefore).toBe(12);
+    expect(isBlank(back)).toBe(false);
+  });
+  it('keeps only what differs from the box on a run', () => {
+    expect(mergeStyle({ weight: 700 }, { weight: base.weight, italic: true }, base)).toEqual({ italic: true });
+  });
+});
+
+describe('pasted text', () => {
+  it('keeps simple formatting and drops the rest', () => {
+    const p = htmlToParagraphs('<h1 style="position:fixed">Title</h1><p onclick="x()">a <b>b</b> <span style="font-style:italic">c</span><script>alert(1)</script><img src=x onerror=alert(1)></p><ol><li>one<ul><li>two</li></ul></li></ol>');
+    const text = p.map(x => x.runs.map(r => r.text).join('')), all = JSON.stringify(p);
+    expect(text).toEqual(['Title', 'a b c', 'one', 'two']);
+    expect(p[1].runs.find(r => r.text === 'b')?.style?.weight).toBeGreaterThanOrEqual(600);
+    expect(p[2].bullet).toMatchObject({ type: 'number' });
+    expect(p[3].level).toBe(1);
+    expect(all).not.toMatch(/alert|onclick|fixed/);
+  });
+  it('makes a paragraph of each line', () => expect(textToParagraphs('one\r\nสอง\n').map(p => p.runs[0]?.text ?? '')[1]).toBe('สอง'));
+});
+
+describe('formatting whole elements', () => {
+  beforeEach(() => {
+    const a = makeTextElement({ ...makeText('One two', { size: 24 }), paragraphs: [{ ...makeText('').paragraphs[0], runs: [{ text: 'One ' }, { text: 'two', style: { size: 40, italic: true } }] }] }, 0, 0, 300, 50, { id: 'a' });
+    start(a, presetShape('rect', 0, 100, 100, 100, { id: 'b' }));
+  });
+  it('sets the base style and clears the same keys from the runs', () => {
+    select(['a']);
+    expect(readFormat()?.style).not.toHaveProperty('size');
+    applyTextStyle({ size: 30 });
+    expect(body('a').style.size).toBe(30);
+    expect(body('a').paragraphs[0].runs.map(r => r.style?.size)).toEqual([undefined, undefined]);
+    expect(body('a').paragraphs[0].runs.at(-1)?.style?.italic).toBe(true);
+    expect(readFormat()?.style.size).toBe(30);
+  });
+  it('gives a shape without text a body', () => {
+    select(['b']);
+    toggleTextStyle('bold');
+    expect(body('b').style.weight).toBeGreaterThanOrEqual(600);
+  });
+  it('sets paragraphs of every selected element in one step', () => {
+    select(['a', 'b']);
+    const n = useEditor.getState().past.length;
+    applyParagraph({ align: 'right' });
+    expect([body('a').paragraphs[0].align, body('b').paragraphs[0].align]).toEqual(['right', 'right']);
+    expect(useEditor.getState().past.length).toBe(n + 1);
+  });
+  it('switches to stretching without moving a letter', () => {
+    select(['a']);
+    const { x, y, w } = el('a');
+    setTextFit('stretch');
+    expect(body('a').fit).toBe('stretch');
+    expect(el('a')).toMatchObject({ x, y });
+    expect(el('a').w).toBeLessThan(w);   // the box closes around the words, so their scale starts at 1
+  });
+  it('steps through the usual sizes', () => {
+    expect(nextSize(24, 1)).toBeGreaterThan(24);
+    expect(nextSize(nextSize(24, 1), -1)).toBeCloseTo(24, 0);
+  });
+});
+
+describe('undo', () => {
+  it('joins the steps of one edit and leaves earlier ones', () => {
+    start(presetShape('rect', 0, 0, 100, 100, { id: 'r' }));
+    mutateElements(['r'], e => { e.x = 5; }, { key: 'one' });
+    const since = lastEntry();
+    mutateElements(['r'], e => { e.x = 10; }, { key: 'typing-a' });
+    mutateElements(['r'], e => { e.y = 10; }, { key: 'typing-b' });
+    collapseHistory(since, e => !!e.key?.startsWith('typing'));
+    expect(useEditor.getState().past).toHaveLength(2);
+    undo();
+    expect(el('r')).toMatchObject({ x: 5, y: 0 });
+    undo();
+    expect(el('r').x).toBe(0);
+  });
+});
+
+describe('clipboard', () => {
+  const transfer = () => { const map = new Map<string, string>(); return { map, setData: (k: string, v: string) => void map.set(k, v), getData: (k: string) => map.get(k) ?? '', files: [] as unknown as FileList }; };
+  beforeEach(() => { start(presetShape('rect', 10, 10, 100, 100, { id: 'r', text: makeText('Words <b>') }), presetShape('star', 200, 10, 100, 100, { id: 's' })); select(['r', 's']); });
+  it('carries elements by type and inside html', async () => {
+    for (const type of [CLIP_TYPE, 'text/html']) {
+      const data = transfer(), only = transfer();
+      expect(writeClip(data as unknown as DataTransfer)).toBe(true);
+      only.map.set(type, data.map.get(type)!);
+      const n = currentSlide()!.elements.length;
+      await pasteData(only);
+      expect(currentSlide()!.elements).toHaveLength(n + 2);
+      expect(new Set(currentSlide()!.elements.map(e => e.id)).size).toBe(n + 2);
+      expect(data.map.get('text/plain')).toBe('Words <b>');
+    }
+  });
+  it('accepts nothing the deck format does not allow', () => {
+    expect(readClip('no json')).toBeNull();
+    expect(readClip('{"elements":"x"}')).toBeNull();
+    expect(readClip('null')).toBeNull();
+    const clip = readClip(JSON.stringify({ elements: [{ ...presetShape('rect', 0, 0, 10, 10), x: 'far', evil: 1, link: { type: 'url', url: 'javascript:alert(1)' } }] }));
+    expect(JSON.stringify(clip)).not.toMatch(/evil|javascript/);
+    expect(clip === null || Number.isFinite(clip.elements[0].x)).toBe(true);
+  });
+});
+
+describe('keys', () => {
+  const key = (k: string, o: Partial<KeyboardEventInit> = {}) => new KeyboardEvent('keydown', { key: k, code: /^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : k, ...o });
+  it('lists every shortcut with a name in both languages, once', () => {
+    for (const s of SHORTCUTS) expect([s.keys, s.mac, s.label.en, s.label.th, s.group.en, s.group.th].every(Boolean), s.label.en).toBe(true);
+    expect(new Set(SHORTCUTS.map(s => s.label.en)).size).toBe(SHORTCUTS.length);
+  });
+  it('reads the key and not the letter, for Thai keyboards', () => {
+    expect(letterOf({ key: 'แ', code: 'KeyC' })).toBe('c');
+    expect(letterOf({ key: 'z', code: 'KeyY' })).toBe('z');
+  });
+  it('nudges, cycles, deletes and undoes', () => {
+    start(presetShape('rect', 0, 0, 10, 10, { id: 'a' }), presetShape('rect', 50, 0, 10, 10, { id: 'b' }), presetShape('rect', 90, 0, 10, 10, { id: 'c', locked: true }));
+    runKey(key('Tab'), true);
+    runKey(key('Tab'), true);
+    expect(useEditor.getState().selection).toEqual(['b']);
+    runKey(key('ArrowRight', { shiftKey: true }), true);
+    runKey(key('ArrowDown'), true);
+    expect(el('b')).toMatchObject({ x: 60, y: 1 });
+    runKey(key('Delete'), true);
+    expect(currentSlide()!.elements).toHaveLength(2);
+    runKey(key('z', { ctrlKey: true }), true);
+    expect(currentSlide()!.elements).toHaveLength(3);
+    expect(runKey(key('F5'), true)).toBe(false);
+  });
+  it('picks tools by letter only when nothing is selected', () => {
+    start(presetShape('rect', 0, 0, 10, 10, { id: 'a' }));
+    runKey(key('r'), true);
+    expect(useEditor.getState().tool.id).toBe('shape');
+    runKey(key('Escape'), true);
+    expect(useEditor.getState().tool.id).toBe('select');
+  });
+});

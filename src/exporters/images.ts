@@ -7,7 +7,7 @@ import { usedAssets } from '../model/validate';
 export interface RenderOptions { scale: number; format: 'png' | 'jpeg'; quality?: number }
 
 /** Data URLs are kept between slides of one export, because decks reuse pictures and fonts. */
-export interface RenderCache { assets: Map<Id, Promise<string>>; fontCss?: Promise<string> }
+export interface RenderCache { assets: Map<Id, Promise<string>>; fontCss?: Promise<string>; fontsReady?: boolean }
 export const createCache = (): RenderCache => ({ assets: new Map() });
 
 /** Pictures larger than this many pixels fail on phones, so the scale is reduced to fit. */
@@ -42,16 +42,19 @@ export async function renderCanvas(deck: Deck, index: number, wanted: number, ca
   // react-dom/server is only needed here, so it stays out of the main bundle.
   const { glassRegions, renderSlideSvg } = await import('../render/staticSvg');
   const assetHref = (id: Id) => hrefs.get(id);
-  const paint = (from: number, to: number) =>
-    drawSvg(ctx, renderSlideSvg(slide, deck, { assetHref, css: fontCss, background: from === 0, range: [from, to] }), canvas.width, canvas.height);
+  let drawn = -1; // nothing yet, not even the background
+  const paintUpTo = async (to: number) => {
+    if (to <= drawn) return;
+    const svg = renderSlideSvg(slide, deck, { assetHref, css: fontCss, background: drawn < 0, range: [Math.max(0, drawn), to] });
+    drawn = to;
+    await drawSvg(ctx, svg, canvas.width, canvas.height, cache);
+  };
   // Glass blurs whatever lies under it, which SVG cannot do. The slide is drawn up to each glass element, then the canvas is blurred inside it.
-  let drawn = 0;
   for (const region of glassRegions(slide)) {
-    if (region.index > drawn || drawn === 0) await paint(drawn, region.index);
-    drawn = region.index;
+    await paintUpTo(region.index);
     blurInside(ctx, region, scale);
   }
-  await paint(drawn, slide.elements.length);
+  await paintUpTo(slide.elements.length);
   return canvas;
 }
 
@@ -71,18 +74,26 @@ function blurInside(ctx: CanvasRenderingContext2D, region: GlassRegion, scale: n
   ctx.restore();
 }
 
-async function drawSvg(ctx: CanvasRenderingContext2D, svg: string, w: number, h: number): Promise<void> {
+const SAFARI = typeof navigator !== 'undefined' && /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+/**
+ * A browser draws an SVG picture before the fonts inside it are unpacked, which leaves the text out or in another font.
+ * So the picture is first drawn on a canvas nobody sees. Chrome needs that once for a set of fonts, Safari for every picture.
+ */
+async function drawSvg(ctx: CanvasRenderingContext2D, svg: string, w: number, h: number, cache: RenderCache): Promise<void> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = new Image(w, h);
     img.src = url;
     await img.decode();
-    ctx.drawImage(img, 0, 0, w, h);
-    // Safari decodes fonts and pictures inside an SVG after the first draw, so it is drawn again once they are ready.
-    if (/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) {
-      await new Promise(r => setTimeout(r, 120));
-      ctx.drawImage(img, 0, 0, w, h);
+    if (SAFARI || !cache.fontsReady) {
+      const trial = document.createElement('canvas');
+      trial.width = Math.min(w, 640); trial.height = Math.min(h, 640);
+      trial.getContext('2d')!.drawImage(img, 0, 0, trial.width, trial.height);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      cache.fontsReady = true;
     }
+    ctx.drawImage(img, 0, 0, w, h);
   } finally {
     URL.revokeObjectURL(url);
   }

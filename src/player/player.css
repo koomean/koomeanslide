@@ -1,0 +1,69 @@
+/* Playing slides. Everything on screen during a show starts with pl-. */
+.pl-box { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
+.pl-stage { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; background: #000; isolation: isolate; }
+.pl-layer, .pl-side, .pl-back, .pl-cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.pl-layer { pointer-events: none; }
+.pl-side { backface-visibility: hidden; }
+/* The elements of a morph lie over two backgrounds and have none themselves. */
+.pl-back.ks-slide { position: absolute; overflow: visible; isolation: auto; background: none; }
+.pl-cover { z-index: 5; pointer-events: none; }
+.pl-wait { position: fixed; inset: 0; background: #000; }
+.pl-ink { position: absolute; left: 0; top: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; }
+
+/* the whole window */
+.pl-show { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #000; color: #f2f5fa; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pl-show.is-idle { cursor: none; }
+/* over something that a click does something with */
+.pl-show.is-hot:not(.is-idle) .ks-body { cursor: pointer; }
+.pl-show.has-pen, .pl-show.has-highlighter { cursor: crosshair; }
+.pl-show.has-laser { cursor: none; }
+.pl-show.has-pen .ks-body, .pl-show.has-highlighter .ks-body, .pl-show.has-laser .ks-body, .pl-show.is-idle .ks-body { cursor: inherit; }
+.pl-blank { position: absolute; inset: 0; z-index: 7; }
+.pl-blank.is-black { background: #000; }
+.pl-blank.is-white { background: #fff; }
+.pl-end { display: grid; place-content: center; justify-items: center; gap: 6px; color: #93a1b8; text-align: center; }
+.pl-end p { color: #edf2fa; font-size: 20px; }
+
+/* dark glass that reads on any slide */
+.pl-controls, .pl-hint, .pl-digits { position: absolute; z-index: 9; left: 50%; border-radius: 12px; background: rgb(20 28 42 / 0.88); color: #edf2fa; box-shadow: 0 6px 24px rgb(0 0 0 / 0.32), inset 0 0 0 1px rgb(255 255 255 / 0.09); transform: translateX(-50%); }
+.pl-controls { bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: center; max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); padding: 4px; opacity: 0; transition: opacity 160ms; cursor: default; }
+.pl-controls.is-visible { opacity: 1; }
+.pl-controls:not(.is-visible) { pointer-events: none; }
+.pl-controls > i { flex: none; width: 1px; height: 22px; margin: 0 4px; background: rgb(255 255 255 / 0.16); }
+.pl-btn { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
+.pl-btn:hover { background: rgb(255 255 255 / 0.12); }
+.pl-btn:focus-visible { outline: 2px solid #9dbaff; outline-offset: -2px; }
+.pl-btn:disabled { opacity: 0.35; cursor: default; background: none; }
+.pl-btn.is-on { background: #edf2fa; color: #16233a; }
+.pl-count { width: auto; min-width: 62px; padding: 0 8px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pl-colors { display: flex; flex: none; gap: 2px; padding: 0 4px; }
+.pl-colors button { display: grid; place-items: center; width: 28px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pl-colors button::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4); }
+.pl-colors button.is-on::before { box-shadow: 0 0 0 2px #141c2a, 0 0 0 4px #edf2fa; }
+.pl-colors button:focus-visible { outline: 2px solid #9dbaff; outline-offset: -3px; border-radius: 8px; }
+.pl-hint { top: calc(18px + env(safe-area-inset-top)); width: max-content; max-width: calc(100vw - 32px); padding: 9px 16px; pointer-events: none; animation: ui-fade 200ms; }
+.pl-digits { bottom: calc(74px + env(safe-area-inset-bottom)); padding: 9px 16px; font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) {
+  .pl-controls > i { display: none; }
+  .pl-controls:has(.pl-colors) { flex-wrap: wrap; justify-content: center; width: max-content; }
+  .pl-colors { order: -1; flex-basis: 100%; justify-content: center; }
+  .pl-count { min-width: 54px; padding: 0 4px; }
+}
+
+/* all slides */
+.pl-grid { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; background: #161f2e; color: #edf2fa; touch-action: auto; cursor: default; }
+.pl-grid header { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 6px 22px; }
+.pl-grid h2 { font-size: 17px; }
+.pl-grid-list { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 44%), 1fr)); align-content: start; gap: 16px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 22px calc(28px + env(safe-area-inset-bottom)); }
+.pl-grid-item { display: grid; gap: 5px; padding: 0; border: 0; background: none; color: #b7c3d6; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.pl-grid-item span { display: flex; align-items: center; gap: 6px; }
+.pl-grid-item .pl-lazy { border-radius: 4px; overflow: hidden; background: #243146; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
+.pl-grid-item:hover .pl-lazy { box-shadow: 0 0 0 2px #93a1b8; }
+.pl-grid-item.is-current { color: #edf2fa; font-weight: 600; }
+.pl-grid-item.is-current .pl-lazy { box-shadow: 0 0 0 3px #6f97ff; }
+.pl-grid-item.is-hidden .pl-lazy { opacity: 0.45; }
+.pl-grid-item:focus-visible { outline: none; }
+.pl-grid-item:focus-visible .pl-lazy { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Nothing the app has to say may cover a slide that is being shown. */
+body:has(.pl-show) .ui-toasts { display: none; }

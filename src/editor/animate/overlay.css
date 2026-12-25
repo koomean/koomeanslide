@@ -1,0 +1,27 @@
+/* Motion paths and recording on the canvas. Widths are set in slide units by the components.
+   A slide keeps its colours when the editor turns dark, and so does what is drawn on it. */
+.an-overlay { --enter: #1a8f6a; --exit: #d0453c; --path: #245beb; --emphasis: #c07d00; --danger: #c43a31; position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.an-overlay .an-path { fill: none; stroke: var(--path); stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.an-overlay .is-picked .an-path, .an-overlay .an-path.is-drawing { opacity: 1; }
+.an-path-hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: pointer; }
+.an-path-hit.is-line { cursor: move; }
+.an-ghost { fill: color-mix(in srgb, var(--path) 13%, transparent); stroke: color-mix(in srgb, var(--path) 55%, transparent); }
+.an-overlay .an-start { fill: var(--enter); stroke: #fff; }
+.an-overlay .an-end { fill: var(--exit); stroke: #fff; }
+.an-start.is-near { stroke: var(--path); }
+.an-node, .an-handle, .an-grip { pointer-events: all; cursor: move; touch-action: none; }
+.an-node > rect, .an-node > circle:not(.an-touch, .an-start, .an-end), .an-handle > circle:not(.an-touch) { fill: #fff; stroke: var(--path); }
+.an-node.is-active > rect, .an-node.is-active > circle:not(.an-touch, .an-start, .an-end) { fill: var(--path); stroke: #fff; }
+.an-node.is-active > .an-start, .an-node.is-active > .an-end { stroke: var(--path); }
+.an-touch { fill: transparent; stroke: none; }
+.an-arm { fill: none; stroke: var(--path); opacity: 0.7; }
+.an-sheet { fill: transparent; pointer-events: all; cursor: crosshair; touch-action: none; }
+.an-hovered { fill: none; stroke: var(--emphasis); }
+
+.an-rec-area { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
+.an-rec-box { fill: none; stroke: var(--danger); }
+.an-grip > rect, .an-grip > circle:not(.an-touch) { fill: #fff; stroke: var(--danger); }
+
+.an-tip { position: fixed; z-index: var(--z-panel); left: 50%; top: calc(64px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 20px); padding: 5px 6px 5px 14px; border-radius: var(--r-m); background: var(--mount); box-shadow: var(--shadow-2); transform: translateX(-50%); }
+.an-tip > span { padding-right: 6px; font-size: var(--fs-s); line-height: 1.4; }
+.an-tip > .ui-btn { flex: none; }

@@ -1,0 +1,10 @@
+.hm-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.hm-template { display: block; width: 100%; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); text-align: start; cursor: pointer; }
+.hm-template .hm-mount { grid-template-rows: 13px auto minmax(44px, 1fr); aspect-ratio: 1 / 0.82; }
+.hm-template .hm-mount-top { display: none; }
+.hm-template .hm-mount-film { grid-row: 2; }
+.hm-template .hm-mount-lip { grid-row: 3; }
+.hm-template-name { display: -webkit-box; overflow: hidden; font-size: var(--fs-s); line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hm-template-cover { pointer-events: none; animation: hm-cover 260ms; }
+@keyframes hm-cover { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hm-template-cover { animation: none; } }
