@@ -59,7 +59,7 @@ function Body({ deck, onClose }: { deck: Deck; onClose(): void }) {
 
   const busy = progress !== null;
   const notes: Record<Format, string> = {
-    pdf: t('Good for printing and sending. Links to web pages still work.', 'เหมาะสำหรับพิมพ์และส่งต่อ ลิงก์ไปเว็บยังกดได้'),
+    pdf: t('Good for printing and sending. Text can be searched and copied, and links to web pages still work.', 'เหมาะสำหรับพิมพ์และส่งต่อ ค้นหาและคัดลอกข้อความได้ และลิงก์ไปเว็บยังกดได้'),
     jpg: t('Small picture files, good for chats and posts.', 'ไฟล์รูปขนาดเล็ก เหมาะกับแชตและโพสต์'),
     png: t('Sharp pictures without loss, but larger files.', 'รูปคมชัดไม่เสียคุณภาพ แต่ไฟล์ใหญ่กว่า'),
     kslide: t('The whole deck with animations, pictures and fonts. Open it here again on any device.', 'งานทั้งหมดพร้อมแอนิเมชัน รูป และฟอนต์ เปิดแก้ไขที่นี่ได้จากทุกเครื่อง'),

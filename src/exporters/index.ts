@@ -1,7 +1,10 @@
 import { zipSync } from 'fflate';
-import type { Deck } from '../model/types';
+import type { Deck, Id, Rect, Slide } from '../model/types';
+import { elementBounds, walk } from '../model/transform';
 import { keySlide } from '../player/keySlide';
 import { createCache, renderSlide, renderThumb, type RenderOptions } from './images';
+import { PdfWriter } from './pdf';
+import { textLines } from './textLayer';
 
 export { renderSlide, renderThumb };
 export type { RenderOptions };
@@ -31,26 +34,23 @@ export async function exportImages(deck: Deck, indexes: number[], options: Expor
   return single ?? new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
 }
 
+/** One page for each slide: its picture, and over it the same text, which can be selected and found but not seen. */
 export async function exportPdf(deck: Deck, indexes: number[], options: ExportOptions): Promise<Blob> {
-  const { jsPDF } = await import('jspdf');
-  const { w, h } = deck.size;
-  // 96 slide pixels are one inch, so a 1280 px slide becomes PowerPoint's 13.33 in page.
-  const size: [number, number] = [w * 0.75, h * 0.75];
-  const orientation = w >= h ? 'landscape' : 'portrait';
-  const pdf = new jsPDF({ unit: 'pt', format: size, orientation, compress: true });
-  pdf.setProperties({ title: deck.title, creator: 'Koo Mean Slide' });
-  await each(deck, indexes, options, async (blob, index, order) => {
-    if (order) pdf.addPage(size, orientation);
-    pdf.addImage(new Uint8Array(await blob.arrayBuffer()), options.format === 'png' ? 'PNG' : 'JPEG', 0, 0, size[0], size[1], undefined, 'FAST');
-    addLinks(pdf, deck, index);
+  const pdf = new PdfWriter(deck.size, deck.title);
+  await each(deck, indexes, { ...options, format: 'jpeg' }, async (blob, index) => {
+    const slide = keySlide(deck, deck.slides[index]);
+    await pdf.addPage(blob, textLines(deck, slide), webLinks(slide));
   });
-  return pdf.output('blob');
+  return pdf.finish();
 }
 
-function addLinks(pdf: { link(x: number, y: number, w: number, h: number, options: { url?: string; pageNumber?: number }): unknown }, deck: Deck, index: number): void {
-  for (const el of keySlide(deck, deck.slides[index]).elements) {
-    if (el.link?.type === 'url') pdf.link(el.x * 0.75, el.y * 0.75, el.w * 0.75, el.h * 0.75, { url: el.link.url });
-  }
+function webLinks(slide: Slide): { url: string; rect: Rect }[] {
+  const out: { url: string; rect: Rect }[] = [], hidden = new Set<Id>();
+  walk(slide.elements, (el, parent, matrix) => {
+    if (el.hidden || (parent && hidden.has(parent.id))) hidden.add(el.id);
+    else if (el.link?.type === 'url') out.push({ url: el.link.url, rect: elementBounds(el, matrix) });
+  });
+  return out;
 }
 
 export function download(blob: Blob, name: string): void {
