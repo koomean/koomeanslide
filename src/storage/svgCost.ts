@@ -61,7 +61,7 @@ const VALUES = ['to', 'from', 'by', 'values'];
 
 /** What a step of a filter costs. Two kinds look at all the pixels around each one, which Safari does one by one. `zoom` is how many pixels a unit gets at most, and `later` holds what animations set. */
 function filterStep(el: Element, zoom: number, later: string[]): number {
-  const largest = (name: string) => Math.max(0, ...[el.getAttribute(name) ?? '', ...later].flatMap(v => v.split(/[\s,;]+/)).map(n => Number(n) || 0));
+  const largest = (name: string) => [el.getAttribute(name) ?? '', ...later].reduce((most, text) => Math.max(most, largestIn(text)), 0);
   switch (nameOf(el)) {
     case 'feturbulence': return FILTER_STEP * (1 + Math.max(1, largest('numOctaves')));
     case 'feconvolvematrix': return FILTER_STEP + (largest('order') > 5 ? largest('order') ** 2 * 55 : 0);
@@ -119,17 +119,26 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const m of css.matchAll(SHAPED_IN_CSS)) stretched = Math.max(stretched, 1000, largestIn(m[1]));
   };
   // The width of the drawing in its own units, which decides how large a part of it looks.
-  const views = all.filter(el => /^(svg|symbol|marker|pattern|view)$/.test(nameOf(el))).flatMap(el => { const [, , w, h] = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return w > 0 && h > 0 && w + h < Infinity ? [Math.max(w, h)] : []; });
+  const viewOf = (el: Element): number[] => { const [, , w, h] = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return w > 0 && h > 0 && w + h < Infinity ? [Math.max(w, h)] : []; };
+  const views = all.filter(el => /^(svg|symbol|marker|pattern|view)$/.test(nameOf(el))).flatMap(viewOf);
   const drawn = Math.min(1e5, Math.max(largestIn(root.getAttribute('width') ?? ''), largestIn(root.getAttribute('height') ?? '')) || 300), wide = Math.max(drawn, ...views);
   // How much a unit is enlarged when the picture is shown a thousand pixels wide. Every enlargement in the file counts, wherever it is.
   let enlarged = 1;
-  const enlarge = (text: string) => { for (const m of text.matchAll(/(?:scale(?:3d|x|y)?|matrix(?:3d)?|zoom)\s*[(:]([^);]*)/gi)) enlarged *= Math.max(1, largestIn(m[0].startsWith('m') ? m[1].split(/[\s,]+/).filter(Boolean).slice(0, 4).join(' ') : m[1])); };
+  const enlarge = (text: string) => {
+    for (const [, kind, values] of text.matchAll(/(scale(?:3d|x|y)?|matrix(?:3d)?|zoom)\s*[(:]([^);]*)/gi)) {
+      // What a function or a variable gives is not known here.
+      if (values.includes('(')) enlarged = Infinity;
+      // The numbers after these only move things.
+      const parts = /^matrix/i.test(kind) ? values.split(/[\s,]+/).filter(Boolean).slice(0, /3d$/i.test(kind) ? 11 : 4).join(' ') : values;
+      enlarged *= Math.max(1, largestIn(parts));
+    }
+  };
   for (const el of all) {
     enlarge(el.getAttribute('transform') ?? ''); enlarge(el.getAttribute('patternTransform') ?? ''); enlarge(openCss(nameOf(el) === 'style' ? sheetOf(el) : el.getAttribute('style') ?? ''));
     if (nameOf(el) === 'animatetransform' && el.getAttribute('type') === 'scale') enlarged *= Math.max(1, ...VALUES.map(a => largestIn(el.getAttribute(a) ?? '')));
     if (enlarged > 1e4) break;
   }
-  const zoom = Math.max(1, (1000 / Math.min(...(views.length ? views : [drawn]))) * Math.min(1e4, enlarged));
+  const zoom = Math.max(1, (1000 / Math.min(viewOf(root)[0] ?? drawn, ...views)) * Math.min(1e4, enlarged));
   for (const el of all) {
     const name = nameOf(el);
     if (/^(animate|set)/.test(name) && SHAPED.includes(el.getAttribute('attributeName') ?? '')) for (const a of VALUES) stretched = Math.max(stretched, largestIn(el.getAttribute(a) ?? ''));
@@ -217,7 +226,11 @@ function drawingCost(root: Element, all: Element[]): number {
   };
 
   const later = new Map<Element, string[]>();
-  for (const el of all) if (/^(animate|set)/.test(nameOf(el))) for (const e of animated(el)) if (nameOf(e).startsWith('fe')) later.set(e, [...(later.get(e) ?? []), ...VALUES.map(a => el.getAttribute(a) ?? '')]);
+  for (const el of all) {
+    if (!/^(animate|set)/.test(nameOf(el))) continue;
+    const values = VALUES.map(a => el.getAttribute(a) ?? '').join(' ');
+    for (const e of animated(el)) if (nameOf(e).startsWith('fe')) { const list = later.get(e); if (list) list.push(values); else later.set(e, [values]); }
+  }
 
   const known = new Map<Element, number>(), running = new Set<Element>();
   const cost = (el: Element): number => {

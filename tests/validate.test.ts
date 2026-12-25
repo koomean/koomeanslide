@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { EFFECTS } from '../src/engine/presets';
+import type { EffectCtx } from '../src/engine/effects/types';
 import {
   makeAnimation, makeDeck, makeGroup, makeImage, makeLine, makeShape, makeSlide, makeStroke, makeText, makeTextElement, presetShape, solid,
 } from '../src/model/factory';
@@ -259,6 +261,7 @@ describe('blurs on something many times larger than a slide', () => {
     ['a line with a small box', { ...makeLine({ x: 0, y: 0 }, { x: vast, y: vast }, soft), w: 5, h: 5 }],
     ['a small group around it', { ...makeGroup([presetShape('rect', 0, 0, vast, vast)], 0, 0, 10, 10), ...soft }],
     ['a group around a group around a line', { ...makeGroup([{ ...makeGroup([{ ...makeLine({ x: 0, y: 0 }, { x: vast, y: vast }), w: 5, h: 5 }], 0, 0, 10, 10) }], 0, 0, 10, 10), ...soft }],
+    ['letters in a box without a width', makeTextElement(makeText('A'.repeat(300), { size: 3000 }, {}, { effects: { shadow: { dx: 0, dy: 0, blur: 90, color: '#000000' }, neon: { color: '#ff0000', intensity: 1 } } }), 0, 0, 0.01, 0.01, soft)],
     ['letters that run out of their box', makeTextElement(makeText('A'.repeat(300), { size: 3000 }, {}, { effects: { shadow: { dx: 0, dy: 0, blur: 90, color: '#000000' }, neon: { color: '#ff0000', intensity: 1 } } }), 0, 0, 50, 50, soft)],
     ['a picture', makeImage(PIC, 0, 0, vast, vast, { ...soft, filters: { ...makeImage(PIC, 0, 0, 1, 1).filters, blur: 50 } })],
   ])('are left out: %s', (_name, el) => {
@@ -271,6 +274,14 @@ describe('blurs on something many times larger than a slide', () => {
     const tracks = (el: SlideElement) => validateDeck(makeDeck({ slides: [makeSlide({ elements: [el], animations: [makeAnimation(el.id, { cls: 'keyframes', effect: 'keyframes', tracks: [{ prop: 'blur', keys: [{ at: 0, value: 40 }] }, { prop: 'x', keys: [{ at: 0, value: 40 }] }] })] })] })).slides[0].animations[0].tracks!.map(t => t.prop);
     expect(tracks(presetShape('rect', 0, 0, vast, vast))).toEqual(['x']);
     expect(tracks(presetShape('rect', 0, 0, 500, 500))).toEqual(['blur', 'x']);
+  });
+  it('do not come back through an effect', () => {
+    const at: EffectCtx = { box: { x: 0, y: 0, w: 100, h: 100 }, slide: { w: 1280, h: 720 }, options: {}, color: c => c, index: 0, count: 1 };
+    const blurring = Object.values(EFFECTS).filter(e => [0, 0.1, 0.5, 0.9].some(p => e.frame(p, at).blur));
+    expect(blurring.length).toBeGreaterThan(0);
+    const kept = (side: number) => blurring.map(({ cls, id }) => { const el = presetShape('rect', 0, 0, side, side); return validateDeck(makeDeck({ slides: [makeSlide({ elements: [el], animations: [makeAnimation(el.id, { cls, effect: id })] })] })).slides[0].animations[0].effect; });
+    expect(kept(vast)).toEqual(blurring.map(e => (e.cls === 'emphasis' ? 'pulse' : 'fade')));
+    expect(kept(500)).toEqual(blurring.map(e => e.id));
   });
   it('stay on everything of an ordinary size', () => {
     for (const el of [presetShape('rect', 0, 0, 2560, 1440, soft), makeLine({ x: 0, y: 0 }, { x: 2000, y: 900 }, soft), makeTextElement(makeText('ข้อความ '.repeat(300), { size: 40 }), 0, 0, 900, 900, soft)]) {

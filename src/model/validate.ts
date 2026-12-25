@@ -363,7 +363,7 @@ function paintedBox(el: SlideElement, known: Map<Id, Rect>): Rect {
   if (el.type === 'group') box = unionRects([box, ...el.children.map(c => boundsOfCorners(known.get(c.id) ?? c, elementMatrix(c)))]);
   // Text may run out of its box. No letter is wider than it is high.
   const text = textOf(el), words = text ? text.paragraphs.flatMap(p => p.runs).reduce((sum, r) => sum + r.text.length * (r.style?.size ?? text.style.size) ** 2, 0) : 0;
-  if (words > box.w * box.h) box = { ...box, h: words / Math.max(1, box.w) };
+  if (words > box.w * box.h) { const w = Math.max(1, box.w); box = { ...box, w, h: words / w }; }
   const more = Math.max(0, el.shadow?.spread ?? 0) + ('stroke' in el ? el.stroke?.width ?? 0 : 0);
   return { x: box.x - more, y: box.y - more, w: box.w + 2 * more, h: box.h + 2 * more };
 }
@@ -480,6 +480,8 @@ function readOptions(v: unknown): Animation['options'] {
 }
 
 const DAY = 86_400_000;
+/** Effects that blur what they move. */
+const BLURRING = /^(blurIn|blurOut|blurPulse|whip|whipOut)$/;
 const CLASSES: Record<AnimClass, string> = { entrance: 'fade', emphasis: 'pulse', exit: 'fade', path: 'path', keyframes: 'keyframes' };
 
 const readSplit = (r: Raw): TextSplit => ({
@@ -519,8 +521,9 @@ function readAnimations(v: unknown, ctx: SlideContext): Animation[] {
   });
   return kept.map(({ r, id, target }) => {
     const cls = pick(r.cls, CLASSES, 'entrance');
+    const calmer = ctx.vast.has(target) && BLURRING.test(String(r.effect));
     const anim: Animation = {
-      id, target, cls, effect: typeof r.effect === 'string' && NAME.test(r.effect) ? r.effect : CLASSES[cls], options: readOptions(r.options),
+      id, target, cls, effect: typeof r.effect === 'string' && NAME.test(r.effect) && !calmer ? r.effect : CLASSES[cls], options: readOptions(r.options),
       start: readStart(r.start, id, refs, ctx.elements), delay: num(r.delay, -DAY, DAY, 0), duration: num(r.duration, 0, DAY, 500),
       easing: readEasing(r.easing) ?? 'easeOut', repeat: readRepeat(r.repeat), autoReverse: bool(r.autoReverse),
       after: pick(r.after, { hold: 1, reset: 1, hide: 1 }, 'hold'),
