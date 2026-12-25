@@ -1,4 +1,6 @@
 import type { ImportNote, ImportNoteCode } from '../importers';
+import { ISSUES } from '../ai/issues';
+import type { Issue } from '../ai/read';
 import { t, tl, type Label } from '../ui/i18n';
 
 /* --------------------------------------------------------------- what kind */
@@ -20,6 +22,7 @@ export async function kindOf(file: File): Promise<FileKind> {
   if (text.includes('%PDF-')) return 'pdf';
   if (text.startsWith('PK')) return /\[Content_Types\]\.xml|ppt\//.test(text) ? 'pptx' : 'kslide';
   if (text.startsWith('\u00D0\u00CF\u0011\u00E0')) return 'ppt';
+  if (/"(slides|layout)"\s*:|"kslide/.test(text)) return 'kslide'; // written by an assistant and saved under another name
   return 'other';
 }
 
@@ -126,7 +129,7 @@ export function groupNotes(notes: readonly ImportNote[], total: number): NoteGro
   for (const note of notes) { const list = byCode.get(note.code); if (list) list.push(note); else byCode.set(note.code, [note]); }
   const groups = new Map<Part, NoteLine[]>();
   for (const [code, list] of byCode) {
-    const [part, en, th] = NOTES[code as ImportNoteCode] ?? (['objects', 'Something in the file was simplified', 'มีบางอย่างในไฟล์ถูกทำให้เรียบง่ายขึ้น'] as const);
+    const [part, en, th] = NOTES[code as ImportNoteCode] ?? (Object.hasOwn(ISSUES, code) ? ['slides', ISSUES[code as Issue['code']].text.en, ISSUES[code as Issue['code']].text.th] as const : ['objects', 'Something in the file was simplified', 'มีบางอย่างในไฟล์ถูกทำให้เรียบง่ายขึ้น'] as const);
     const slides = [...new Set(list.map(n => n.slide).filter(n => n > 0))];
     const where = !slides.length ? '' : total > 1 && slides.length === total ? t('All slides', 'ทุกสไลด์') : slides.length === 1 ? t('Slide {n}', 'สไลด์ {n}', { n: slides[0] }) : t('Slides {n}', 'สไลด์ {n}', { n: slideRanges(slides) });
     const line: NoteLine = { code, text: t(en, th), details: [...new Set(list.flatMap(n => (n.detail ? [n.detail] : [])))], where };

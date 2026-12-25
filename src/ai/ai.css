@@ -1,0 +1,70 @@
+/* Three steps down one column. The number hangs in the margin and a line leads from one to the next. */
+.ai-page > * { max-width: 940px; }
+.ai-top { padding: calc(14px + env(safe-area-inset-top)) 0 6px; }
+.ai-top .ui-btn { margin-inline-start: -12px; }
+.ai-title { margin: 10px 0 34px; }
+.ai-title h1 { font-size: 30px; line-height: 1.3; text-wrap: balance; }
+.ai-title p { max-width: 62ch; margin-top: 8px; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+
+.ai-step { position: relative; padding: 0 0 40px 58px; scroll-margin-top: 16px; }
+.ai-step:not(:last-child)::before { content: ''; position: absolute; inset: 44px auto 6px 17px; width: 2px; background: var(--line); }
+.ai-step h2 { display: flex; align-items: center; min-height: 36px; margin-bottom: 14px; font-size: 20px; line-height: 1.35; }
+.ai-step h2 > span { position: absolute; inset-inline-start: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--table); font-size: 17px; font-variant-numeric: tabular-nums; }
+.ai-step h3 { margin: 20px 0 8px; font-size: var(--fs-m); }
+.ai-step p { max-width: 66ch; margin: 12px 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.6; }
+
+.ai-page .ui-text { background: var(--mount); }
+.ai-page textarea.ui-text { display: block; width: 100%; padding: 12px 14px; font-size: 16px; line-height: 1.55; }
+.ai-page textarea.ai-code, .ai-page .ai-whole textarea { font-size: 13px; line-height: 1.5; }
+.ai-fields { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 16px; }
+.ai-field { display: grid; gap: 6px; }
+.ai-field > span { color: var(--ink-2); font-size: var(--fs-m); font-weight: 500; }
+.ai-wide { flex: 1 1 260px; }
+
+.ai-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; }
+.ai-style { position: relative; display: grid; gap: 6px; cursor: pointer; }
+.ai-style input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ai-style-art { display: block; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--mount); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 140ms; }
+.ai-style-art > span { display: block; width: 100%; height: 100%; }
+.ai-style-any { display: grid !important; place-items: center; color: var(--ink-2); }
+.ai-style-name { font-size: var(--fs-m); }
+.ai-style:hover .ai-style-art { box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-1); }
+.ai-style input:checked + .ai-style-art { box-shadow: 0 0 0 2px var(--table), 0 0 0 4px var(--blue); }
+.ai-style input:checked ~ .ai-style-name { color: var(--blue); font-weight: 600; }
+.ai-style input:focus-visible + .ai-style-art { outline: 2px solid var(--blue); outline-offset: 5px; }
+
+.ai-do { display: flex; flex-wrap: wrap; gap: 10px; }
+.ai-chats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ai-whole { margin-top: 16px; }
+.ai-whole summary { width: fit-content; min-height: var(--control); align-content: center; color: var(--ink-2); cursor: pointer; }
+.ai-whole textarea { margin-top: 6px; }
+
+.ai-page .ui-spinner { margin-top: 18px; }
+.ai-problem { margin-top: 16px; padding: 14px 18px; border-radius: var(--r-m); background: var(--danger-soft); }
+.ai-problem strong { font-size: 15px; }
+.ai-problem p { margin: 4px 0 0; color: var(--ink); }
+
+.ai-made { margin-top: 26px; }
+.ai-made h3 { margin: 0 0 12px; font-size: 18px; line-height: 1.4; }
+.ai-made h3 > span { margin-inline-start: 6px; color: var(--ink-3); font-weight: 400; font-size: 14.5px; }
+.ai-notes { margin-top: 18px; padding: 14px 18px; border-radius: var(--r-m); background: var(--mount); }
+.ai-notes ul { margin: 0; padding-inline-start: 18px; line-height: 1.7; }
+.ai-notes li > span { color: var(--ink-3); }
+.ai-notes .ai-do { margin-top: 12px; }
+.ai-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin: 20px 0 0; padding: 0; list-style: none; }
+.ai-slides > li > div { overflow: hidden; border-radius: 4px; background: var(--mount); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); }
+.ai-slides > li > span { display: block; margin-top: 5px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+@media (pointer: coarse) { .ai-page .ui-text, .ai-page textarea.ai-code { font-size: 16px; } }
+@media (max-width: 720px) {
+  .ai-title { margin: 4px 0 26px; }
+  .ai-title h1 { font-size: 24px; }
+  .ai-step { padding: 0 0 34px; }
+  .ai-step:not(:last-child)::before { display: none; }
+  .ai-step h2 { gap: 12px; }
+  .ai-step h2 > span { position: static; flex: none; }
+  .ai-styles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 136px; overflow-x: auto; margin-inline: -16px; padding: 6px 16px 8px; scrollbar-width: none; }
+  .ai-field { flex: 1 1 100%; }
+  .ai-step .ai-do > .ui-btn-l { flex: 1 1 auto; }
+  .ai-slides { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+}

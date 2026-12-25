@@ -1,5 +1,6 @@
-import { ChevronDown, Download, ExternalLink, FolderOpen, Plus, Settings } from 'lucide-react';
+import { ChevronDown, Download, ExternalLink, FolderOpen, Plus, Settings, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'wouter';
 import { SIZE_PRESETS } from '../editor/panels/dialogs/sizes';
 import { setReduceMotion, useReduceMotion } from '../player/preferences';
 import { present } from '../player/present';
@@ -79,6 +80,7 @@ function Start({ onFile }: { onFile(file: File): void }) {
         <Button variant="primary" size="l" icon={Plus} onClick={() => { void newDeck({ w: SIZE_PRESETS[0].w, h: SIZE_PRESETS[0].h }); }}>{t('New presentation', 'สร้างงานใหม่')}</Button>
         <Menu align="end" items={sizes} trigger={<Button variant="primary" size="l" aria-label={t('New presentation in another size', 'สร้างงานใหม่ในขนาดอื่น')}><ChevronDown size={18} /></Button>} />
       </div>
+      <Link className="ui-btn ui-btn-secondary ui-btn-l" href="/ai"><Sparkles size={17} strokeWidth={1.9} aria-hidden />{t('Make with AI', 'ให้ AI ทำสไลด์')}</Link>
       <Button size="l" icon={FolderOpen} onClick={() => picker.current?.click()}>{t('Open a file', 'เปิดไฟล์')}</Button>
       <input ref={picker} type="file" hidden accept={OPEN_TYPES} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onFile(file); }} />
       <p>{coarse ? t('PowerPoint, PDF or .kslide', 'PowerPoint, PDF หรือ .kslide') : t('PowerPoint, PDF or .kslide. You can also drop a file anywhere on this page.', 'PowerPoint, PDF หรือ .kslide จะลากไฟล์มาวางตรงไหนของหน้านี้ก็ได้')}</p>

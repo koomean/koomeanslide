@@ -1,0 +1,86 @@
+# How to write the file
+
+The app Koo Mean Slide does all the design work: layout, colours, fonts, charts, animation. You give it the content and pick a layout for each slide. The file is plain JSON text. It is not a ZIP file and needs no code to make.
+
+```json
+{
+  "format": "kslide-ai", "version": 1,
+  "title": "Why bees matter",
+  "style": "forest",
+  "slides": [
+    { "layout": "cover", "title": "Why bees matter", "subtitle": "Small insects behind a third of our food", "by": "Class 5/2", "notes": "What the speaker says on this slide." },
+    { "layout": "bullets", "title": "Bees are losing ground", "icon": "flower", "items": ["**Fewer meadows** leave them less to eat", "**Pesticides** weaken whole colonies", "**Mites** spread from hive to hive"], "notes": "…" }
+  ]
+}
+```
+
+## Styles
+
+Pick the one that suits the topic.
+
+{{STYLES}}
+
+To use your own colours or fonts: `"style": { "name": "clean", "colors": { "accent1": "#0a7d5a", "accent2": "#f2a900", "bg": "#ffffff", "text": "#12211b" }, "fonts": { "heading": "Kanit", "body": "Sarabun" } }`. Fonts: {{FONTS}}.
+
+## Layouts
+
+Every slide may also have `"subtitle"`, `"notes"` (what the speaker says), `"source"` (where facts come from) and `"icon"`.
+
+| layout | fields |
+|---|---|
+| `cover` | title, subtitle, by |
+| `agenda` | title, items: texts, up to 8 |
+| `section` | title, subtitle. Opens a new part |
+| `bullets` | title, text (optional lead), items: 3 to 6 texts, or `{ "title", "text", "icon" }` |
+| `text` | title, text: one to three short paragraphs separated by `\n` |
+| `cards` | title, items: 2 to 6 `{ "icon", "title", "text" }` |
+| `columns` | title, columns: 2 to 4 `{ "title", "icon", "text" or "items" }` |
+| `steps` | title, items: 3 to 6 `{ "title", "text", "icon" }` in order |
+| `timeline` | title, items: 3 to 6 `{ "when", "title", "text" }` |
+| `compare` | title, left and right: `{ "title", "icon", "items" }`, text (the verdict). The right side is stressed |
+| `numbers` | title, items: 1 to 4 `{ "value": "27%", "title", "text" }`. One item fills the slide |
+| `chart` | title, chart (see below), text or items: what the chart shows |
+| `table` | title, table: `{ "head": ["…"], "rows": [["…"]] }`, up to 6 columns and 8 rows, text |
+| `diagram` | title, kind: `cycle`, `pyramid`, `funnel`, `venn` (2 or 3) or `matrix` (4), items: `{ "title", "text", "icon" }`. Pyramid and funnel run from top to bottom |
+| `quote` | text, by |
+| `picture` | title, text or items, picture (see below), side: `left`, `right` or `full` |
+| `quiz` | title (the question), items: 2 to 6 choices, answer: number of the right one counted from 1, text (why). The answer shows on a click |
+| `end` | title, subtitle, by |
+| `free` | title (optional), elements (see below), background |
+
+**Chart:** `"chart": { "type": "column", "labels": ["2022", "2023", "2024"], "values": [12, 18, 27], "unit": "%", "highlight": 3 }`. Types: column, bar (horizontal, good for long names), line, area, pie, donut. For several lines or groups replace values with `"series": [{ "name": "North", "values": [1, 2, 3] }]`. Values are plain numbers.
+
+**Icons** are Lucide icon names, such as rocket, lightbulb, leaf, users, heart-pulse, brain, book-open, graduation-cap, trophy, target, trending-up, chart-column, calendar, clock, map-pin, globe, shield-check, triangle-alert, wallet, factory, truck, droplets, sun, flask-conical, cpu, bot, code, scale, landmark, utensils, music, camera, puzzle, message-circle. No emoji.
+
+**Pictures:** draw them yourself as SVG when a drawing explains something: `"picture": { "svg": "<svg viewBox='0 0 800 600'>…</svg>", "describe": "What it shows" }`. Use single quotes inside the SVG, solid shapes, few colours and the style's palette. For a photo give only `"picture": { "describe": "Photo of a coral reef at noon" }`: the user adds it later, and until then an icon stands there. Never link to a picture on the web, it will not load.
+
+## Things you place yourself
+
+A slide is 1280 wide and 720 high; the title takes the top 130. Use `free` with `"elements"`, or add `"elements"` to any other slide. Use this for scenes, maps, labelled drawings and explanations that move.
+
+- `{ "type": "text", "text": "Orbit", "x": 80, "y": 160, "w": 400, "size": 32, "bold": true, "color": "accent1", "align": "center" }`
+- `{ "type": "shape", "shape": "ellipse", "x": 500, "y": 200, "w": 200, "h": 200, "fill": "accent2", "text": "Sun" }`. Shapes: {{SHAPES}}. `fill` takes a colour or a list for a gradient; also `stroke`, `strokeWidth`, `radius`.
+- `{ "type": "arrow", "x1": 300, "y1": 300, "x2": 480, "y2": 300, "color": "text", "strokeWidth": 5 }`, or `"line"`
+- `{ "type": "icon", "icon": "rocket", "x": 900, "y": 200, "size": 120, "color": "accent1" }`
+- `{ "type": "path", "d": "M100 500C300 400 500 600 700 500", "stroke": "accent3", "strokeWidth": 6, "fill": "none" }` in slide coordinates
+- `{ "type": "picture", "svg": "…", "x": 700, "y": 160, "w": 480, "h": 420 }`
+
+Colours: accent1 to accent6, bg, text, bg2, text2, or `#rrggbb`. Every element may have `rotate`, `opacity` and motion:
+
+- `"in"`: how it appears. {{ENTRANCES}}.
+- `"step"`: the click it waits for, 1 for the first click, 2 for the next. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
+- `"move"`: `[300, 0]` for a distance, or an SVG path that starts at `M0 0`. `"loop"`: {{LOOPS}}, again and again.
+- `"key"`: the same name on two slides in a row makes the element glide from one place to the other.
+
+## Motion of whole slides
+
+Parts come in one after another by themselves. `"animate": "click"` brings them in one click at a time, for slides the speaker explains step by step. `"animate": "none"` shows all at once. Slides change with a smooth morph; `"transition"` can be fade, push, wipe, zoom, cube, flip or iris.
+
+## What makes it good
+
+1. Tell a story: a cover, why it matters, the main parts, what to take home, an end.
+2. Cover the topic fully. Give real names, numbers, causes, examples. A slide holds one idea and its title states it ("Bees pollinate a third of our crops", not "Pollination").
+3. Keep text on the slides short: an item is under 15 words. Everything else belongs in `notes`: two to five sentences the speaker can say aloud, on every slide.
+4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
+5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Give `source` where you have one.
+6. Write in the language asked for, all of it, notes and chart labels too.

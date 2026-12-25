@@ -4,7 +4,7 @@ import { showOpenView } from './OpenHost';
 import { groupNotes, guidance, kindOf, problemOf, titleOf, type FileKind, type Problem } from './openText';
 
 /** What a file chooser should offer. */
-export const OPEN_TYPES = '.kslide,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+export const OPEN_TYPES = '.kslide,.pptx,.pdf,.json,.txt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const tell = (problem: Problem): Promise<null> => new Promise(resolve => showOpenView({ type: 'problem', problem, onClose: () => { showOpenView(null); resolve(null); } }));
 const askPdfMode = (name: string): Promise<PdfMode | null> => new Promise(resolve => showOpenView({ type: 'pdf', name, onPick: mode => { showOpenView(null); resolve(mode); } }));
@@ -12,6 +12,8 @@ const askPdfMode = (name: string): Promise<PdfMode | null> => new Promise(resolv
 /** The readers are large and rarely needed, so they are loaded with the first file of their kind. */
 async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] }> {
   if (kind === 'kslide') {
+    // An assistant writes its .kslide as plain text. The app's own files are ZIP archives.
+    if (await file.slice(0, 2).text() !== 'PK') { const { deck, issues } = await (await import('../ai')).deckFromAnswer(await file.text()); return { deck, notes: issues }; }
     const notes: ImportNote[] = [], { importDeckFile } = await import('../storage/file');
     return { deck: await importDeckFile(file, name => { notes.push({ slide: 0, code: 'picture-complex', ...(name && { detail: name }) }); }), notes };
   }

@@ -1,4 +1,5 @@
-import { CopyPlus, Download, FileDown, FilePlus2, FolderOpen, History, Images, Keyboard, LayoutTemplate, Proportions } from 'lucide-react';
+import { CopyPlus, Download, FileDown, FilePlus2, FolderOpen, History, Images, Keyboard, LayoutTemplate, Proportions, Sparkles } from 'lucide-react';
+import { navigate } from 'wouter/use-browser-location';
 import type { Id } from '../../../model/types';
 import { settingsItems, t, type Appearance, type MenuItem } from '../../../ui';
 import { openDialog } from '../uiStore';
@@ -8,6 +9,7 @@ import { copyDeck, downloadDeck, newDeck, openOther } from './deckCommands';
 export function fileItems(go: (id: Id) => void, appearance: Appearance, keyboard: boolean): MenuItem[] {
   return [
     { label: t('New deck', 'งานใหม่'), icon: FilePlus2, onSelect: () => { void newDeck(go); } },
+    { label: t('Make with AI…', 'ให้ AI ทำสไลด์…'), icon: Sparkles, onSelect: () => navigate('/ai') },
     { label: t('Open a file…', 'เปิดไฟล์…'), icon: FolderOpen, onSelect: () => { void openOther(go); } },
     { label: t('Make a copy', 'ทำสำเนา'), icon: CopyPlus, onSelect: () => { void copyDeck(go); } },
     { label: t('Save as a template…', 'บันทึกเป็นเทมเพลต…'), icon: LayoutTemplate, onSelect: () => openDialog('template') },

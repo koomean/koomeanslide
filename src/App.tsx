@@ -7,6 +7,7 @@ const HomePage = lazy(() => import('./home/HomePage'));
 const EditorPage = lazy(() => import('./editor/EditorPage'));
 const PlayPage = lazy(() => import('./player/PlayPage'));
 const ConsolePage = lazy(() => import('./player/ConsolePage'));
+const AiPage = lazy(() => import('./ai/AiPage'));
 const SharedPage = lazy(() => import('./player/SharedPage'));
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
         <Suspense fallback={<div className="app-loading"><Spinner label={t('Opening', 'กำลังเปิด')} /></div>}>
           <Switch>
             <Route path="/"><HomePage /></Route>
+            <Route path="/ai"><AiPage /></Route>
             <Route path="/edit/:id">{p => <EditorPage key={p.id} id={p.id} />}</Route>
             <Route path="/play/:id">{p => <PlayPage id={p.id} />}</Route>
             <Route path="/console/:id">{p => <ConsolePage id={p.id} />}</Route>
