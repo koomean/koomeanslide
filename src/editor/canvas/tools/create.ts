@@ -1,6 +1,6 @@
 /** Text, shape and line tools: click for a ready size, drag for a chosen one. */
 import type { Id, Pt, Rect, Slide, SlideElement } from '../../../model/types';
-import { makeLine, makeText, makeTextElement } from '../../../model/factory';
+import { makeLine, makeStroke, makeText, makeTextElement } from '../../../model/factory';
 import { SHAPES } from '../../../render/shapes';
 import { newShape } from '../../panels/insert/newShapes';
 import { addElements } from '../../actions';
@@ -80,7 +80,7 @@ function shapeSession(tool: Extract<Tool, { id: 'shape' }>, at: Pt, slack: numbe
 
 function lineSession(tool: Extract<Tool, { id: 'line' }>, at: Pt, slack: number): Session {
   const near = targets(), from = snapPoint(at, near, SNAP_PX / zoomNow()).p;
-  const make = () => makeLine(from, from, { kind: tool.kind, endHead: tool.arrow ? 'triangle' : 'none' });
+  const make = () => makeLine(from, from, { kind: tool.kind, endHead: tool.arrow ? 'triangle' : 'none', ...(tool.dash ? { stroke: makeStroke('@text', 4, { dash: 'dash' }) } : {}) });
   return drawSession(tool, slack, make, (el, s) => {
     const p = toSlide(s), snap = snapEnd(p, from, s, near, zoomNow());
     if (el.type === 'line') setLineEnds(el, curveEnds(tool.kind, from, snap.p));

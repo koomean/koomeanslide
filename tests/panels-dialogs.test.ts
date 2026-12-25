@@ -6,6 +6,7 @@ import { CURVE_STARTS, EFFECT_DEFS, toggleEffect } from '../src/editor/inspector
 import { swapElements } from '../src/editor/inspector/CombineSection';
 import { FONT_PAIRS, THEMES } from '../src/editor/panels/insert/themes';
 import { LINES, newShape } from '../src/editor/panels/insert/newShapes';
+import { matches } from '../src/editor/panels/shapeSearch';
 import { PLAIN, STYLED } from '../src/editor/panels/insert/textPresets';
 import { qrCode } from '../src/share/ui/qr';
 import { SHAPES } from '../src/render/shapes';
@@ -91,6 +92,12 @@ describe('ready-made parts', () => {
     for (const c of Object.values(CURVE_STARTS)) { const el = PLAIN[0].build('x'); el.text.curve = { ...c }; elements.push(el); }
     deck.slides[0].elements = structuredClone(elements);
     expect(validateDeck(JSON.parse(JSON.stringify(deck))).slides[0].elements).toEqual(JSON.parse(JSON.stringify(elements)));
+  });
+  it('lines are found by what they are called in either language', () => {
+    const found = (q: string) => LINES.filter(l => matches(q, l.label.en, l.label.th, l.also)).map(l => l.id);
+    for (const [id, ...words] of [['curveLine', 'curved line', 'Curve line', 'เส้นโค้ง'], ['dashed', 'dashed line', 'dash', 'เส้นประ']]) for (const q of words) expect(found(q), q).toContain(id);
+    const curve = LINES.find(l => l.id === 'curveLine')!.build();
+    expect([curve.kind, curve.startHead, curve.endHead]).toEqual(['curve', 'none', 'none']);
   });
   it('themes use bundled fonts and readable colours', () => {
     const families = FONTS.map(f => f.family);

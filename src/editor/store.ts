@@ -11,7 +11,7 @@ export type Tool =
   | { id: 'hand' }
   | { id: 'text' }
   | { id: 'shape'; preset: string }
-  | { id: 'line'; kind: 'straight' | 'curve' | 'elbow'; arrow?: boolean }
+  | { id: 'line'; kind: 'straight' | 'curve' | 'elbow'; arrow?: boolean; dash?: boolean }
   | { id: 'pen' }                                   // click for corners, drag for curves
   | { id: 'draw' }                                  // freehand
   | { id: 'nodes'; elementId: Id }                  // edit the points of a path or shape
