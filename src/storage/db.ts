@@ -2,7 +2,7 @@ import { makeDeck, uid } from '../model/factory';
 import type { Deck, DeckMeta, Id, ShareInfo } from '../model/types';
 import { capText, LIMITS, usedAssets } from '../model/validate';
 import { collectSoon, withRoom } from './assets';
-import { transact, type DeckRow, type Tx, type VersionRow } from './database';
+import { fromStored, toStored, transact, type DeckRow, type StoredFile, type Tx, type VersionRow } from './database';
 import { ConflictError, StorageError } from './errors';
 
 export { ConflictError, StorageFullError, StorageError } from './errors';
@@ -45,7 +45,11 @@ function inOrder<T>(job: () => Promise<T>): Promise<T> {
 
 type WriteTx = Tx<'readwrite'>;
 const DECK_STORES = ['decks', 'meta', 'thumbs', 'versions', 'versionData'] as const;
-const write = <T>(body: (tx: WriteTx) => Promise<T>): Promise<T> => inOrder(() => withRoom(() => transact([...DECK_STORES], 'readwrite', body)));
+/** `thumb` is read while this write waits its turn, so it cannot be overtaken by the next one. */
+const write = <T>(body: (tx: WriteTx, thumb?: StoredFile) => Promise<T>, thumb?: Blob): Promise<T> => inOrder(async () => {
+  const file = thumb && (await toStored(thumb));
+  return withRoom(() => transact([...DECK_STORES], 'readwrite', tx => body(tx, file)));
+});
 
 const listAssets = (deck: Deck): Id[] => [...new Set([...Object.keys(deck.assets), ...usedAssets(deck)])];
 
@@ -60,7 +64,7 @@ async function snapshot(tx: WriteTx, row: DeckRow): Promise<void> {
   await Promise.all(keys.slice(0, -SNAPSHOTS_KEPT).flatMap(key => [versions.delete(key), data.delete(key)]));
 }
 
-interface StoreOptions { thumb?: Blob; kind?: DeckMeta['kind']; snapshot: 'when-due' | 'always' }
+interface StoreOptions { thumb?: StoredFile; kind?: DeckMeta['kind']; snapshot: 'when-due' | 'always' }
 
 async function store(tx: WriteTx, deck: Deck, prev: DeckRow | undefined, options: StoreOptions): Promise<number> {
   const now = Date.now(), changed = prev !== undefined && prev.updatedAt !== deck.updatedAt;
@@ -87,12 +91,12 @@ async function store(tx: WriteTx, deck: Deck, prev: DeckRow | undefined, options
  * tab loaded it; `force` saves anyway and first puts the other tab's deck aside as a version.
  */
 export async function saveDeck(deck: Deck, opts: { thumb?: Blob; kind?: DeckMeta['kind']; force?: boolean } = {}): Promise<void> {
-  const rev = await write(async tx => {
+  const rev = await write(async (tx, thumb) => {
     const prev = await tx.objectStore('meta').get(deck.id), known = loaded.get(deck.id);
     const newer = prev !== undefined && prev.rev > (known ?? 0), deleted = prev === undefined && known !== undefined;
     if (!opts.force && (newer || deleted)) throw new ConflictError(newer ? 'newer' : 'deleted');
-    return store(tx, deck, prev, { thumb: opts.thumb, kind: opts.kind, snapshot: newer ? 'always' : 'when-due' });
-  });
+    return store(tx, deck, prev, { thumb, kind: opts.kind, snapshot: newer ? 'always' : 'when-due' });
+  }, opts.thumb);
   loaded.set(deck.id, rev);
   announce('saved', deck.id);
 }
@@ -133,19 +137,19 @@ export async function listDecks(kind: DeckMeta['kind'] = 'deck', trashed = false
   return transact(['meta', 'thumbs'], 'readonly', async tx => {
     const rows = (await tx.objectStore('meta').getAll()).filter(row => row.kind === kind && (row.trashedAt !== undefined) === trashed);
     const thumbs = await Promise.all(rows.map(row => tx.objectStore('thumbs').get(row.id)));
-    return rows.map((row, i) => toMeta(row, thumbs[i])).sort((a, b) => b.updatedAt - a.updatedAt);
+    return rows.map((row, i) => toMeta(row, fromStored(thumbs[i]))).sort((a, b) => b.updatedAt - a.updatedAt);
   });
 }
 
 export async function getDeckMeta(id: Id): Promise<DeckMeta | null> {
   return transact(['meta', 'thumbs'], 'readonly', async tx => {
     const [row, thumb] = await Promise.all([tx.objectStore('meta').get(id), tx.objectStore('thumbs').get(id)]);
-    return row ? toMeta(row, thumb) : null;
+    return row ? toMeta(row, fromStored(thumb)) : null;
   });
 }
 
 export async function setThumb(id: Id, thumb: Blob): Promise<void> {
-  await write(async tx => { if (await tx.objectStore('meta').getKey(id)) await tx.objectStore('thumbs').put(thumb, id); });
+  await write(async (tx, file) => { if (file && (await tx.objectStore('meta').getKey(id))) await tx.objectStore('thumbs').put(file, id); }, thumb);
   announce('saved', id);
 }
 
@@ -175,7 +179,7 @@ export async function renameDeck(id: Id, title: string): Promise<void> {
 /** Stores `deck` as a new deck with its own id, with the thumbnail of `from` when there is one. */
 async function storeCopy(deck: Deck, from: Id, kind: DeckMeta['kind'], thumb?: Blob): Promise<Deck> {
   const now = Date.now(), copy: Deck = { ...deck, id: uid(16), createdAt: now, updatedAt: now };
-  await saveDeck(copy, { kind, thumb: thumb ?? (await transact(['thumbs'], 'readonly', tx => tx.objectStore('thumbs').get(from))) });
+  await saveDeck(copy, { kind, thumb: thumb ?? fromStored(await transact(['thumbs'], 'readonly', tx => tx.objectStore('thumbs').get(from))) });
   return copy;
 }
 

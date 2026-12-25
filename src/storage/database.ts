@@ -16,14 +16,19 @@ export interface DeckRow extends Omit<DeckMeta, 'thumb'> {
 export interface VersionRow { id: Id; deckId: Id; at: number; title: string; slideCount: number; assets: Id[] }
 export interface AssetRow extends AssetMeta { addedAt: number }
 
+/** A file as it is stored. Safari refuses to store a Blob while browsing privately, and plain bytes work everywhere. */
+export interface StoredFile { type: string; bytes: ArrayBuffer }
+export const toStored = async (blob: Blob, type = blob.type): Promise<StoredFile> => ({ type, bytes: await blob.arrayBuffer() });
+export const fromStored = (file: StoredFile | undefined): Blob | undefined => file && new Blob([file.bytes], { type: file.type });
+
 export interface Schema extends DBSchema {
   decks: { key: Id; value: Deck };
   meta: { key: Id; value: DeckRow };
-  thumbs: { key: Id; value: Blob };
+  thumbs: { key: Id; value: StoredFile };
   versions: { key: Id; value: VersionRow; indexes: { byDeck: [Id, number] } };
   versionData: { key: Id; value: Deck };
   assetInfo: { key: Id; value: AssetRow; indexes: { byAdded: number } };
-  assetData: { key: Id; value: Blob };
+  assetData: { key: Id; value: StoredFile };
 }
 
 export type Store = StoreNames<Schema>;

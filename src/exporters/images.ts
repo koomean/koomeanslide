@@ -3,6 +3,7 @@ import { embedFontCss } from '../fonts';
 import type { GlassRegion } from '../render/staticSvg';
 import { getAssetBlob } from '../storage/assets';
 import { usedAssets } from '../model/validate';
+import { blurredCopy, canvasFilters } from './blur';
 
 export interface RenderOptions { scale: number; format: 'png' | 'jpeg'; quality?: number }
 
@@ -59,18 +60,21 @@ export async function renderCanvas(deck: Deck, index: number, wanted: number, ca
 }
 
 function blurInside(ctx: CanvasRenderingContext2D, region: GlassRegion, scale: number): void {
-  if (!('filter' in ctx)) return; // older Safari: the tint and edge still show
-  const copy = document.createElement('canvas');
-  copy.width = ctx.canvas.width; copy.height = ctx.canvas.height;
-  copy.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  const { width, height } = ctx.canvas, sigma = region.blur * scale, native = canvasFilters();
+  let copy: HTMLCanvasElement;
+  if (native) {
+    copy = document.createElement('canvas');
+    copy.width = width; copy.height = height;
+    copy.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  } else copy = blurredCopy(ctx.canvas, sigma, region.saturation);
   const m = region.matrix;
   ctx.save();
   ctx.setTransform(m[0] * scale, m[1] * scale, m[2] * scale, m[3] * scale, m[4] * scale, m[5] * scale);
   ctx.clip(new Path2D(region.d), region.evenOdd ? 'evenodd' : 'nonzero');
   ctx.resetTransform();
   ctx.globalAlpha = region.opacity;
-  ctx.filter = `blur(${region.blur * scale}px) saturate(${region.saturation})`;
-  ctx.drawImage(copy, 0, 0);
+  if (native) ctx.filter = `blur(${sigma}px) saturate(${region.saturation})`;
+  ctx.drawImage(copy, 0, 0, width, height);
   ctx.restore();
 }
 

@@ -1,7 +1,7 @@
 import type { AssetMeta, Id } from '../model/types';
 import { capText } from '../model/validate';
 import { readBytes, sha256Hex } from './bytes';
-import { transact } from './database';
+import { fromStored, toStored, transact } from './database';
 import { AssetError, StorageFullError } from './errors';
 import { readFont } from './fontfile';
 import { MAX_ASSET_BYTES, prepareImage } from './images';
@@ -45,11 +45,13 @@ export async function withRoom<T>(write: () => Promise<T>): Promise<T> {
 /** Stores several assets in one transaction. The caller vouches that each id is the hash of its bytes. */
 export async function putAssetBlobs(items: { meta: AssetMeta; blob: Blob }[]): Promise<void> {
   if (!items.length) return;
+  // Read before the transaction, which would end while it waits for anything but the database.
+  const files = await Promise.all(items.map(async ({ meta, blob }) => ({ meta, file: await toStored(blob, meta.mime) })));
   await withRoom(() => transact(['assetInfo', 'assetData'], 'readwrite', async tx => {
     const info = tx.objectStore('assetInfo'), data = tx.objectStore('assetData'), addedAt = Date.now();
-    await Promise.all(items.map(async ({ meta, blob }) => {
+    await Promise.all(files.map(async ({ meta, file }) => {
       // Known bytes are not written again, but the date is renewed so the asset is not collected while it is new here.
-      if (!(await data.getKey(meta.id))) await data.put(blob.type === meta.mime ? blob : blob.slice(0, blob.size, meta.mime), meta.id);
+      if (!(await data.getKey(meta.id))) await data.put(file, meta.id);
       await info.put({ ...meta, addedAt });
     }));
   }));
@@ -57,8 +59,8 @@ export async function putAssetBlobs(items: { meta: AssetMeta; blob: Blob }[]): P
 
 export const putAssetBlob = (meta: AssetMeta, blob: Blob): Promise<void> => putAssetBlobs([{ meta, blob }]);
 
-export const getAssetBlob = (id: Id): Promise<Blob | undefined> =>
-  transact(['assetData'], 'readonly', tx => tx.objectStore('assetData').get(id));
+export const getAssetBlob = async (id: Id): Promise<Blob | undefined> =>
+  fromStored(await transact(['assetData'], 'readonly', tx => tx.objectStore('assetData').get(id)));
 
 /**
  * Checks the real type, measures, and stores a picture. Pictures over 4096 px are made smaller, and types a browser can
