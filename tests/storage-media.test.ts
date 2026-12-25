@@ -70,6 +70,8 @@ describe('sanitizeSvg', () => {
     expect(clean.text).toContain('\u0e01');
     expect(clean.text).not.toContain('windows-874');
     expect(decodeSvg(bytes('<?xml version="1.0" encoding="no-such"?><svg/>'))).toContain('<svg/>');
+    // Saved as UTF-8 by programs that name the encoding they use in memory.
+    for (const name of ['utf-16', 'UTF-16LE', 'unicode', 'ISO-10646-UCS-2']) expect(decodeSvg(bytes(`<?xml version="1.0" encoding="${name}"?><svg/>`))).toContain('<svg/>');
   });
   it('refuses what is not SVG', () => {
     for (const bad of ['<html/>', '<svg/>', '', wrap('').replace('</svg>', '')]) expect(() => sanitizeSvg(bad), bad).toThrow(AssetError);

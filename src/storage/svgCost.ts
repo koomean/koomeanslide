@@ -55,7 +55,7 @@ function dashIn(patterns: string[]): number | undefined {
 }
 const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s*:\s*([^;}]*)/gi)].map(m => m[1]);
 /** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
-const swellOf = (css: string): number => [...css.matchAll(/--[\w-]+\s*:([^;}]*)/g)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
+const swellOf = (css: string): number => [...css.matchAll(/(?<![\w-])--[\w-]+\s*:([^;}]*)/g)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
 
 const VALUES = ['to', 'from', 'by', 'values'];
 
@@ -158,7 +158,8 @@ function drawingCost(root: Element, all: Element[]): number {
   const links = new Map<Element, { target: Element; once: boolean }[]>(), layered = new Set<Element>();
   const dashes = new Map<Element, number>(), dashed = (el: Element, patterns: string[]) => { const n = dashIn(patterns); if (n !== undefined) dashes.set(el, Math.min(n, dashes.get(el) ?? Infinity)); };
   /** Blurs held by variables count wherever a filter is made of one. */
-  const usesVariable = new Set<Element>(), FROM_VARIABLE = /filter\s*:[^;}]*var\s*\(/i;
+  const usesVariable = new Set<Element>();
+  const fromVariable = (css: string) => css.split(/[;}]/).some(rule => { const at = rule.search(/filter\s*:/i); return at >= 0 && /var\s*\(/i.test(rule.slice(at)); });
   let swell = 1, held = 0;
   const functions = new Map<Element, number>(), COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
   let linked = 0, extra = 0, circle = false;
@@ -194,7 +195,7 @@ function drawingCost(root: Element, all: Element[]): number {
       const blurs = count(text, COSTLY);
       if (blurs) functions.set(el, (functions.get(el) ?? 0) + blurs);
       if (text.includes('--')) { held += blurs; swell = Math.min(MAX_SWELL, swell * swellOf(text)); }
-      if (localName === 'style') { dashed(el, dashesOf(text)); if (FROM_VARIABLE.test(text)) usesVariable.add(el); }
+      if (localName === 'style') { dashed(el, dashesOf(text)); if (fromVariable(text)) usesVariable.add(el); }
       const from = text.includes('--') ? all : /^(animate|set)/.test(name) ? animated(el) : [el];
       for (const ref of found) for (const e of from) link(e, ref);
     }
@@ -203,7 +204,7 @@ function drawingCost(root: Element, all: Element[]): number {
     if (name !== 'style') continue;
     const { text, urls }: PlainCss = plainCss(sheetOf(el));
     for (const { selectors, body } of cssRules(text) ?? [{ selectors: ['*'], body: text }]) {
-      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), blurs = count(body, COSTLY), patterns = dashesOf(body), uses = FROM_VARIABLE.test(body);
+      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), blurs = count(body, COSTLY), patterns = dashesOf(body), uses = fromVariable(body);
       if (body.includes('--')) { held += blurs; swell = Math.min(MAX_SWELL, swell * swellOf(body)); }
       for (const selector of selectors) {
         const reached = reach(selector);

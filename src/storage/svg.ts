@@ -139,8 +139,9 @@ export function sanitizeSvg(source: string): CleanSvg {
 /** The text encoding that the first line names, unless it is UTF-8. Safari goes by it, so such a file is always written anew as UTF-8. */
 const otherEncoding = (head: string): string | undefined => { const name = /^\ufeff?\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)/.exec(head)?.[1]; return name && !/^utf-?8$/i.test(name) ? name : undefined; };
 
-/** UTF-8 unless a byte order mark says UTF-16. */
+/** UTF-8 unless a byte order mark says UTF-16. Some Windows programs name UTF-16 in the first line of a file they save as UTF-8, but a line that can be read letter by letter is not UTF-16. */
 export function decodeSvg(bytes: Uint8Array): string {
-  const label = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : otherEncoding(String.fromCharCode(...bytes.subarray(0, 200))) ?? 'utf-8';
+  const named = otherEncoding(String.fromCharCode(...bytes.subarray(0, 200)));
+  const label = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : named && !/^(utf-?(16|32)|(iso-10646-)?ucs-?[24]|unicode|csunicode)/i.test(named) ? named : 'utf-8';
   try { return new TextDecoder(label).decode(bytes); } catch { return new TextDecoder().decode(bytes); }
 }

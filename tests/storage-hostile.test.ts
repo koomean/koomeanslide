@@ -99,6 +99,14 @@ describe('pictures that would hold up the browser', () => {
     for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');
   });
 
+  it('are measured in a moment, whatever their style sheets repeat', () => {
+    for (const css of [`a{${'-'.repeat(200_000)}}`, `a{x:${'filter:'.repeat(40_000)}}`, `a{${'--a'.repeat(60_000)}}`, `a{filter:${' '.repeat(200_000)}x}`]) {
+      const from = performance.now();
+      verdict(svg(`<style>${css}</style><rect width="9" height="9" style="${css.slice(2, -1)}"/>`));
+      expect(performance.now() - from, css.slice(0, 12)).toBeLessThan(700);
+    }
+  });
+
   it('get a mark that outlives a frozen page', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
