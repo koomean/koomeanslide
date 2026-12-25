@@ -2,6 +2,7 @@ import { navigate } from 'wouter/use-browser-location';
 import { download, fileName } from '../exporters';
 import { DEFAULT_THEME } from '../model/factory';
 import type { Deck, Id } from '../model/types';
+import { withPrompts } from '../model/placeholder';
 import { getAssetBlob } from '../storage/assets';
 import { createDeck, deckFromTemplate, deleteDeckForever, duplicateDeck, peekDeck, renameDeck, requestPersistence, restoreDeck, saveAsTemplate, saveDeck, trashDeck } from '../storage/db';
 import { packDeck } from '../storage/file';
@@ -56,7 +57,7 @@ export async function copy(id: Id, title: string): Promise<void> {
 export async function keepAsTemplate(id: Id, title: string): Promise<void> {
   const done = await attempt(title, async () => {
     const deck = await peekDeck(id);
-    return deck && saveAsTemplate(deck, deck.title || untitled(), await coverOf(deck));
+    return deck && saveAsTemplate(deck, deck.title || untitled(), await coverOf(withPrompts(deck)));
   });
   if (done) toast(t('Saved under Your templates.', 'บันทึกไว้ในเทมเพลตของคุณแล้ว'), { tone: 'success' });
 }

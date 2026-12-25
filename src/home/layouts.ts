@@ -1,6 +1,6 @@
 import { luminance, resolveColor } from '../model/color';
 import { makeLine, makeSlide, makeStroke, makeText, makeTextElement, presetShape, solid } from '../model/factory';
-import type { Color, Deck, Paragraph, Rect, Slide, SlideElement, TextBody, TextStyle } from '../model/types';
+import type { Color, Deck, Paint, Paragraph, Rect, Slide, SlideElement, TextBody, TextElement, TextStyle } from '../model/types';
 import { t, type Label } from '../ui/i18n';
 
 /** WCAG contrast of two opaque colours, 1 to 21. */
@@ -27,23 +27,24 @@ class Sheet {
     const mx = 72 * this.k, my = 60 * this.k;
     this.area = { x: mx, y: my, w: w - 2 * mx, h: h - 2 * my };
   }
-  /** Text in a fixed box: what does not fit is made smaller, so a layout never runs over. */
-  text(words: string, box: Rect, size: number, style: Partial<TextStyle> = {}, para: Partial<Paragraph> = {}, body: Partial<TextBody> = {}): SlideElement {
+  /** Prompt words in a fixed box: what does not fit is made smaller, so a layout never runs over. */
+  text(words: string, box: Rect, size: number, style: Partial<TextStyle> = {}, para: Partial<Paragraph> = {}, body: Partial<TextBody> = {}): TextElement {
     const made = makeText(words, { size: size * this.k, ...style }, para, { padding: [0, 0, 0, 0], fit: 'shrink', ...body });
-    return makeTextElement(made, box.x, box.y, box.w, box.h);
+    return makeTextElement(made, box.x, box.y, box.w, box.h, { placeholder: 'text' });
   }
-  title(words: string, over: { box?: Rect; size?: number; color?: Color; vAlign?: TextBody['vAlign'] } = {}): SlideElement {
+  title(words: string, over: { box?: Rect; size?: number; color?: Color; vAlign?: TextBody['vAlign']; padding?: TextBody['padding']; fill?: Paint } = {}): TextElement {
     const { x, y, w } = this.area;
-    return this.text(words, over.box ?? { x, y, w, h: this.tall ? 130 * this.k : 84 * this.k }, over.size ?? 48,
-      { font: '@heading', weight: 700, color: over.color ?? '@text' }, { lineHeight: 1.22 }, { vAlign: over.vAlign ?? 'middle' });
+    const el = this.text(words, over.box ?? { x, y, w, h: this.tall ? 130 * this.k : 84 * this.k }, over.size ?? 48,
+      { font: '@heading', weight: 700, color: over.color ?? '@text' }, { lineHeight: 1.22 }, { vAlign: over.vAlign ?? 'middle', ...(over.padding ? { padding: over.padding } : {}) });
+    return over.fill ? { ...el, fill: over.fill } : el;
   }
   bullets(words: string, box: Rect, size = 30, color: Color = '@text'): SlideElement {
     return this.text(words, box, size, { color }, { lineHeight: 1.4, spaceAfter: 10 * this.k, bullet: { type: 'char', char: '•' } });
   }
-  /** A place for a picture. Give it a picture fill, or put a picture over it. */
+  /** A place for a picture. The next picture that is added takes it, see insertPictures.ts. */
   picture(box: Rect): SlideElement {
     return presetShape('rect', box.x, box.y, box.w, box.h, {
-      fill: solid('@bg2'),
+      fill: solid('@bg2'), placeholder: 'picture',
       text: makeText(t('Picture', 'รูปภาพ'), { size: 22 * this.k, color: '@text2' }, { align: 'center' }, { vAlign: 'middle' }),
     });
   }
@@ -68,6 +69,9 @@ class Sheet {
     });
   }
 }
+
+/** Words that say something by themselves. The audience sees them even when nobody changes them. */
+const ready = (el: TextElement): TextElement => ({ ...el, placeholder: 'words' });
 
 const slide = (elements: SlideElement[], over: Partial<Slide> = {}): Slide => makeSlide({ elements, ...over });
 const layout = (id: string, en: string, th: string, build: (s: Sheet) => Slide): SlideLayout => ({ id, label: { en, th }, build: look => build(new Sheet(look)) });
@@ -96,17 +100,17 @@ const twoColumns = (s: Sheet): Slide => {
 const section = (s: Sheet): Slide => {
   const { area, k, h } = s, ink = s.on('@accent1');
   return slide([
-    s.text(t('Part 1', 'ส่วนที่ 1'), { x: area.x, y: h * 0.3, w: area.w, h: 50 * k }, 32, { color: ink }),
+    ready(s.text(t('Part 1', 'ส่วนที่ 1'), { x: area.x, y: h * 0.3, w: area.w, h: 50 * k }, 32, { color: ink })),
     s.title(t('Section name', 'ชื่อส่วน'), { box: { x: area.x, y: h * 0.3 + 56 * k, w: area.w, h: 190 * k }, size: 82, color: ink, vAlign: 'top' }),
   ], { background: solid('@accent1') });
 };
 
 const bigPicture = (s: Sheet): Slide => {
   const { w, h, k } = s, wide = Math.min(w - 48 * k, 620 * k);
+  // The band belongs to the words, so the audience sees the whole picture while nobody has written any.
   return slide([
     s.picture({ x: 0, y: 0, w, h }),
-    s.panel({ x: 0, y: h - 150 * k, w: wide, h: 102 * k }, '@bg'),
-    s.title(t('Say it in one line', 'เล่าในบรรทัดเดียว'), { box: { x: 72 * k, y: h - 142 * k, w: wide - 96 * k, h: 86 * k }, size: 38 }),
+    s.title(t('Say it in one line', 'เล่าในบรรทัดเดียว'), { box: { x: 0, y: h - 150 * k, w: wide, h: 102 * k }, size: 38, fill: solid('@bg'), padding: [8 * k, 24 * k, 8 * k, 72 * k] }),
   ]);
 };
 
@@ -150,7 +154,7 @@ const comparison = (s: Sheet): Slide => {
       const { back, name, text } = sides[i], ink = s.on(back), pad = 34 * k, inner = { x: box.x + pad, w: box.w - 2 * pad };
       return [
         s.panel(box, back),
-        s.text(name, { ...inner, y: box.y + pad, h: 50 * k }, 34, { font: '@heading', weight: 700, color: ink }),
+        ready(s.text(name, { ...inner, y: box.y + pad, h: 50 * k }, 34, { font: '@heading', weight: 700, color: ink })),
         s.bullets(text, { ...inner, y: box.y + pad + 66 * k, h: box.h - 2 * pad - 66 * k }, 28, ink),
       ];
     }),
@@ -165,13 +169,13 @@ const timeline = (s: Sheet): Slide => {
     ? makeLine({ x: body.x + dot / 2, y: cells[0].y + dot }, { x: body.x + dot / 2, y: last.y + dot }, { stroke })
     : makeLine({ x: body.x + dot / 2, y }, { x: last.x + last.w, y }, { stroke });
   return slide([
-    s.title(t('Timeline', 'ลำดับเวลา')), line,
+    ready(s.title(t('Timeline', 'ลำดับเวลา'))), line,
     ...cells.flatMap((c, i) => {
       const at = tall ? { x: c.x, y: c.y + dot / 2 } : { x: c.x, y: y - dot / 2 }, text = tall ? { x: c.x + 54 * k, y: c.y } : { x: c.x, y: y + 34 * k };
       const width = tall ? c.w - 54 * k : c.w;
       return [
         presetShape('ellipse', at.x, at.y, dot, dot, { fill: solid('@accent1') }),
-        s.text(`${i + 1}. ${steps[i]}`, { ...text, w: width, h: 46 * k }, 30, { font: '@heading', weight: 700 }),
+        ready(s.text(`${i + 1}. ${steps[i]}`, { ...text, w: width, h: 46 * k }, 30, { font: '@heading', weight: 700 })),
         s.text(t('What happens in this step', 'ขั้นนี้ทำอะไร'), { x: text.x, y: text.y + 54 * k, w: width, h: tall ? c.h - 64 * k : 150 * k }, 23, { color: '@text2' }, { lineHeight: 1.45 }),
       ];
     }),
@@ -181,8 +185,8 @@ const timeline = (s: Sheet): Slide => {
 const thanks = (s: Sheet): Slide => {
   const { area, k, h } = s, ink = s.on('@text');
   return slide([
-    s.title(t('Thank you', 'ขอบคุณ'), { box: { x: area.x, y: h * 0.26, w: area.w, h: 170 * k }, size: 104, color: ink, vAlign: 'bottom' }),
-    s.text(t('Questions are welcome', 'มีคำถามถามได้เลย'), { x: area.x, y: h * 0.26 + 190 * k, w: area.w, h: 54 * k }, 32, { color: ink }),
+    ready(s.title(t('Thank you', 'ขอบคุณ'), { box: { x: area.x, y: h * 0.26, w: area.w, h: 170 * k }, size: 104, color: ink, vAlign: 'bottom' })),
+    ready(s.text(t('Questions are welcome', 'มีคำถามถามได้เลย'), { x: area.x, y: h * 0.26 + 190 * k, w: area.w, h: 54 * k }, 32, { color: ink })),
     s.text('name@example.com', { x: area.x, y: h - area.y - 44 * k, w: area.w, h: 44 * k }, 24, { color: ink }, {}, { vAlign: 'bottom' }),
   ], { background: solid('@text') });
 };

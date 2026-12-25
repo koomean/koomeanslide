@@ -6,6 +6,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { Id, Paragraph, Slide, SlideElement, TextBody, TextElement, Theme } from '../../../model/types';
 import { luminance, parseHex, paintColor } from '../../../model/color';
 import { makeText } from '../../../model/factory';
+import { keepPlaceholder } from '../../../model/placeholder';
 import { apply, elementMatrix } from '../../../model/transform';
 import { textHeight, textWidth } from '../../../render/text/layout';
 import { currentSlide, editText, mutate, useEditor, type EditorState } from '../../store';
@@ -75,10 +76,14 @@ export function closeText(): boolean {
 
 export const typingKey = (id: Id): string => `typing-${id}`;
 
+/** What an element held when its text was opened. */
+export type Opened = Pick<TextBody, 'paragraphs'> & Pick<SlideElement, 'placeholder'>;
+
 /** Puts new paragraphs into a box. A box that does not wrap follows the width of its text. Mutates. */
-export function writeParagraphs(el: SlideElement, paragraphs: Paragraph[], theme: Theme, room?: number): void {
+export function writeParagraphs(el: SlideElement, paragraphs: Paragraph[], theme: Theme, was: Opened, room?: number): void {
   if (!canHoldText(el) || !el.text) return;
   el.text.paragraphs = paragraphs;
+  keepPlaceholder(el, was);
   if (el.type === 'text') followWidth(el, theme, room);
 }
 

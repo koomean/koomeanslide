@@ -1,6 +1,7 @@
 import { Check, FileUp } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Deck, Id } from '../../../model/types';
+import { withPrompts } from '../../../model/placeholder';
 import { AssetProvider } from '../../../render/assets';
 import { useDeckAssets, useDeckFonts } from '../../../render/useDeck';
 import { Button, Dialog, Spinner, Switch, t } from '../../../ui';
@@ -58,11 +59,11 @@ export default function ImportSlidesDialog({ onClose }: { onClose(): void }) {
 }
 
 function SourceSlides({ deck, chosen, onToggle }: { deck: Deck; chosen: Id[]; onToggle(id: Id): void }) {
-  const url = useDeckAssets(deck);
+  const url = useDeckAssets(deck), shown = useMemo(() => withPrompts(deck), [deck]);
   useDeckFonts(deck);
   return (
     <AssetProvider value={url}>
-      <div className="ed-pick">{deck.slides.map((s, i) => <SourceSlide key={s.id} deck={deck} index={i} on={chosen.includes(s.id)} onToggle={() => onToggle(s.id)} />)}</div>
+      <div className="ed-pick">{deck.slides.map((s, i) => <SourceSlide key={s.id} deck={shown} index={i} on={chosen.includes(s.id)} onToggle={() => onToggle(s.id)} />)}</div>
     </AssetProvider>
   );
 }

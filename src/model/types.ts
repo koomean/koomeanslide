@@ -163,6 +163,12 @@ export interface ElementBase {
   alt?: string;
   /** Elements with the same key on neighbouring slides are matched by the morph transition. */
   morphKey: string;
+  /**
+   * What a slide layout left to fill in. The first change of the words, or a picture, takes the mark away.
+   * text: prompt words. picture: a box waiting for a picture. The audience sees neither, see isPrompt in placeholder.ts.
+   * words: ready to use as they are, such as "Thank you", so the audience does see them. Typing replaces them.
+   */
+  placeholder?: 'text' | 'picture' | 'words';
 }
 
 export interface TextElement extends ElementBase { type: 'text'; text: TextBody; fill: Paint; stroke?: Stroke; radius?: number }

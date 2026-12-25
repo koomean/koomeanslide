@@ -1,23 +1,15 @@
 import { ImagePlus } from 'lucide-react';
 import { useContext, useState } from 'react';
-import type { AssetMeta, Paint, SlideElement } from '../../../model/types';
-import { makeImage, presetShape } from '../../../model/factory';
+import type { AssetMeta, Paint } from '../../../model/types';
+import { presetShape } from '../../../model/factory';
 import { useAssetUrl } from '../../../render/assets';
 import { Button, DeckColors, paintCss, t } from '../../../ui';
 import { addElements, placeCentred } from '../../actions';
-import { insertPictures } from '../../canvas';
-import { useEditor } from '../../store';
+import { addDeckPicture, insertPictures } from '../../canvas';
 import { useDeckPictures } from '../pictures';
 import { addPictures } from '../topbar/ToolButtons';
 import { GRADIENTS } from './BackgroundPanel';
 import { dropAt, useDragOut } from './dragInsert';
-
-/** Natural size, reduced to fit well inside the slide. */
-function pictureElement(meta: AssetMeta): SlideElement {
-  const size = useEditor.getState().deck!.size, w = meta.w ?? 400, h = meta.h ?? 300;
-  const k = Math.min(1, (size.w * 0.7) / w, (size.h * 0.7) / h);
-  return makeImage(meta.id, 0, 0, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), { name: meta.name || 'Picture' });
-}
 
 export function PicturesPanel({ onDone }: { onDone(): void }) {
   const pictures = useDeckPictures(), { theme } = useContext(DeckColors);
@@ -43,9 +35,9 @@ export function PicturesPanel({ onDone }: { onDone(): void }) {
 }
 
 function PictureTile({ meta, onDone }: { meta: AssetMeta; onDone(): void }) {
-  const url = useAssetUrl(meta.id), drag = useDragOut(at => dropAt(pictureElement(meta), at));
+  const url = useAssetUrl(meta.id), drag = useDragOut(at => addDeckPicture(meta, at));
   return (
-    <button type="button" className="pp-pic" title={meta.name} aria-label={meta.name || t('Picture', 'รูปภาพ')} {...drag} onClick={() => { addElements([placeCentred(pictureElement(meta))]); onDone(); }}>
+    <button type="button" className="pp-pic" title={meta.name} aria-label={meta.name || t('Picture', 'รูปภาพ')} {...drag} onClick={() => { addDeckPicture(meta); onDone(); }}>
       {url && <img src={url} alt="" loading="lazy" draggable={false} />}
     </button>
   );

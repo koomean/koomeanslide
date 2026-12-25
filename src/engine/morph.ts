@@ -1,4 +1,5 @@
 import { mixColor, resolveColor, withAlpha } from '../model/color';
+import { isUnseen } from '../model/placeholder';
 import type {
   Color, ElementBase, Geometry, GradientStop, GroupElement, ImageElement, LineElement, Paint, PathNode, Pt, Run, ShapeElement,
   Slide, SlideElement, Stroke, SubPath, TextBody, TextElement, TextStyle, Theme,
@@ -14,7 +15,7 @@ export interface MorphMatch {
 
 /** Finds the elements that are the same thing on both slides: by morph key, then by type and name, then by picture. */
 function match(from: SlideElement[], to: SlideElement[]): MorphMatch {
-  const a = from.filter(e => !e.hidden), b = to.filter(e => !e.hidden);
+  const a = from.filter(e => !isUnseen(e)), b = to.filter(e => !isUnseen(e));
   const partner = new Map<SlideElement, SlideElement>(), taken = new Set<SlideElement>();
   const pass = (key: (e: SlideElement) => string | null): void => {
     const waiting = new Map<string, SlideElement[]>();

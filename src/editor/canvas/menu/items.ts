@@ -1,22 +1,26 @@
 /** Entries of the canvas menu, built from what is selected at the moment it opens. */
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
-  ArrowDown, ArrowUp, BringToFront, ClipboardPaste, Copy, CopyPlus, Crop, Grid3x3, Group, ImageUp, Layers, Link, Lock, LockOpen, PencilLine, Ruler, Scissors, SendToBack, Sparkles, SplinePointer, SquareDashedMousePointer, Trash2, Ungroup,
+  ArrowDown, ArrowUp, BringToFront, ClipboardPaste, Copy, CopyPlus, Crop, Grid3x3, Group, ImagePlus, ImageUp, Layers, Link, Lock, LockOpen, PencilLine, Ruler, Scissors, SendToBack, Sparkles, SplinePointer, SquareDashedMousePointer, Trash2, Ungroup,
 } from 'lucide-react';
 import type { SlideElement } from '../../../model/types';
 import { t, type MenuItem } from '../../../ui';
 import { align, deleteSelection, distribute, duplicateSelection, groupSelection, reorder, setLocked, ungroupSelection } from '../../actions';
+import { hasWords } from '../../inspector/common';
 import { replacePicture } from '../../inspector/PictureSection';
 import { showInspector } from '../../panels/uiStore';
 import { currentSlide, mutate, select, selectedElements, setTool, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
 import { canCut, copyFromMenu, pasteFromMenu } from '../clipboard';
+import { fillPictureBox } from '../insertPictures';
 import { shortcutOf } from '../shortcutList';
 import { slideSize } from '../onScreen';
 import { openText } from '../text/session';
 
 /** Keys are left out on touch screens, where there are none to press. */
 const keysOf = (en: string) => (useCanvas.getState().touch ? undefined : shortcutOf(en));
+
+const enterKey = () => keysOf('Edit text, or go into a group');
 
 const line: MenuItem = { type: 'separator' };
 
@@ -67,9 +71,10 @@ const pasteItem = (): MenuItem => ({ label: t('Paste', 'วาง'), icon: Clipb
 function ownItems(el: SlideElement): MenuItem[] {
   if (el.locked) return [];
   switch (el.type) {
-    case 'text': return [{ label: t('Edit text', 'แก้ข้อความ'), icon: PencilLine, shortcut: keysOf('Edit text, or go into a group'), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } }];
+    case 'text': return [{ label: t('Edit text', 'แก้ข้อความ'), icon: PencilLine, shortcut: enterKey(), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } }];
     case 'shape': return [
-      { label: el.text ? t('Edit text', 'แก้ข้อความ') : t('Add text', 'ใส่ข้อความ'), icon: PencilLine, shortcut: keysOf('Edit text, or go into a group'), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } },
+      ...(el.placeholder === 'picture' ? [{ label: t('Choose a picture', 'เลือกรูปภาพ'), icon: ImagePlus, shortcut: enterKey(), onSelect: () => fillPictureBox(el.id) }] : []),
+      { label: hasWords(el) ? t('Edit text', 'แก้ข้อความ') : t('Add text', 'ใส่ข้อความ'), icon: PencilLine, shortcut: el.placeholder === 'picture' ? undefined : enterKey(), onSelect: () => { setTimeout(() => openText(el.id, { caret: 'all' })); } },
       { label: t('Edit points', 'แก้ไขจุด'), icon: SplinePointer, onSelect: () => setTool({ id: 'nodes', elementId: el.id }) },
     ];
     case 'image': return [

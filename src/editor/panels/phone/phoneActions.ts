@@ -1,12 +1,13 @@
 import {
-  Blend, Bold, BringToFront, Combine, CopyPlus, Crop, Droplets, FilePenLine, Group, Image, ImageUp, LayoutTemplate, Link, Move, NotebookPen, PaintBucket, Palette, Pencil, PenTool, Shapes, SlidersHorizontal,
+  Blend, Bold, BringToFront, Combine, CopyPlus, Crop, Droplets, FilePenLine, Group, Image, ImagePlus, ImageUp, LayoutTemplate, Link, Move, NotebookPen, PaintBucket, Palette, Pencil, PenTool, Shapes, SlidersHorizontal,
   Sparkles, SplinePointer, SquarePen, Timer, Trash2, Type, TypeOutline, Ungroup, WandSparkles, Waypoints, AArrowUp, SquareMousePointer,
 } from 'lucide-react';
 import type { SlideElement } from '../../../model/types';
 import { t, type IconType } from '../../../ui';
 import { deleteSelection, duplicateSelection, groupSelection, ungroupSelection } from '../../actions';
+import { fillPictureBox } from '../../canvas';
 import { hasArea } from '../../inspector/CombineSection';
-import { ofType } from '../../inspector/common';
+import { hasWords, ofType } from '../../inspector/common';
 import { enterGroup } from '../../inspector/Inspector';
 import { replacePicture } from '../../inspector/PictureSection';
 import { editText, setTool } from '../../store';
@@ -36,8 +37,9 @@ export const slideActions = (): PhoneAction[] => [
 export function elementActions(elements: SlideElement[]): PhoneAction[] {
   const one = elements.length === 1 ? elements[0] : null, out: PhoneAction[] = [];
   const all = (type: SlideElement['type']) => elements.every(e => e.type === type);
-  const words = elements.every(e => (e.type === 'text' || e.type === 'shape') && !!e.text);
-  if (one && (one.type === 'text' || one.type === 'shape')) out.push({ id: 'edit', label: one.type === 'shape' && !one.text ? t('Add text', 'ใส่ข้อความ') : t('Edit text', 'แก้ข้อความ'), icon: SquarePen, run: () => { openSheet(null); editText(one.id); } });
+  const words = elements.every(e => (e.type === 'text' || e.type === 'shape') && !!e.text && e.placeholder !== 'picture');
+  if (one?.placeholder === 'picture') out.push({ id: 'choose', label: t('Choose a picture', 'เลือกรูปภาพ'), icon: ImagePlus, run: () => { openSheet(null); fillPictureBox(one.id); } });
+  if (one && (one.type === 'text' || one.type === 'shape')) out.push({ id: 'edit', label: !hasWords(one) ? t('Add text', 'ใส่ข้อความ') : t('Edit text', 'แก้ข้อความ'), icon: SquarePen, run: () => { openSheet(null); editText(one.id); } });
   if (all('image')) {
     out.push({ id: 'replace', label: t('Replace', 'เปลี่ยนรูป'), icon: ImageUp, run: () => { void replacePicture(ofType(elements, 'image')); } });
     if (one) out.push({ id: 'crop', label: t('Crop', 'ครอบตัด'), icon: Crop, run: () => { openSheet(null); setTool({ id: 'crop', elementId: one.id }); } });

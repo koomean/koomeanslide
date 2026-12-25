@@ -123,6 +123,7 @@ countParts(body, by: 'paragraph' | 'word' | 'letter'): number
 <ElementView el theme split? hideText? onRef? />
 // render/SlideView.tsx
 <SlideView slide deck mode="edit"|"play"|"static" hideTextId? splits?: Map<Id, TextSplit['by']> elementRef?: (id: Id, node: HTMLElement | null) => void />
+                                                         // 'edit' alone draws hidden elements and untouched placeholders, both faintly
 // render/assets.tsx
 <AssetProvider value={(id: Id) => string | undefined}>;  useAssetUrl(id): string | undefined
 ```
@@ -217,6 +218,15 @@ exportPdf(deck, indexes, opts): Promise<Blob>
 keySlide(deck, slide): Slide                         // the slide at the end of its show, for every still picture
 ```
 
+## Placeholders
+
+`ElementBase.placeholder` marks a box that a slide layout left to fill in: `text` for prompt words, `picture` for a shape that waits for a picture, `words` for words that can stay as they are ("Thank you"). The helpers are in `model/placeholder.ts`.
+
+- `text` and `picture` are prompts. Only the editor canvas draws them. Shows, stills, exports, covers and the slide list skip them the way they skip hidden elements; pictures of a layout or a template go through `withPrompts` first.
+- Opening a marked box selects all of its words. The first change of the words takes the mark away, undoing it or leaving the box empty brings both back, and styling leaves the mark alone.
+- A picture added to the slide takes the place of the selected `picture` box, or of the only one there is. It keeps the box's id, so animations and links stay.
+- Copies, imported slides and `.kslide` files keep the mark. Decks and templates without it work as before.
+
 ## share API (worker)
 
 Every body is JSON unless noted. Errors are `{ error: code }`.
@@ -240,14 +250,14 @@ Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
 
 ## Interface modules
 
-State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
+State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Whoever changes the deck after waiting for a file, a font or the clipboard awaits `gestureOver()` first, because each step of a drag starts again from the deck as it was before the drag. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
 
 ```ts
 // editor/canvas (prefix cv-)
 <Stage />                                    // fills its parent: slide, selection, tools, text editing, context menu. Loads pictures, not deck fonts: keep it inside DeckResources
 SHORTCUTS                                     // every key with its label, for the help dialog. F5 and Shift+F5 are listed only; the page handles them
 useShortcuts(): void                         // keyboard and clipboard for the whole editor page
-insertPictures(files: Blob[], at?: Pt): Promise<Id[]>
+insertPictures(files: Blob[], at?: Pt): Promise<Id[]>   // fills a waiting picture box if one is meant, on the slide that was open at the call
 // editor/canvas/textCommands.ts   act on the open text selection when there is one, else on whole elements
 applyTextStyle(patch: Partial<TextStyle>): void
 applyParagraph(patch: Partial<Omit<Paragraph, 'runs'>>): void
@@ -270,6 +280,7 @@ EditorPage (default export, prop id)         // loads the deck and lays everythi
 HomePage (default export)
 home/templates: BUILTIN_TEMPLATES: { id: string; label: Label; group: Label; build(): Deck }[];  <TemplateGrid onPick(deck: Deck): void />
 home/layouts:   SLIDE_LAYOUTS: { id: string; label: Label; build(deck: Pick<Deck, 'theme' | 'size'>): Slide }[]
+                // their boxes carry `placeholder`, see below
 home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, .pdf with progress and import notes; returns the new deck id
 
 // player (prefix pl-)

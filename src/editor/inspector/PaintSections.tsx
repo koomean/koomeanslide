@@ -17,7 +17,11 @@ export function FillSection({ elements }: { elements: SlideElement[] }) {
   const filled: Filled[] = ofType(elements, 'shape', 'text');
   if (!filled.length) return null;
   const onlyText = filled.every(e => e.type === 'text');
-  const set = (fill: Paint) => edit(filled, 'fill', el => { el.fill = fill; });
+  const set = (fill: Paint) => edit(filled, 'fill', el => {
+    el.fill = fill;
+    // A picture as the fill is the picture the box was waiting for, and its prompt would be written across it.
+    if (fill.type === 'image' && el.type === 'shape' && el.placeholder === 'picture') { delete el.placeholder; delete el.text; }
+  });
   const label = onlyText ? t('Box colour', 'สีกล่องข้อความ') : t('Fill', 'สีพื้น');
   return (
     <Row label={label}>

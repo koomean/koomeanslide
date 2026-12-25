@@ -1,5 +1,5 @@
 /** A few commands beside the selection on touch screens, where there is no right click at hand. */
-import { Copy, CopyPlus, Ellipsis, LockOpen, PencilLine, SplinePointer, Trash2, Ungroup, Crop } from 'lucide-react';
+import { Copy, CopyPlus, Ellipsis, ImagePlus, LockOpen, PencilLine, SplinePointer, Trash2, Ungroup, Crop } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SlideElement } from '../../../model/types';
 import { elementBounds, unionRects } from '../../../model/transform';
@@ -8,6 +8,7 @@ import { deleteSelection, duplicateSelection, setLocked, ungroupSelection } from
 import { currentSlide, selectedElements, setTool, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
 import { copyFromMenu } from '../clipboard';
+import { fillPictureBox } from '../insertPictures';
 import { openText } from '../text/session';
 import { activeMatrix } from '../tree';
 import { useViewBox } from '../overlay/useViewBox';
@@ -20,6 +21,7 @@ export function TouchBar() {
 
 const HEIGHT = 48;
 function firstAction(el: SlideElement): { icon: IconType; label: string; run(): void } | null {
+  if (el.placeholder === 'picture') return { icon: ImagePlus, label: t('Choose a picture', 'เลือกรูปภาพ'), run: () => fillPictureBox(el.id) };
   if (el.type === 'text' || el.type === 'shape') return { icon: PencilLine, label: t('Edit text', 'แก้ข้อความ'), run: () => openText(el.id, { caret: 'all' }) };
   if (el.type === 'image') return { icon: Crop, label: t('Crop', 'ครอบตัด'), run: () => setTool({ id: 'crop', elementId: el.id }) };
   return el.type === 'group' ? { icon: Ungroup, label: t('Ungroup', 'แยกกลุ่ม'), run: ungroupSelection } : null;

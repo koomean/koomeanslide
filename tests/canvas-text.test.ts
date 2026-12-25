@@ -6,7 +6,7 @@ import { currentSlide, mutateElements, openDeck, select, undo, useEditor } from 
 import { applyParagraph, applyTextStyle, nextSize, readFormat, setTextFit, toggleTextStyle } from '../src/editor/canvas/textCommands';
 import { htmlToParagraphs, textToParagraphs } from '../src/editor/canvas/text/paste';
 import { docFrom, isBlank, mergeStyle, paragraphsFrom } from '../src/editor/canvas/text/schema';
-import { collapseHistory, lastEntry } from '../src/editor/canvas/text/session';
+import { collapseHistory, lastEntry, takeOptions } from '../src/editor/canvas/text/session';
 import { CLIP_TYPE, pasteData, readClip, writeClip } from '../src/editor/canvas/clipboard';
 import { SHORTCUTS } from '../src/editor/canvas/shortcutList';
 import { letterOf, runKey } from '../src/editor/canvas/keyCommands';
@@ -149,6 +149,21 @@ describe('keys', () => {
     runKey(key('z', { ctrlKey: true }), true);
     expect(currentSlide()!.elements).toHaveLength(3);
     expect(runKey(key('F5'), true)).toBe(false);
+  });
+  it('picks a tool by letter while an empty shape is selected, also on a Thai keyboard, and types everything else', () => {
+    const press = (over: Partial<SlideElement>, ...k: Parameters<typeof key>) => { start(presetShape('rect', 0, 0, 10, 10, { id: 'a', ...over as object })); select(['a']); const used = runKey(key(...k), true), { tool, editingId } = useEditor.getState(); takeOptions(); return [used, tool.id, editingId]; };
+    expect(press({}, 'o', { code: 'KeyO' })).toEqual([true, 'shape', null]);
+    expect(press({}, 'น', { code: 'KeyO' })).toEqual([true, 'shape', null]);
+    expect(press({ placeholder: 'picture', text: makeText('Picture') } as never, 'l', { code: 'KeyL' })).toEqual([true, 'line', null]);
+    expect(press({}, 'x', { code: 'KeyX' })).toEqual([false, 'select', 'a']);
+    expect(press({}, 'O', { code: 'KeyO', shiftKey: true })).toEqual([false, 'select', 'a']);
+    expect(press({ text: makeText('Yes') } as never, 'o', { code: 'KeyO' })).toEqual([false, 'select', 'a']);
+  });
+  it('replaces the words of a placeholder and adds to other words', () => {
+    const caretFor = (over: object) => { start(makeTextElement(makeText('Title'), 0, 0, 90, 20, { id: 'a', ...over })); select(['a']); runKey(key('m', { code: 'KeyM' }), true); return takeOptions().caret; };
+    expect(caretFor({ placeholder: 'text' })).toBe('all');
+    expect(caretFor({ placeholder: 'words' })).toBe('all');
+    expect(caretFor({})).toBe('end');
   });
   it('picks tools by letter only when nothing is selected', () => {
     start(presetShape('rect', 0, 0, 10, 10, { id: 'a' }));
