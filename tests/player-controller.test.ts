@@ -288,6 +288,64 @@ describe('an edited deck', () => {
     c.setDeck({ ...deck, slides: [slide('other')] });
     expect(where()).toBe('other:0');
   });
+  it('goes on in the place of a slide that was deleted, and stays dark or ended', () => {
+    const list = [slide('one'), slide('two'), slide('three', [{}]), slide('four', [], { hidden: true }), slide('five')];
+    const without = (...ids: string[]) => ({ ...makeDeck({ slides: list.filter(s => !ids.includes(s.id)) }) });
+    const middle = play(list, { start: 1 });
+    middle.c.setScreen('black'); middle.c.setDeck(without('two'));
+    expect([middle.where(), middle.c.getState().screen]).toEqual(['three:0', 'black']);
+    const both = play(list, { start: 2 });
+    both.c.setDeck(without('two', 'three')); expect(both.where()).toBe('five:0');
+    const last = play(list, { start: 4 });
+    last.c.next(); last.c.setDeck(without('five'));
+    expect([last.where(), last.c.getState().ended]).toEqual(['three:1', true]);
+  });
+  it('waits the full time when the slide is told to move on by itself', () => {
+    const { c, deck, pass, where } = play([slide('one'), slide('two')]);
+    pass(60_000);
+    c.setDeck({ ...deck, slides: [{ ...deck.slides[0], transition: transition({ autoAdvance: 2000 }) }, deck.slides[1]] });
+    pass(1900); expect(where()).toBe('one:0');
+    pass(200); expect(where()).toBe('two:0');
+  });
+  it('shows a slide the presenter was first to know, as soon as the edited copy is here', () => {
+    const list = [slide('one'), slide('two')], edited = [list[0], slide('new', [{}]), list[1]];
+    const lead = play(edited), other = play(list, { follow: true });
+    lead.c.next(); lead.c.next();
+    expect(other.c.apply(lead.c.snapshot())).toBe(false);
+    lead.pass(200); other.pass(200);
+    other.c.setDeck(lead.deck);
+    expect(other.where()).toBe('new:1');
+    expect(other.frame('new-a')).toEqual(lead.frame('new-a'));
+    // An answer that came later counts, not the one that was kept.
+    other.c.setDeck({ ...lead.deck, slides: list }); other.c.apply(lead.c.snapshot()); lead.c.first(); other.c.apply(lead.c.snapshot());
+    other.c.setDeck(lead.deck);
+    expect(other.where()).toBe('one:0');
+  });
+});
+
+describe('a window that is not drawn', () => {
+  it('does not take a transition for running because nobody looked', () => {
+    // No tick() after the time has passed, as in a covered window.
+    let time = 1000;
+    const list = [slide('one', [], { transition: transition({ type: 'push' }) }), slide('two', [{ start: along }, {}], { transition: transition({ type: 'push' }) }), slide('three', [], { transition: transition({ type: 'push' }) })];
+    const c = new PlayController(makeDeck({ slides: list }), { now: () => time });
+    time += 5000; c.next(); time += 5000;
+    expect(c.snapshot().transition).toBeNull();
+    c.next();
+    expect(evaluate(c.timeline, c.slide, c.deck, c.head()).get('two-a')).toMatchObject({ visible: true });
+    expect(c.getState().current.starts[0]).toBe(6600);
+    time += 5000; c.next();
+    expect(c.getState().from!.starts).toEqual([6600, 11000]);
+  });
+  it('is told by the audience window when a slide is due', () => {
+    const list = [slide('one', [], { transition: transition({ autoAdvance: 1000 }) }), slide('two')];
+    const lead = play(list), other = play(list, { follow: true });
+    other.c.apply(lead.c.snapshot());
+    expect([other.c.advanceAt(), other.c.dueAt()]).toEqual([null, 2000]);
+    other.pass(1500); expect(other.where()).toBe('one:0');
+    lead.c.hold(); expect(lead.c.dueAt()).toBe(2000);
+    lead.pass(500); lead.c.hold(); expect(lead.c.dueAt()).toBe(2500);
+  });
 });
 
 describe('isMoving', () => {
