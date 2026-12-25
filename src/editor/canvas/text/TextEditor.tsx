@@ -2,12 +2,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { EditorView, type MarkViewConstructor } from '@tiptap/pm/view';
-import type { Id, SlideElement, TextBody, Theme } from '../../../model/types';
+import type { Id, Slide, SlideElement, TextBody, Theme } from '../../../model/types';
 import { elementMatrix, matrixCss, multiply } from '../../../model/transform';
 import { geometryInset } from '../../../render/shapes';
 import { layoutText } from '../../../render/text/layout';
 import { useFontsVersion } from '../../../render/live';
 import { t } from '../../../ui';
+import { pruneAnimations } from '../../actions';
 import { currentSlide, editText, mutate, undo, useEditor } from '../../store';
 import { useCanvas } from '../canvasStore';
 import { stageRect, stageRoot } from '../onScreen';
@@ -204,7 +205,7 @@ function settle({ id, before, hadText, fresh, since, undone }: Ending): void {
     mutate(d => {
       const slide = d.slides[index], list = at.path.length > 1 ? (elementAt(slide as never, at.path.slice(0, -1)) as Extract<SlideElement, { type: 'group' }>).children : slide.elements;
       list.splice(at.path.at(-1)!, 1);
-      slide.animations = slide.animations.filter(a => a.target !== id);
+      pruneAnimations(slide as Slide);
     }, { key: typingKey(id), select: selection.filter(s => s !== id) });
   } else if (blank && el.type === 'shape' && !hadText) {
     mutate(d => { const to = elementAt(d.slides[index] as never, at.path); if (to.type === 'shape') delete to.text; }, { key: typingKey(id) });

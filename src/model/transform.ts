@@ -122,6 +122,33 @@ export function refitGroup(group: GroupElement): void {
   group.x = centre.x - group.w / 2; group.y = centre.y - group.h / 2;
 }
 
+/** Puts el where `m` takes it, m being either way between a group's space and that of its parent. Mutates. */
+function carry(el: SlideElement, m: Mat, group: GroupElement, turn: number): void {
+  const centre = apply(m, { x: el.x + el.w / 2, y: el.y + el.h / 2 });
+  if (group.skewX || group.skewY) {
+    const box = decompose(multiply(m, elementMatrix(el)), el.w, el.h);
+    resizeElement(el, box.w, box.h);
+    Object.assign(el, { ...box, w: el.w, h: el.h });
+  } else {
+    // Kept as they are, so that a mirrored picture is still one that is flipped, and an angle stays the angle one typed.
+    const way = group.flipX === group.flipY ? 1 : -1, angle = turn + way * el.rotation;
+    el.rotation = (Math.abs(angle) > 180 ? angle - 360 * Math.sign(angle) : angle) || 0;
+    el.skewX = way * el.skewX || 0; el.skewY = way * el.skewY || 0;
+    el.flipX = el.flipX !== group.flipX; el.flipY = el.flipY !== group.flipY;
+  }
+  el.x = centre.x - el.w / 2; el.y = centre.y - el.h / 2;
+}
+/** A child that leaves its group keeps its place on the slide and its look. Mutates the child. */
+export function leaveGroup(child: SlideElement, group: GroupElement): void {
+  carry(child, elementMatrix(group), group, group.rotation);
+  child.opacity *= group.opacity;
+}
+/** The reverse, for an element that goes into a group. */
+export function joinGroup(el: SlideElement, group: GroupElement): void {
+  carry(el, invert(elementMatrix(group)), group, group.flipX === group.flipY ? -group.rotation : group.rotation);
+  if (group.opacity > 0) el.opacity = Math.min(1, el.opacity / group.opacity);
+}
+
 /** Splits a matrix back into rotation, skew and flip for a box of w x h. Used when ungrouping or merging. */
 export function decompose(m: Mat, w: number, h: number): Box {
   const centre = apply(m, { x: w / 2, y: h / 2 });

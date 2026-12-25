@@ -1,7 +1,8 @@
 /** Moving elements, with smart guides, a copy with Alt and a straight path with Shift. */
 import type { Id, Pt, Rect, Slide, SlideElement } from '../../../model/types';
-import { cloneAnimations, cloneElements } from '../../../model/factory';
+import { cloneElements } from '../../../model/factory';
 import { elementMatrix, multiply, unionRects, type Mat } from '../../../model/transform';
+import { withCopies } from '../../animate/moves';
 import { beginGesture, cancelGesture, currentSlide, endGesture, mutateSlide, updateGesture, useEditor } from '../../store';
 import { showDrag } from '../canvasStore';
 import { snapBox, snapTargets, tidy, type Targets } from '../snap';
@@ -59,7 +60,7 @@ export function moveSession(from: Pt, onClick: () => void, slack: number): Sessi
           items.forEach((it, i) => { const m = deltaIn(it.parent, d), c = moved.elements[i]; c.x = clean(it.el.x + m.x); c.y = clean(it.el.y + m.y); });
           const list = items[0].path.length > 1 ? (elementAt(slide, items[0].path.slice(0, -1)) as Extract<SlideElement, { type: 'group' }>).children : slide.elements;
           list.push(...structuredClone(moved.elements));
-          slide.animations.push(...structuredClone(moved.animations));
+          slide.animations = moved.animations;
         } else {
           for (const it of items) { const m = deltaIn(it.parent, d), el = elementAt(slide, it.path); el.x = clean(it.el.x + m.x); el.y = clean(it.el.y + m.y); }
         }
@@ -80,8 +81,10 @@ const clean = (v: number) => Math.round(v * 1000) / 1000;
 const tidyMove = (at: number, by: number, zoom: number) => (by ? tidy(at + by, zoom) - at : 0);
 
 function copyOf(items: Located[]) {
-  const { elements, ids } = cloneElements(items.map(i => i.el), false);
-  return { elements, ids: elements.map(e => e.id), animations: cloneAnimations(currentSlide()?.animations ?? [], ids) };
+  const originals = items.map(i => i.el), { elements, ids } = cloneElements(originals, false), slide = currentSlide()!;
+  // Where the copies end up does not matter for the animations of the whole slide, so those are worked out once.
+  const animations = withCopies({ ...slide, elements: [...slide.elements, ...structuredClone(elements)] }, { elements: originals, animations: slide.animations.filter(a => ids.has(a.target)) }, ids);
+  return { elements, ids: elements.map(e => e.id), animations };
 }
 
 /** Element space to slide space. */
