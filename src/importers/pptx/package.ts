@@ -10,6 +10,10 @@ const MAX_XML = 64 * 1024 * 1024;
  * takes about a second to read. The largest vector maps pasted into slides stay below it.
  */
 const MAX_TAGS = 4_000_000, MAX_TAGS_IN_FILE = 24_000_000;
+/** What an import may go through altogether, counted in tags. A part that is read or used again counts again. */
+const MAX_WORK = 60_000_000;
+/** Bytes that take about as long to go through as one tag. */
+const BYTES_PER_TAG = 25;
 /** Safari takes ever longer for the next attribute of one tag, and for the next comment. */
 const MAX_ATTRIBUTES = 10_000, MAX_COMMENTS = 10_000;
 /** Unpacked in one go. The page can draw its progress bar and hear the cancel button in between. */
@@ -18,6 +22,7 @@ const BATCH = 16 * 1024 * 1024;
 export interface Rel { id: string; type: string; target: string; external: boolean }
 
 const folderOf = (part: string) => part.slice(0, part.lastIndexOf('/') + 1);
+const relsOf = (part: string) => `${folderOf(part)}_rels/${part.slice(folderOf(part).length)}.rels`;
 
 /** Package path of a relationship target. '..' never leaves the package. */
 export function resolvePart(from: string, target: string): string {
@@ -41,8 +46,11 @@ export class Package {
   private parts = new Map<string, Uint8Array>();
   private xmlCache = new Map<string, Element | null>();
   private relCache = new Map<string, Map<string, Rel>>();
+  /** Tags of the parts in xmlCache */
+  private sizes = new Map<string, number>();
   private zip: Uint8Array;
   private tags = 0;
+  private work = 0;
 
   private constructor(zip: Uint8Array) { this.zip = zip; }
 
@@ -93,32 +101,47 @@ export class Package {
     return extract(this.zip, n => n === name)[name];
   }
 
+  /** Throws ImportError when the file asks for too much altogether, however small its parts are. */
+  charge(tags: number): void {
+    this.work += tags;
+    if (this.work > MAX_WORK) throw new ImportError('too-large');
+  }
+
   /** The parsed part, or null when it is missing, damaged or out of all proportion. Throws ImportError when all parts together are too much. */
   xml(part: string): Element | null {
     const hit = this.xmlCache.get(part);
     if (hit !== undefined) return hit;
     const bytes = this.tooLong.has(this.find(part) ?? '') ? undefined : this.bytes(part);
     let root: Element | null = null;
-    const tags = bytes ? countTags(bytes) : 0;
-    if (bytes && Number.isFinite(tags)) {
-      this.tags += tags;
-      if (this.tags > MAX_TAGS_IN_FILE) throw new ImportError('too-large');
-      try { root = parseXml(decode(bytes)); } catch { root = null; }
+    if (bytes) {
+      this.charge(bytes.length / BYTES_PER_TAG);
+      const tags = bytes.length <= MAX_XML ? countTags(bytes) : Infinity;
+      if (Number.isFinite(tags)) {
+        this.charge(tags);
+        this.tags += tags;
+        if (this.tags > MAX_TAGS_IN_FILE) throw new ImportError('too-large');
+        this.sizes.set(part, tags);
+        try { root = parseXml(decode(bytes)); } catch { root = null; }
+      }
     }
     this.xmlCache.set(part, root);
     return root;
   }
 
+  /** To be called when a parsed part is gone through once more, as every slide does with its layout and master. */
+  again(part: string | undefined): void { this.charge(this.sizes.get(part ?? '') ?? 0); }
+
   /** Frees the parsed tree of a part that will not be read again. */
-  forget(part: string): void { this.xmlCache.delete(part); this.relCache.delete(part); }
+  forget(part: string): void {
+    for (const p of [part, relsOf(part)]) { this.xmlCache.delete(p); this.sizes.delete(p); }
+    this.relCache.delete(part);
+  }
 
   rels(part: string): Map<string, Rel> {
     const cached = this.relCache.get(part);
     if (cached) return cached;
     const out = new Map<string, Rel>();
-    const folder = folderOf(part);
-    const root = this.xml(`${folder}_rels/${part.slice(folder.length)}.rels`);
-    for (const r of children(root, 'Relationship')) {
+    for (const r of children(this.xml(relsOf(part)), 'Relationship')) {
       const id = attr(r, 'Id'), target = attr(r, 'Target');
       if (!id || target === undefined) continue;
       const external = attr(r, 'TargetMode') === 'External';
@@ -130,8 +153,10 @@ export class Package {
 
   rel(part: string, id: string | undefined): Rel | undefined { return id ? this.rels(part).get(id) : undefined; }
 
-  relOfType(part: string, type: string): Rel | undefined {
-    for (const r of this.rels(part).values()) if (r.type === type) return r;
+  relOfType(part: string, type: string, fits: (target: string) => boolean = () => true): Rel | undefined {
+    const rels = this.rels(part);
+    this.charge(rels.size);
+    for (const r of rels.values()) if (r.type === type && fits(r.target)) return r;
     return undefined;
   }
 }
@@ -155,7 +180,7 @@ function decode(bytes: Uint8Array): string {
   return strFromU8(bytes);
 }
 
-/** Extracts entries. fflate never writes more than the size an entry declares, so the declared sizes are a true upper bound. */
+/** Extracts entries. None gets larger than listEntries says. */
 function extract(zip: Uint8Array, wanted: (name: string) => boolean): Record<string, Uint8Array> {
   try {
     return unzipSync(zip, { filter: f => wanted(f.name) });
@@ -164,15 +189,20 @@ function extract(zip: Uint8Array, wanted: (name: string) => boolean): Record<str
   }
 }
 
+/**
+ * Names and sizes from the list at the end of the archive. fflate never unpacks more than the size given there. An entry that
+ * is not compressed is copied out by its other size, whatever this one says.
+ */
 function listEntries(zip: Uint8Array): { name: string; size: number }[] {
   const entries: { name: string; size: number }[] = [];
   let total = 0;
   try {
     unzipSync(zip, {
       filter: f => {
-        total += f.originalSize;
+        const size = f.compression ? f.originalSize : f.size;
+        total += size;
         if (total > MAX_TOTAL || entries.length >= MAX_ENTRIES) throw new ImportError('too-large');
-        if (!f.name.endsWith('/')) entries.push({ name: f.name, size: f.originalSize });
+        if (!f.name.endsWith('/')) entries.push({ name: f.name, size });
         return false;
       },
     });

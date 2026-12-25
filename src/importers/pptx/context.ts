@@ -50,6 +50,8 @@ export interface Ctx {
   background?: Paint;
   /** fill of the enclosing group, for shapes that ask for it */
   groupFill?: Element;
+  /** inside the drawing of a SmartArt */
+  inDiagram?: boolean;
 }
 
 export const px = (ctx: Ctx, emu: number): number => emu * ctx.job.scale;

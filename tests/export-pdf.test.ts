@@ -1,12 +1,31 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { describe, expect, it, vi } from 'vitest';
-import type { Deck, SlideElement } from '../src/model/types';
-import { makeAnimation, makeDeck, makeGroup, makeShape, makeSlide, makeText, makeTextElement } from '../src/model/factory';
+import type { Deck, Slide, SlideElement } from '../src/model/types';
+import { makeAnimation, makeDeck, makeGroup, makeImage, makeShape, makeSlide, makeText, makeTextElement } from '../src/model/factory';
 import { exportPdf } from '../src/exporters';
+import { textLines } from '../src/exporters/textLayer';
 import { importPdf } from '../src/importers/pdf';
 
 const picture = async () => new Blob([await createCanvas(320, 180).encode('jpeg') as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' });
-vi.mock('../src/exporters/images', () => ({ createCache: () => ({}), renderSlide: () => picture() }));
+const painted = vi.fn();
+/** Draws boxes, and a letter as a bar in the middle of its place. A picture is see-through in its left half. */
+async function paint(deck: Deck, slide: Slide, scale: number, _cache: unknown, mute?: ReadonlySet<string>) {
+  painted(mute);
+  const canvas = createCanvas(deck.size.w * scale, deck.size.h * scale), ctx = canvas.getContext('2d'), rows = textLines(deck, slide);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, deck.size.w, deck.size.h);
+  for (const el of slide.elements) {
+    ctx.globalAlpha = el.opacity;
+    ctx.fillStyle = 'fill' in el && el.fill.type === 'solid' ? el.fill.color : '#336699';
+    if (el.type === 'image') ctx.fillRect(el.x + el.w / 2, el.y, el.w / 2, el.h);
+    else if ('fill' in el && el.fill.type === 'solid') ctx.fillRect(el.x, el.y, el.w, el.h);
+    ctx.fillStyle = '#111111';
+    if (!mute?.has(el.id)) for (const { box } of rows.filter(r => r.id === el.id).flatMap(r => r.spans.flatMap(s => s.glyphs))) if (box) ctx.fillRect(box[0].x + (box[1].x - box[0].x) * 0.3, box[0].y, (box[1].x - box[0].x) * 0.4, box[3].y - box[0].y);
+  }
+  return canvas;
+}
+vi.mock('../src/exporters/images', () => ({ createCache: () => ({}), renderSlide: () => picture(), paintSlide: (...a: Parameters<typeof paint>) => paint(...a) }));
 
 const pdfjs = () => import('pdfjs-dist/legacy/build/pdf.mjs');
 const options = { useSystemFonts: false, disableFontFace: true, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0 };
@@ -52,6 +71,48 @@ describe('text in an exported PDF', () => {
     ]);
     deck.slides[0].animations = [makeAnimation(leaves.id, { cls: 'exit' }), makeAnimation(comes.id, { cls: 'entrance', start: { on: 'with' } })];
     expect((await open(deck)).pages[0].lines).toEqual(['Comes', 'In a shape']);
+  });
+
+  it('leaves out what lies under something, letter by letter, and keeps what shows through', async () => {
+    const box = (x: number, y: number, w: number, h: number, over: Partial<SlideElement> = {}, color = '#000000') => makeShape({ kind: 'preset', preset: 'rect', adj: {} }, x, y, w, h, { fill: { type: 'solid', color }, ...over } as never);
+    const texts = [line('Under a black bar', 40), line('Name: secret, town: open', 140), line('Marked with a pen', 240), line('Under a picture', 340), line('Under a frame', 440), line('Below its label', 540)];
+    const [, name] = textLines(deckOf(texts), makeSlide({ elements: texts })), glyphs = name.spans.flatMap(s => s.glyphs), from = glyphs[6].box![0].x, to = glyphs[11].box![1].x;
+    const deck = deckOf([
+      line('On top of a panel', 640), ...texts, box(90, 30, 900, 70), box(from, 130, to - from, 80), box(90, 230, 900, 70, { opacity: 0.4 }, '#ffee00'),
+      makeImage('p', -900, 330, 1800, 70), makeImage('p', 90, 430, 1100, 70), box(90, 530, 900, 70), line('Label', 540),
+    ]);
+    deck.slides[0].elements.unshift(box(0, 630, 1280, 90));
+    painted.mockClear();
+    const [{ lines }] = (await open(deck)).pages;
+    expect(lines.map(l => l.replace(/ +/g, ' '))).toEqual(['On top of a panel', 'Name: , town: open', 'Marked with a pen', 'Under a frame', 'Label']);
+    expect(painted).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws nothing again when no text is covered', async () => {
+    painted.mockClear();
+    const { pages: [{ lines }] } = await open(deckOf([makeShape({ kind: 'preset', preset: 'rect', adj: {} }, 0, 0, 1280, 300, { fill: { type: 'solid', color: '#000000' } }), line('One', 100), line('Two', 400)]));
+    expect(lines).toEqual(['One', 'Two']);
+    expect(painted).not.toHaveBeenCalled();
+  });
+
+  it('leaves out text that is clear, blurred, behind frosted glass or beside the slide', async () => {
+    const pane = (blur: number, y: number) => makeShape({ kind: 'preset', preset: 'rect', adj: {} }, 90, y, 900, 70, { fill: { type: 'none' }, glass: { blur, tint: '#ffffff33', saturation: 1, edge: 0 } });
+    const clear = line('Clear', 100), half = makeTextElement(makeText('Off the edge', { size: 40 }, {}, { padding: [0, 0, 0, 0], wrap: false }), -100, 500, 1000, 60);
+    clear.text.style.color = '#00000000';
+    const [text] = (await open(deckOf([clear, line('Blurred', 100, { blur: 12 }), line('Soft', 200, { blur: 2 }), line('Frosted', 300), line('Misty', 400), half, pane(12, 290), pane(2, 390)]))).pages[0].lines.splice(2, 1);
+    expect(text).toMatch(/^[a-z ]*edge$/);
+    expect(text).not.toContain('Off');
+    const { lines } = (await open(deckOf([clear, line('Blurred', 100, { blur: 12 }), line('Soft', 200, { blur: 2 }), line('Frosted', 300), line('Misty', 400), pane(12, 290), pane(2, 390)]))).pages[0];
+    expect(lines).toEqual(['Soft', 'Misty']);
+  });
+
+  it('tells no address of a link that is covered or beside the slide', async () => {
+    const link = (url: string) => ({ link: { type: 'url' as const, url } });
+    const { pages: [{ page }] } = await open(deckOf([
+      line('Shown', 100, link('https://a.example/')), line('Covered', 200, link('https://b.example/')), line('Beside', 2000, link('https://c.example/')), line('Faint', 300, { opacity: 0, ...link('https://d.example/') }),
+      makeShape({ kind: 'preset', preset: 'rect', adj: {} }, 90, 190, 1100, 80, { fill: { type: 'solid', color: '#000000' } }),
+    ]));
+    expect((await page.getAnnotations()).map((a: { url: string }) => a.url)).toEqual(['https://a.example/']);
   });
 
   it('holds more different characters than one font has room for', async () => {

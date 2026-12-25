@@ -26,8 +26,11 @@ export async function renderThumb(deck: Deck, index: number, width: number): Pro
   return renderSlide(deck, index, { scale: width / deck.size.w, format: 'jpeg', quality: 0.82 });
 }
 
-export async function renderCanvas(deck: Deck, index: number, wanted: number, cache = createCache()): Promise<HTMLCanvasElement> {
-  const slide = keySlide(deck, deck.slides[index]);
+export const renderCanvas = (deck: Deck, index: number, wanted: number, cache = createCache()): Promise<HTMLCanvasElement> =>
+  paintSlide(deck, keySlide(deck, deck.slides[index]), wanted, cache);
+
+/** `slide` comes from keySlide. The elements in `mute` are drawn without their text. */
+export async function paintSlide(deck: Deck, slide: Slide, wanted: number, cache: RenderCache, mute?: ReadonlySet<Id>): Promise<HTMLCanvasElement> {
   const { w, h } = deck.size;
   const scale = Math.min(wanted, Math.sqrt(MAX_PIXELS / (w * h)));
   const canvas = document.createElement('canvas');
@@ -47,7 +50,7 @@ export async function renderCanvas(deck: Deck, index: number, wanted: number, ca
   let drawn = -1; // nothing yet, not even the background
   const paintUpTo = async (to: number) => {
     if (to <= drawn) return;
-    const svg = renderSlideSvg(slide, deck, { assetHref, css: fontCss, background: drawn < 0, range: [Math.max(0, drawn), to] });
+    const svg = renderSlideSvg(slide, deck, { assetHref, css: fontCss, background: drawn < 0, range: [Math.max(0, drawn), to], mute });
     drawn = to;
     await drawSvg(ctx, svg, canvas.width, canvas.height, cache);
   };

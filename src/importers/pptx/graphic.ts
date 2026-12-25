@@ -3,6 +3,7 @@ import { makeGroup, makeImage } from '../../model/factory';
 import { drawChart } from './chart';
 import { note, type Ctx } from './context';
 import { storeBlip } from './fill';
+import type { Rel } from './package';
 import { inherited, placeholderOf, readBox, type Frame, type Placed } from './place';
 import { readTree, standIn } from './shapes';
 import { readTable } from './table';
@@ -22,8 +23,8 @@ export async function readGraphicFrame(ctx: Ctx, el: Element, frame: Frame, name
   }
   if (kind === 'chart') {
     const target = ctx.job.pkg.rel(ctx.part, attr(child(data, 'chart'), 'r:id'));
-    const drawn = target && !target.external ? await drawChart(ctx, target.target, box) : null;
-    if (target) ctx.job.pkg.forget(target.target);
+    let drawn: SlideElement | null = null;
+    try { if (target && !target.external) drawn = await drawChart(ctx, target.target, box); } finally { if (target) ctx.job.pkg.forget(target.target); }
     if (drawn) { note(ctx, 'chart-drawn', name); return drawn; }
     note(ctx, 'chart', name);
     return standIn(box, name || 'Chart');
@@ -48,20 +49,25 @@ export async function readGraphicFrame(ctx: Ctx, el: Element, frame: Frame, name
 
 /** PowerPoint stores a drawing of every SmartArt beside its data. The data names the drawing's relationship. */
 async function readDiagram(ctx: Ctx, data: Element, box: Placed): Promise<SlideElement | null> {
-  const { pkg } = ctx.job;
-  const model = pkg.rel(ctx.part, attr(child(data, 'relIds'), 'r:dm'));
-  const root = model && !model.external ? pkg.xml(model.target) : null;
-  const ext = root ? descendants(root, 'dataModelExt').next().value as Element | undefined : undefined;
-  let drawing = pkg.rel(ctx.part, attr(ext, 'relId'));
-  if (!drawing && model) {
-    // Files without the pointer still number both parts alike.
-    const number = /(?<!\d)(\d+)\.xml$/.exec(model.target)?.[1];
-    drawing = [...pkg.rels(ctx.part).values()].find(r => r.type === 'diagramDrawing' && (!number || r.target.endsWith(`drawing${number}.xml`)));
+  // No program puts SmartArt inside SmartArt. A file that does could go round in circles.
+  if (ctx.inDiagram) return null;
+  const { pkg } = ctx.job, model = pkg.rel(ctx.part, attr(child(data, 'relIds'), 'r:dm'));
+  let drawing: Rel | undefined;
+  try {
+    const root = model && !model.external ? pkg.xml(model.target) : null;
+    const ext = root ? descendants(root, 'dataModelExt').next().value as Element | undefined : undefined;
+    drawing = pkg.rel(ctx.part, attr(ext, 'relId'));
+    if (!drawing && model) {
+      // Files without the pointer still number both parts alike.
+      const number = /(?<!\d)(\d+)\.xml$/.exec(model.target)?.[1];
+      drawing = pkg.relOfType(ctx.part, 'diagramDrawing', target => !number || target.endsWith(`drawing${number}.xml`));
+    }
+    const tree = drawing && !drawing.external ? child(pkg.xml(drawing.target), 'spTree') : undefined;
+    if (!drawing || !tree) return null;
+    const frame: Frame = { ox: 0, oy: 0, sx: ctx.job.scale, sy: ctx.job.scale };
+    const kids = await readTree({ ...ctx, part: drawing.target, ids: new Map(), inDiagram: true }, tree, frame, 1);
+    return kids.length ? makeGroup(kids, box.x, box.y, Math.max(1, box.w), Math.max(1, box.h), { rotation: box.rotation }) : null;
+  } finally {
+    for (const rel of [model, drawing]) if (rel) pkg.forget(rel.target);
   }
-  const tree = drawing && !drawing.external ? child(pkg.xml(drawing.target), 'spTree') : undefined;
-  if (!drawing || !tree) return null;
-  const frame: Frame = { ox: 0, oy: 0, sx: ctx.job.scale, sy: ctx.job.scale };
-  const kids = await readTree({ ...ctx, part: drawing.target, ids: new Map() }, tree, frame, 1);
-  for (const rel of [model, drawing]) if (rel) pkg.forget(rel.target);
-  return kids.length ? makeGroup(kids, box.x, box.y, Math.max(1, box.w), Math.max(1, box.h), { rotation: box.rotation }) : null;
 }

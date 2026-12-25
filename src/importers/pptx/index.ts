@@ -22,8 +22,8 @@ function pictureStore(pkg: Package, log: NoteLog, assets: Record<Id, AssetMeta>,
   const known = new Map<string, Promise<AssetMeta | null>>(), complex = new Set<string>();
   const store = async (part: string): Promise<AssetMeta | null> => {
     const name = part.slice(part.lastIndexOf('/') + 1), mime = MIME[name.split('.').pop()?.toLowerCase() ?? ''];
-    const bytes = mime ? pkg.bytes(part) : undefined;
-    if (!bytes?.length || Object.keys(assets).length >= LIMITS.assets) return null;
+    const bytes = mime && Object.keys(assets).length < LIMITS.assets ? pkg.bytes(part) : undefined;
+    if (!bytes?.length) return null;
     try {
       const meta = await addImage(new Blob([bytes.slice()], { type: mime }), name);
       assets[meta.id] = meta;

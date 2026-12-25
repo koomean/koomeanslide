@@ -22,18 +22,20 @@ export interface SlideSvgOptions {
   background?: boolean;
   /** Draw only the top-level elements from (inclusive) to (exclusive), for exporters that blur behind glass. */
   range?: [from: number, to: number];
+  /** Elements to draw without their text */
+  mute?: ReadonlySet<Id>;
 }
 
 type Deckish = Pick<Deck, 'size' | 'theme' | 'assets' | 'settings' | 'slides'>;
 
-function StaticElement({ el, theme, hidden }: { el: SlideElement; theme: Theme; hidden: boolean }) {
+function StaticElement({ el, theme, hidden, mute }: { el: SlideElement; theme: Theme; hidden: boolean; mute?: ReadonlySet<Id> }) {
   const uid = useSafeId();
   if (el.hidden && !hidden) return null;
   const box = { x: 0, y: 0, w: el.w, h: el.h };
   let content = (
     <>
-      <ElementArt el={el} theme={theme} uid={uid} />
-      {el.type === 'group' && el.children.map(c => <StaticElement key={c.id} el={c} theme={theme} hidden={hidden} />)}
+      <ElementArt el={el} theme={theme} uid={uid} hideText={mute?.has(el.id)} />
+      {el.type === 'group' && el.children.map(c => <StaticElement key={c.id} el={c} theme={theme} hidden={hidden} mute={mute} />)}
     </>
   );
   if (el.type === 'group' && el.shadow) {
@@ -77,7 +79,7 @@ export function renderSlideSvg(slide: Slide, deck: Deckish, opts: SlideSvgOption
             <clipPath id={clip}><rect width={w} height={h} /></clipPath>
             <g clipPath={`url(#${clip})`} style={{ isolation: 'isolate' }}>
               {opts.background !== false && <BackgroundArt paint={slide.background} w={w} h={h} theme={deck.theme} />}
-              {slide.elements.slice(from, to).map(el => <StaticElement key={el.id} el={el} theme={deck.theme} hidden={!!opts.hidden} />)}
+              {slide.elements.slice(from, to).map(el => <StaticElement key={el.id} el={el} theme={deck.theme} hidden={!!opts.hidden} mute={opts.mute} />)}
               {to >= slide.elements.length && <SlideNumberArt slide={slide} deck={deck} />}
             </g>
           </svg>

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import type { GroupElement, LineElement, ShapeElement, TextElement } from '../src/model/types';
 import { validateDeck } from '../src/model/validate';
@@ -269,6 +270,47 @@ describe('files that are not what they seem', () => {
       expect(notes.map(n => [n.slide, n.code])).toEqual([2, 3, 4, 5].map(n => [n, 'slide-skipped']));
       expect(Math.max(...parsed)).toBeLessThan(20_000);
     } finally { spy.mockRestore(); }
+  });
+
+  const relations = (...list: [id: string, type: string, target: string][]) => `<Relationships>${list.map(([id, type, target]) => `<Relationship Id="${id}" Type="x/${type}" Target="${target}"/>`).join('')}</Relationships>`;
+  const framed = (kind: string, inner: string) => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="${kind}"/></p:nvGraphicFramePr>${xfrm(0, 0, 90, 90, '', 'p:xfrm')}<a:graphic><a:graphicData uri="http://x/${kind}">${inner}</a:graphicData></a:graphic></p:graphicFrame>`;
+
+  it('does not follow SmartArt into itself', async () => {
+    const art = framed('diagram', '<dgm:relIds xmlns:dgm="g" r:dm="m"/>');
+    const { els, codes } = await one(art.repeat(2), { slide: { rels: [{ id: 'm', type: 'diagramData', target: '../d/data1.xml' }, { id: 'd', type: 'diagramDrawing', target: '../d/drawing1.xml' }] }, parts: {
+      'ppt/d/data1.xml': '<dgm:dataModel xmlns:dgm="g"/>', 'ppt/d/_rels/drawing1.xml.rels': relations(['m', 'diagramData', 'data1.xml'], ['d', 'diagramDrawing', 'drawing1.xml']),
+      'ppt/d/drawing1.xml': `<dsp:drawing xmlns:dsp="d" xmlns:a="a" xmlns:p="p" xmlns:r="r"><dsp:spTree>${art.repeat(3)}</dsp:spTree></dsp:drawing>`,
+    } });
+    expect(els.map(e => (e as GroupElement).children.length)).toEqual([3, 3]);
+    expect(codes).toEqual(['smartart']);
+  });
+
+  it('stops when a small file asks for the same large part again and again', async () => {
+    const parsed: number[] = [], real = DOMParser.prototype.parseFromString;
+    const spy = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (this: DOMParser, text, type) { parsed.push(text.length); return real.call(this, text.length > 1e6 ? '<c/>' : text, type); });
+    const slide = { shapes: framed('chart', '<c:chart xmlns:c="c" r:id="c"/>').repeat(500), rels: [{ id: 'c', type: 'chart', target: '../c.xml' }] };
+    try {
+      const file = buildPackage({ slides: [slide], parts: { 'ppt/c.xml': `<c>${' '.repeat(60_000_000)}</c>` } });
+      expect(file.size).toBeLessThan(100_000);
+      expect(await code(file)).toBe('too-large');
+      expect(parsed.filter(n => n > 1e6).length).toBeLessThan(30);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('counts what every slide takes from a shared layout, and lets an ordinary one serve 500 slides', async () => {
+    const using = (tags: number) => buildPackage({ slides: Array.from({ length: 500 }, () => ({})), layout: { shapes: `<p:x>${'<a/>'.repeat(tags)}</p:x>` } });
+    expect(await code(using(2000))).toBe('read');
+    expect(await code(using(200_000))).toBe('too-large');
+  });
+
+  it('is not fooled by entries that give a false size', async () => {
+    // Stored without compression, and listed 200 times. The list says that each holds nothing.
+    const data = new Uint8Array(zipSync({ 'a.xml': [new Uint8Array(3_000_000), { level: 0 }] })), view = new DataView(data.buffer);
+    const list = view.getUint32(data.length - 6, true), entry = data.slice(list, data.length - 22), end = data.slice(-22);
+    new DataView(entry.buffer).setUint32(24, 0, true);
+    new DataView(end.buffer).setUint16(8, 200, true);
+    new DataView(end.buffer).setUint16(10, 200, true);
+    expect(await code(new Blob([data.slice(0, list), ...Array.from({ length: 200 }, () => entry), end]))).toBe('too-large');
   });
 
   it('reads a slide once, however often it is listed', async () => {

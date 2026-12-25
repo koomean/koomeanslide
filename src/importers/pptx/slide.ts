@@ -67,6 +67,7 @@ export async function readSlide(job: Job, part: string, number: number, id: Id, 
   if (!root || local(root) !== 'sld') throw new Error('not a slide');
   const from = masterOf(job, part);
   const layout = from.layout ? job.pkg.xml(from.layout) : null, master = readMaster(job, from.master, masters);
+  for (const shared of [from.layout, from.master]) job.pkg.again(shared);
 
   const layoutMap = readColorMap(path(layout, 'clrMapOvr', 'overrideClrMapping')) ?? master.map;
   const ownMap = readColorMap(path(root, 'clrMapOvr', 'overrideClrMapping')) ?? layoutMap;

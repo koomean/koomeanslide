@@ -1,10 +1,11 @@
 import { zipSync } from 'fflate';
 import type { Deck, Id, Rect, Slide } from '../model/types';
-import { elementBounds, walk } from '../model/transform';
+import { elementBounds, rectsTouch, walk } from '../model/transform';
 import { keySlide } from '../player/keySlide';
-import { createCache, renderSlide, renderThumb, type RenderOptions } from './images';
+import { withoutCovered } from './covered';
+import { createCache, renderSlide, renderThumb, type RenderCache, type RenderOptions } from './images';
 import { PdfWriter } from './pdf';
-import { textLines } from './textLayer';
+import { FAINT, textLines } from './textLayer';
 
 export { renderSlide, renderThumb };
 export type { RenderOptions };
@@ -12,11 +13,11 @@ export interface ExportOptions extends RenderOptions { onProgress?(done: number,
 
 const pause = () => new Promise(r => setTimeout(r));
 
-async function each(deck: Deck, indexes: number[], options: ExportOptions, use: (blob: Blob, index: number, order: number) => Promise<void> | void): Promise<void> {
+async function each(deck: Deck, indexes: number[], options: ExportOptions, use: (blob: Blob, index: number, cache: RenderCache) => Promise<void> | void): Promise<void> {
   const cache = createCache();
   for (let i = 0; i < indexes.length; i++) {
     options.signal?.throwIfAborted();
-    await use(await renderSlide(deck, indexes[i], options, cache), indexes[i], i);
+    await use(await renderSlide(deck, indexes[i], options, cache), indexes[i], cache);
     options.onProgress?.(i + 1, indexes.length);
     await pause();
   }
@@ -34,23 +35,27 @@ export async function exportImages(deck: Deck, indexes: number[], options: Expor
   return single ?? new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
 }
 
-/** One page for each slide: its picture, and over it the same text, which can be selected and found but not seen. */
+/**
+ * One page for each slide: its picture, and over it the same text, which can be selected and found but not seen.
+ * What the picture does not show is left out, so that nobody copies words from under a black bar.
+ */
 export async function exportPdf(deck: Deck, indexes: number[], options: ExportOptions): Promise<Blob> {
   const pdf = new PdfWriter(deck.size, deck.title);
-  await each(deck, indexes, { ...options, format: 'jpeg' }, async (blob, index) => {
-    const slide = keySlide(deck, deck.slides[index]);
-    await pdf.addPage(blob, textLines(deck, slide), webLinks(slide));
+  await each(deck, indexes, { ...options, format: 'jpeg' }, async (blob, index, cache) => {
+    const slide = keySlide(deck, deck.slides[index]), lines = textLines(deck, slide), shown = await withoutCovered(deck, slide, lines, cache, options.signal);
+    const left = new Set(shown.map(l => l.id)), covered = new Set(lines.map(l => l.id).filter(id => !left.has(id)));
+    await pdf.addPage(blob, shown, webLinks(deck.size, slide, covered));
   });
   return pdf.finish();
 }
 
-function webLinks(slide: Slide): { url: string; rect: Rect }[] {
+function webLinks(size: Deck['size'], slide: Slide, covered: ReadonlySet<Id | undefined>): { url: string; rect: Rect }[] {
   const out: { url: string; rect: Rect }[] = [], hidden = new Set<Id>();
   walk(slide.elements, (el, parent, matrix) => {
-    if (el.hidden || (parent && hidden.has(parent.id))) hidden.add(el.id);
-    else if (el.link?.type === 'url') out.push({ url: el.link.url, rect: elementBounds(el, matrix) });
+    if (el.hidden || el.opacity < FAINT || (parent && hidden.has(parent.id))) hidden.add(el.id);
+    else if (el.link?.type === 'url' && !covered.has(el.id)) out.push({ url: el.link.url, rect: elementBounds(el, matrix) });
   });
-  return out;
+  return out.filter(l => rectsTouch(l.rect, { x: 0, y: 0, ...size }));
 }
 
 export function download(blob: Blob, name: string): void {
