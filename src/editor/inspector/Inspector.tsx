@@ -79,7 +79,7 @@ function GroupSection({ elements }: { elements: SlideElement[] }) {
     <Section title={one ? t('{n} items inside', 'มี {n} ชิ้นข้างใน', { n: one.children.length }) : t('Inside a group', 'อยู่ในกลุ่ม')}>
       <div className="in-buttons">
         {one && <Button onClick={() => enterGroup(one)}>{t('Edit inside', 'แก้ไขข้างใน')}</Button>}
-        {one && <Button onClick={ungroupSelection}>{t('Ungroup', 'แยกกลุ่ม')}</Button>}
+        {one && <Button disabled={one.locked} onClick={ungroupSelection}>{t('Ungroup', 'แยกกลุ่ม')}</Button>}
         {!one && inside && <Button onClick={() => select([inside], null)}>{t('Leave the group', 'ออกจากกลุ่ม')}</Button>}
       </div>
     </Section>

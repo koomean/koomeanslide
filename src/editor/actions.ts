@@ -1,9 +1,13 @@
 /** Editing commands shared by the canvas, inspector, menus and keyboard. */
 import { current, isDraft } from 'immer';
+import { scaleAnimation, scaleElement } from '../engine/scale';
 import type { Animation, Deck, GroupElement, Id, Paint, Slide, SlideElement, Theme } from '../model/types';
-import { cloneAnimations, cloneElements, cloneSlide, makeGroup, makeSlide, uid } from '../model/factory';
-import { decompose, elementBounds, elementMatrix, findElement, multiply, resizeElement, unionRects, walk } from '../model/transform';
-import { currentSlide, mutate, mutateElements, mutateSlide, select, selectSlide, selectedElements, useEditor } from './store';
+import { cloneElements, cloneSlide, makeGroup, makeSlide, uid } from '../model/factory';
+import { elementBounds, findElement, joinGroup, leaveGroup, unionRects, walk } from '../model/transform';
+import { LIMITS } from '../model/validate';
+import { animationsOf, keepAnimations, withCopies } from './animate/moves';
+import { activeMatrix, deltaIn, elementAt, locate } from './canvas/tree';
+import { currentSlide, mutate, mutateElements, mutateSlide, select, selectSlide, selectedElements, settledDeck, useEditor } from './store';
 
 const state = useEditor.getState;
 const plain = <T extends object>(v: T): T => (isDraft(v) ? (current(v as never) as T) : v);
@@ -14,6 +18,12 @@ function activeList(slide: Slide): SlideElement[] {
   if (!groupId) return slide.elements;
   const found = findElement(slide, groupId);
   return found?.el.type === 'group' ? found.el.children : slide.elements;
+}
+
+/** The open group and those around it, the outermost first. Empty when nothing is open. */
+function openGroups(slide: Slide): GroupElement[] {
+  const { groupId } = state(), at = groupId ? locate(slide, groupId) : null;
+  return at?.el.type === 'group' ? at.path.map((_, i) => elementAt(slide, at.path.slice(0, i + 1)) as GroupElement) : [];
 }
 
 /* --------------------------------------------------------------- elements */
@@ -43,44 +53,64 @@ const allIds = (elements: SlideElement[]): Set<Id> => {
   return ids;
 };
 
-/** Drops animations that point at removed elements, and references to removed animations. */
-export function pruneAnimations(slide: Slide): void {
-  const ids = allIds(plain(slide.elements));
-  const kept = slide.animations.filter(a => ids.has(a.target) && (a.start.on !== 'object' || ids.has(a.start.elementId)));
-  if (kept.length === slide.animations.length) return;
-  const animIds = new Set(kept.map(a => a.id));
-  for (const a of kept) if ((a.start.on === 'with' || a.start.on === 'after') && a.start.ref && !animIds.has(a.start.ref)) a.start = { on: a.start.on };
-  slide.animations = kept;
+/**
+ * For the end of a recipe that took elements out or swapped them: their animations go, and every other one stays on its click
+ * and at its time. `heirs` names elements that carry on with the animations of an old one.
+ */
+export function pruneAnimations(slide: Slide, heirs?: ReadonlyMap<Id, Id>): void {
+  const before = settledDeck()?.slides.find(s => s.id === slide.id);
+  if (before?.animations.length) slide.animations = keepAnimations(before, plain(slide).elements, heirs);
 }
 
 export function deleteSelection(): void {
   const targets = selectedElements().filter(e => !e.locked).map(e => e.id);
   if (!targets.length) return;
   mutateSlide(slide => {
-    const list = activeList(slide as Slide);
+    const list = activeList(slide as Slide), around = openGroups(slide as Slide);
     for (let i = list.length - 1; i >= 0; i--) if (targets.includes(list[i].id)) list.splice(i, 1);
-    const { groupId } = state();
-    const group = groupId ? findElement(slide as Slide, groupId) : null;
-    if (group?.el.type === 'group' && !group.el.children.length) group.list.splice(group.index, 1);
+    // A group that has nothing left goes as well.
+    for (const g of around.reverse()) if (!g.children.length) { const at = findElement(slide as Slide, g.id)!; at.list.splice(at.index, 1); }
     pruneAnimations(slide as Slide);
   }, { select: [] });
+  const { groupId } = state(), left = currentSlide();
+  if (groupId && left && !findElement(left, groupId)) select([], null);
 }
 
+/** Elements as they look on the slide, also when they were copied out of a group, with animations that make sense on their own. */
 export interface ClipData { elements: SlideElement[]; animations: Animation[] }
 export function copySelection(): ClipData | null {
-  const elements = selectedElements();
-  if (!elements.length) return null;
-  const ids = allIds(elements);
-  return structuredClone({ elements, animations: currentSlide()!.animations.filter(a => ids.has(a.target)) });
+  const elements = structuredClone(selectedElements()), slide = currentSlide();
+  if (!elements.length || !slide) return null;
+  for (const group of openGroups(slide).reverse()) for (const el of elements) leaveGroup(el, group);
+  return { elements, animations: structuredClone(animationsOf(slide, allIds(elements))) };
 }
+const depthOf = (el: SlideElement): number => (el.type === 'group' ? 1 + Math.max(0, ...el.children.map(depthOf)) : 0);
+/** Goes into the open group, if there is one, and lands in the same place on the slide either way. */
 export function pasteElements(clip: ClipData, offset = 20): Id[] {
-  const { elements, ids } = cloneElements(clip.elements, false);
+  const { elements, ids } = cloneElements(clip.elements, false), slide = currentSlide();
+  if (!slide) return [];
   for (const e of elements) { e.x += offset; e.y += offset; }
-  return addElements(elements, cloneAnimations(clip.animations, ids));
+  const groups = openGroups(slide);
+  if (groups.length + Math.max(...elements.map(depthOf)) > LIMITS.groupDepth) select([], null);
+  else for (const group of groups) for (const el of elements) joinGroup(el, group);
+  return addCopies(elements, clip, ids);
 }
+/** The copies stay beside their originals, in the same group. */
 export function duplicateSelection(offset = 20): void {
-  const clip = copySelection();
-  if (clip) pasteElements(clip, offset);
+  const originals = selectedElements(), slide = currentSlide();
+  if (!originals.length || !slide) return;
+  const { elements, ids } = cloneElements(originals, false), d = deltaIn(activeMatrix(slide, state().groupId), { x: offset, y: offset });
+  for (const e of elements) { e.x += d.x; e.y += d.y; }
+  addCopies(elements, { elements: originals, animations: slide.animations.filter(a => ids.has(a.target)) }, ids);
+}
+function addCopies(elements: SlideElement[], clip: ClipData, ids: Map<Id, Id>): Id[] {
+  const made = elements.map(e => e.id);
+  useEditor.setState({ tool: { id: 'select' }, scrub: null });
+  mutateSlide(slide => {
+    activeList(slide as Slide).push(...elements);
+    slide.animations = withCopies(plain(slide as Slide), clip, ids);
+  }, { select: made });
+  return made;
 }
 
 /* ---------------------------------------------------------------- arrange */
@@ -152,26 +182,21 @@ export function groupSelection(): void {
 }
 
 export function ungroupSelection(): void {
-  const groups = selectedElements().filter((e): e is GroupElement => e.type === 'group');
+  const groups = selectedElements().filter((e): e is GroupElement => e.type === 'group' && !e.locked);
   if (!groups.length) return;
   const freed: Id[] = [];
   mutateSlide(slide => {
     const list = activeList(slide as Slide);
     for (const g of groups) {
       const at = list.findIndex(e => e.id === g.id);
-      const children = structuredClone(g.children).map(child => bake(child, g));
+      const children = structuredClone(g.children);
+      for (const child of children) leaveGroup(child, g);
       freed.push(...children.map(c => c.id));
       list.splice(at, 1, ...children);
     }
     pruneAnimations(slide as Slide);
   });
   select([...freed, ...state().selection.filter(id => !groups.some(g => g.id === id))]);
-}
-/** Applies the group's own position, rotation, flip and opacity to a child that leaves it. */
-function bake(child: SlideElement, group: GroupElement): SlideElement {
-  const box = decompose(multiply(elementMatrix(group), elementMatrix(child)), child.w, child.h);
-  resizeElement(child, box.w, box.h);
-  return { ...child, ...box, opacity: child.opacity * group.opacity };
 }
 
 /** Replaces the selection, for example with the result of a shape operation. Animations of the first element carry over. */
@@ -184,8 +209,7 @@ export function replaceSelection(next: SlideElement[]): void {
     const at = list.slice(0, top + 1).filter(e => !old.includes(e.id)).length;
     for (let i = list.length - 1; i >= 0; i--) if (old.includes(list[i].id)) list.splice(i, 1);
     list.splice(at, 0, ...next);
-    if (next[0]) for (const a of slide.animations) if (a.target === old[0]) a.target = next[0].id;
-    pruneAnimations(slide as Slide);
+    pruneAnimations(slide as Slide, next[0] && new Map([[old[0], next[0].id]]));
   }, { select: next.map(e => e.id) });
 }
 
@@ -248,25 +272,13 @@ export function setSlideSize(w: number, h: number, mode: 'fit' | 'keep'): void {
       const dx = (w - deck.size.w * k) / 2, dy = (h - deck.size.h * k) / 2;
       for (const slide of deck.slides) {
         for (const el of slide.elements) { scaleElement(el as SlideElement, k); el.x += dx; el.y += dy; }
-        for (const a of slide.animations) if (a.path) for (const n of a.path.nodes) for (const p of [n, n.hin, n.hout]) if (p) { p.x *= k; p.y *= k; }
+        for (const a of slide.animations) scaleAnimation(a as Animation, k);
       }
+      for (const g of deck.settings.guides) g.at = g.at * k + (g.axis === 'x' ? dx : dy);
+      deck.settings.grid = Math.round(deck.settings.grid * k * 100) / 100;
     }
     deck.size = { w, h };
   });
-}
-/** Even scaling of everything that has a size, including text, outlines and effects. */
-export function scaleElement(el: SlideElement, k: number): void {
-  if (el.type === 'group') for (const c of el.children) scaleElement(c, k);
-  if (el.type === 'line') for (const p of [el.a, el.b, el.c1, el.c2]) if (p) { p.x *= k; p.y *= k; }
-  el.x *= k; el.y *= k; el.w *= k; el.h *= k;
-  if ('stroke' in el && el.stroke) el.stroke.width *= k;
-  if (el.shadow) { el.shadow.dx *= k; el.shadow.dy *= k; el.shadow.blur *= k; el.shadow.spread *= k; }
-  const text = el.type === 'text' || el.type === 'shape' ? el.text : undefined;
-  if (text) {
-    text.style.size *= k;
-    text.padding = text.padding.map(p => p * k) as [number, number, number, number];
-    for (const p of text.paragraphs) { p.spaceBefore *= k; p.spaceAfter *= k; for (const r of p.runs) if (r.style?.size) r.style.size *= k; }
-  }
 }
 
 /* ------------------------------------------------------------- animations */

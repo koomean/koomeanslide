@@ -44,7 +44,8 @@ export function elementActions(elements: SlideElement[]): PhoneAction[] {
     out.push(sheet('looks', t('Look', 'โทนภาพ'), WandSparkles), sheet('picture', t('Shape', 'รูปทรง'), Shapes));
   }
   if (one?.type === 'group') {
-    out.push({ id: 'enter', label: t('Edit inside', 'แก้ข้างใน'), icon: SquareMousePointer, run: () => enterGroup(one) }, { id: 'ungroup', label: t('Ungroup', 'แยกกลุ่ม'), icon: Ungroup, run: ungroupSelection });
+    out.push({ id: 'enter', label: t('Edit inside', 'แก้ข้างใน'), icon: SquareMousePointer, run: () => enterGroup(one) });
+    if (!one.locked) out.push({ id: 'ungroup', label: t('Ungroup', 'แยกกลุ่ม'), icon: Ungroup, run: ungroupSelection });
   }
   if (all('line')) out.push(sheet('line', t('Line', 'เส้น'), Waypoints));
   if (words) out.push(sheet('font', t('Font', 'ฟอนต์'), TypeOutline), sheet('text', t('Format', 'รูปแบบ'), Bold));

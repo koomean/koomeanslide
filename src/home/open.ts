@@ -65,10 +65,11 @@ export async function openFile(file: File): Promise<Id | null> {
 
 async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] } | null> {
   const result = await read(file, kind, mode, onProgress, signal);
-  const [{ deleteDeckForever, saveDeck }, { coverOf }] = await Promise.all([import('../storage/db'), import('./cover')]);
+  const [{ deleteDeckForever, saveDeck }, { drawCover }] = await Promise.all([import('../storage/db'), import('./cover')]);
   if (signal.aborted) { if (kind === 'kslide') await deleteDeckForever(result.deck.id); return null; } // our own files are stored as they are read
   const deck: Deck = { ...result.deck, title: result.deck.title.trim() || titleOf(file.name) };
-  await saveDeck(deck, { thumb: await coverOf(deck) });
+  await saveDeck(deck);
   if (signal.aborted) { await deleteDeckForever(deck.id); return null; }
+  void drawCover(deck);
   return { deck, notes: result.notes };
 }

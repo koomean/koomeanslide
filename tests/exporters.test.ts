@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { blurPixels, EXACT, saturatePixels } from '../src/exporters/blur';
+import { inTime } from '../src/exporters/images';
 
 const image = (w: number, h: number, at: (x: number, y: number) => number) => {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -28,5 +29,22 @@ describe('blur for canvases without filters', () => {
     saturatePixels(data, 0);
     expect(data[0]).toBe(data[1]); expect(data[1]).toBe(data[2]);
     expect([...data.slice(4)]).toEqual([90, 90, 90, 255]);
+  });
+});
+
+describe('pictures for files and links', () => {
+  it('are left out when they fail, take too long, or the person cancels', async () => {
+    const picture = new Blob(['x']), never = new Promise<Blob>(() => undefined);
+    expect(await inTime(Promise.resolve(picture))).toBe(picture);
+    expect(await inTime(Promise.reject(new Error('no canvas')))).toBeUndefined();
+    vi.useFakeTimers();
+    try {
+      const late = inTime(never);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await late).toBeUndefined();
+      const control = new AbortController(), cancelled = inTime(never, control.signal);
+      control.abort();
+      expect(await cancelled).toBeUndefined();
+    } finally { vi.useRealTimers(); }
   });
 });

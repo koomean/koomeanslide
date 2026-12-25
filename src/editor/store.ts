@@ -2,6 +2,7 @@ import { applyPatches, enablePatches, produceWithPatches, type Draft, type Patch
 import { create } from 'zustand';
 import type { Deck, Id, Slide, SlideElement } from '../model/types';
 import { findElement } from '../model/transform';
+import { fitGroups } from './groupFrames';
 import { fixTextHeights } from './textHeights';
 
 enablePatches();
@@ -69,9 +70,10 @@ const get = useEditor.getState;
 const set = useEditor.setState;
 
 export function openDeck(deck: Deck): void {
+  gesture = null;
   set({ ...initialState(), deck, slideId: deck.slides[0]?.id ?? '' });
 }
-export function closeDeck(): void { set(initialState()); }
+export function closeDeck(): void { gesture = null; set(initialState()); }
 
 /* ---------------------------------------------------------------- reading */
 
@@ -101,7 +103,8 @@ function change(base: Deck, recipe: DeckRecipe): [Deck, Patch[], Patch[]] {
     fixTextHeights(base, next, d);
     d.updatedAt = Date.now();
   });
-  return [fixed, [...patches, ...morePatches], [...moreInverse, ...inverse]];
+  const [fitted, lastPatches, lastInverse] = produceWithPatches(fixed, d => { fitGroups(base, next, fixed, d); });
+  return [fitted, [...patches, ...morePatches, ...lastPatches], [...lastInverse, ...moreInverse, ...inverse]];
 }
 
 function push(entry: HistoryEntry, past: HistoryEntry[]): HistoryEntry[] {
@@ -162,6 +165,8 @@ export function beginGesture(): void {
   if (s.deck) gesture = { base: s.deck, patches: [], inverse: [], before: focus(s) };
 }
 export const inGesture = (): boolean => gesture !== null;
+/** The deck without a drag that is still going on, which may yet be cancelled. `revision` counts the changes in this one. */
+export const settledDeck = (): Deck | null => gesture?.base ?? get().deck;
 
 export function updateGesture(recipe: DeckRecipe): void {
   if (!gesture) return;

@@ -1,10 +1,11 @@
 /** Edits to timing and order. Every function is pure: it returns the slide's new list of animations. */
-import type { Animation, AnimStart, Id, Slide } from '../../model/types';
+import type { Animation, AnimStart, Id, Slide, SlideElement } from '../../model/types';
 import { cloneAnimations, uid } from '../../model/factory';
+import { walk } from '../../model/transform';
 import { shuffle } from '../../engine/random';
 import type { Timeline } from '../../engine';
 import {
-  type Arrangement, arrange, groupRoot, isMain, joinsGroup, mainTrack, readTiming, shownDelays, type Slot, tidy, type Timing, type Track, withStart,
+  type Arrangement, arrange, groupRoot, isMain, joinsGroup, mainTrack, objectOf, readTiming, shownDelays, type Slot, tidy, type Timing, type Track, withStart,
 } from './timing';
 
 const NEW = 'm+';
@@ -278,6 +279,68 @@ export function removeAnims(slide: Slide, ids: readonly Id[], tl?: Timeline): An
   };
   for (const s of t.slots) if (!gone.has(s.anim.id)) place.set(s.anim.id, { track: s.track, start: settle(s) });
   return arrange(t, { order: list(t), place, moved: new Set(), main: mainOf(t) });
+}
+
+/* --------------------------------------------------- elements come and go */
+
+/**
+ * The animations once other elements are on the slide, some gone, some replaced. `before` is the slide as it was. Whatever is
+ * still there plays on the same click as before and at the same time in it. A click on an object that went is gone with all it
+ * started. `heirs` names the elements that take over the animations of an old one.
+ */
+export function keepAnimations(before: Slide, elements: SlideElement[], heirs: ReadonlyMap<Id, Id> = new Map()): Animation[] {
+  const t = readTiming(before), place: Place = new Map(), here = new Set<Id>(), heir = (id: Id) => heirs.get(id) ?? id;
+  walk(elements, el => { here.add(el.id); });
+  for (const s of t.slots) {
+    const by = objectOf(s.track);
+    if (here.has(heir(s.anim.target)) && (by === null || here.has(heir(by)))) place.set(s.anim.id, { track: s.track, start: s.start });
+  }
+  let kept = place.size === before.animations.length ? before.animations : arrange(t, { order: list(t), place, moved: new Set(), main: mainOf(t) });
+  if (heirs.size) kept = kept.map(a => ({ ...a, target: heir(a.target), start: a.start.on === 'object' ? { on: 'object', elementId: heir(a.start.elementId) } : a.start }));
+  // Text that plays in parts takes as long as it has parts, so what waits for a replaced element may need another delay.
+  const now = readTiming({ ...before, elements, animations: kept });
+  if (now.slots.every(s => Math.abs(s.start - place.get(s.anim.id)!.start) < 0.01)) return kept;
+  return setStarts({ ...before, elements, animations: kept }, new Map([...place].map(([id, p]) => [id, p.start])), now.tl);
+}
+
+/** The animations of some elements, to go elsewhere with them: in the same order, with their own clicks and times. */
+export function animationsOf(slide: Slide, elements: ReadonlySet<Id>): Animation[] {
+  const t = readTiming(slide), place: Place = new Map(), main = mainOf(t);
+  for (const s of t.slots) {
+    if (!elements.has(s.anim.target)) continue;
+    const by = objectOf(s.track);
+    // Without the object that starts it, it starts with an ordinary click.
+    const track = by === null || elements.has(by) ? s.track : `m:${s.track}`;
+    if (track !== s.track && !main.includes(track)) main.push(track);
+    place.set(s.anim.id, { track, start: s.start });
+  }
+  return arrange(t, { order: list(t), place, moved: new Set(), main });
+}
+
+/**
+ * Adds the animations of copied elements. `ids` leads from each original to its copy, which is on the slide already. Copies of
+ * animations that are still on this slide play together with their originals. In others, what came by itself still does, and
+ * the clicks follow as new ones at the end. All that was there before stays as it is.
+ */
+export function withCopies(slide: Slide, clip: { elements: SlideElement[]; animations: Animation[] }, ids: Map<Id, Id>): Animation[] {
+  const here = new Map(slide.animations.map(a => [a.id, a])), copied = new Map(clip.animations.map(a => [a.id, a]));
+  const beside = clip.animations.every(a => here.get(a.id)?.target === a.target);
+  // The place comes from the original as it is now, all else from what was copied.
+  const from = readTiming(beside ? { ...slide, animations: slide.animations.map(a => { const c = copied.get(a.id); return c ? { ...c, start: a.start, delay: a.delay } : a; }) }
+    : { ...slide, elements: clip.elements, animations: clip.animations });
+  let next = slide.animations;
+  for (const track of from.tracks) {
+    const group = from.slots.filter(s => s.track === track && copied.has(s.anim.id) && ids.has(s.anim.target));
+    if (!group.length) continue;
+    const by = objectOf(track), { index } = group[0].step;
+    const step: StepTarget = by !== null ? { object: ids.get(by) ?? by, step: index } : beside || index === 0 ? index : Infinity;
+    const place: Place = new Map(group.map(s => [s.anim.id, { track, start: s.start }]));
+    const made = cloneAnimations(arrange(from, { order: list(from), place, moved: new Set(), main: [track] }), ids);
+    // A click of its own keeps it apart until it gets its place.
+    if (track === 'm0') made[0] = { ...made[0], start: { on: 'click' } };
+    next = insertAnims({ ...slide, animations: next }, made, { step, ms: Math.min(...group.map(s => s.start)) });
+  }
+  return next;
 }
 
 /* ---------------------------------------------------------------- cascade */

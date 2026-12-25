@@ -42,7 +42,7 @@ EASING_NAMES: EasingName[]
 
 // engine/presets.ts
 interface EffectOption { key: string; kind: 'direction' | 'number' | 'color' | 'choice' | 'toggle'; default: string | number | boolean;
-  choices?: string[]; min?: number; max?: number; step?: number }
+  choices?: string[]; min?: number; max?: number; step?: number; px?: true /* a length on the slide */ }
 interface EffectDef { id: string; cls: 'entrance' | 'emphasis' | 'exit'; label: { en: string; th: string };
   icon: string /* lucide icon name */; defaults: Partial<Animation>; options: EffectOption[];
   /** p is eased progress 0..1 (may overshoot). Entrance: 1 = at rest. Exit: 0 = at rest. Emphasis: 0 = at rest. */
@@ -51,6 +51,9 @@ interface EffectCtx { options: Animation['options']; box: Rect; slide: { w: numb
   index: number; count: number /* text part position when split */ }
 EFFECTS: Record<string, EffectDef>;  effectsFor(cls): EffectDef[];  createEffect(cls, effectId, target): Animation
 PATH_PRESETS: { id: string; label: { en; th }; nodes: PathNode[]; closed: boolean }[]   // line, arc, turn, circle, loop, zigzag, wave, spiral...
+
+// engine/scale.ts   even scaling for another slide size; the only list of the fields that are measured in px
+scaledCopy(el, k): SlideElement;  scaleElement(el, k): void;  scaleAnimation(anim, k): void      // the last two mutate
 
 // engine/frame.ts
 interface Frame { visible: boolean; opacity: number; x: number; y: number; scaleX: number; scaleY: number; rotate: number;
@@ -163,7 +166,7 @@ DOM contract, which `engine/apply.ts` relies on:
 // fonts/index.ts
 FONTS: { family: string; category: 'sans' | 'serif' | 'display' | 'hand' | 'mono'; thai: boolean; weights: number[]; italic: boolean }[]
 fontStack(family: string, theme: Theme): string          // resolves @heading / @body, quotes, adds a Thai fallback
-ensureFonts(deck: Deck): Promise<void>                   // loads every family, weight and style the deck uses, including uploaded fonts
+ensureFonts(deck: Deck): Promise<void>                   // loads every family, weight and style the deck uses, including uploaded fonts; tries failed ones again
 onFontsChanged(cb): () => void                           // layout caches listen to this
 embedFontCss(deck, slideIndexes?): Promise<string>       // @font-face rules with data URLs, only the subsets that are used
 ```
@@ -190,6 +193,7 @@ loadDeck(id): Promise<Deck | null>;  saveDeck(deck: Deck, opts?: { thumb?: Blob;
 renameDeck, duplicateDeck(id): Promise<Id>, trashDeck, restoreDeck, deleteDeckForever, setShare(id, ShareInfo | undefined)
 listVersions(id), restoreVersion(id, versionId)            // a snapshot at most every 10 minutes, newest 20 kept
 saveAsTemplate(deck, name): Promise<Id>;  deckFromTemplate(id): Promise<Deck>
+setThumb(id, thumb: Blob): Promise<void>                   // only the cover picture, only for a deck that is stored
 requestPersistence(): Promise<boolean>
 // storage/assets.ts
 addImageAsset(file: Blob, name?: string): Promise<AssetMeta>       // hashes, measures, stores; downsizes pictures over 4096 px
@@ -213,6 +217,10 @@ Files come from strangers, so three rules hold for every way in (`.kslide`, pict
 - Pictures lose place, time, camera and other private data before they are hashed (`metadata.ts`), without being compressed again where the format allows it. The colour profile and the way up stay. `packDeck` does the same for pictures stored earlier.
 - Whatever draws a deck nobody asked for, such as the covers on the home screen, wraps it in `beginDrawing` and leaves out decks that `gotStuck`. Then a deck that freezes the page does so once, and can still be deleted.
 
+Slides are stored first and alone. The cover picture is optional and comes later: `drawCover(deck, id?)` in `home/cover.ts` draws it and writes it with `setThumb`, and nobody waits for it, because fonts may be slow or never come. The editor draws it a moment after a save, so that closing the page never starts one. Pass a `thumb` to `saveDeck` only when it is already there. A picture for a file or a link gets a few seconds through `inTime` in `exporters/images.ts`.
+
+Autosave writes `settledDeck()`, the deck without a drag that may still be cancelled. Leaving the editor while another tab has changed the deck keeps the open version as a copy, unless the person chose the other one (`dropChanges`).
+
 ## importers and exporters
 
 ```ts
@@ -222,6 +230,7 @@ importPdf(file: Blob, mode: 'editable' | 'pictures', onProgress?, deps?): Promis
 interface ImportNote { slide: number; code: string; detail?: string }               // what was simplified; the UI translates codes
 renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? }): Promise<Blob>
 renderThumb(deck, index, width): Promise<Blob>
+inTime(picture: Promise<Blob | undefined>, signal?): Promise<Blob | undefined>       // undefined when it takes too long
 exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
 exportPdf(deck, indexes, opts): Promise<Blob>        // JPEG pages by our own writer (pdf.ts), with the text over them, unseen but searchable (textLayer.ts)
 // player/keySlide.ts
@@ -255,6 +264,10 @@ Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
 ## Interface modules
 
 State lives in `editor/store.ts`. Every edit goes through `mutate`, `mutateSlide` or `mutateElements`, and commands shared by several places live in `editor/actions.ts`. Controls come from `src/ui`; feature styles are plain CSS files beside the component, with their own class prefix.
+
+Elements that go or are copied never change when anything else plays: not the click, and not the time within it. A recipe that takes elements out or swaps them ends with `pruneAnimations(slide, heirs?)`; copies on a slide get their animations from `withCopies` in `editor/animate/moves.ts`. Do not filter or push `slide.animations` by hand, because "with previous" and "after previous" depend on the neighbours.
+
+Every change also passes through `fitGroups` (`editor/groupFrames.ts`), so the frame of a group fits what it holds after an edit inside it. A group that is resized as a whole keeps the size it was given. What is copied from a group is stored as it looks on the slide (`leaveGroup`) and is brought into the open group when pasted there (`joinGroup`, both in `model/transform.ts`).
 
 ```ts
 // editor/canvas (prefix cv-)

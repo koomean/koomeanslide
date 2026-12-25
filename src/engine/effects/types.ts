@@ -9,6 +9,8 @@ export interface EffectOption {
   default: string | number | boolean;
   choices?: string[];
   min?: number; max?: number; step?: number;
+  /** a length on the slide, which grows with the slide size */
+  px?: true;
 }
 
 export interface EffectCtx {

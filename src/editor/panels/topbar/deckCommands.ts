@@ -1,13 +1,14 @@
 /** Commands for the whole deck: files, copies, saving. */
-import type { Id } from '../../../model/types';
+import type { Deck, Id } from '../../../model/types';
 import { DeckError } from '../../../model/validate';
-import { download, fileName, renderThumb } from '../../../exporters';
+import { download, fileName, inTime, renderThumb } from '../../../exporters';
+import { drawCover } from '../../../home/cover';
 import { openFile } from '../../../home/open';
 import { getAssetBlob } from '../../../storage/assets';
 import { createDeck, duplicateDeck, saveAsTemplate, saveDeck } from '../../../storage/db';
 import { packDeck } from '../../../storage/file';
 import { t, toast } from '../../../ui';
-import { useEditor } from '../../store';
+import { settledDeck, useEditor } from '../../store';
 import { DECK_TYPES, pickFiles, reportFile } from '../files';
 
 /** Autosave starts again whenever the change counter moves. */
@@ -27,7 +28,7 @@ export function whenSaved(timeout = 8000): Promise<boolean> {
 
 /** Writes the open deck now, for a page that is about to read it. Failures are left to autosave, which reports them. */
 export function flushDeck(): Promise<void> {
-  const { deck, saveState } = useEditor.getState();
+  const { saveState } = useEditor.getState(), deck = settledDeck();
   return deck && (saveState === 'dirty' || saveState === 'saving') ? saveDeck(deck).catch(() => undefined) : Promise.resolve();
 }
 
@@ -54,13 +55,11 @@ export async function copyDeck(go: (id: Id) => void): Promise<void> {
   } catch (e) { failed(e); }
 }
 
-export async function downloadDeck(): Promise<void> {
-  const deck = useEditor.getState().deck;
+export async function downloadDeck(deck: Deck | null = useEditor.getState().deck): Promise<void> {
   if (!deck) return;
   let missing = 0;
   try {
-    const thumb = await renderThumb(deck, 0, 480).catch(() => undefined);
-    const file = await packDeck(deck, getAssetBlob, thumb, () => { missing++; });
+    const file = await packDeck(deck, getAssetBlob, await inTime(renderThumb(deck, 0, 480)), () => { missing++; });
     download(file, fileName(deck.title || t('Untitled', 'ไม่มีชื่อ'), 'kslide'));
     if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้', { n: missing }), { tone: 'error' });
   } catch (e) {
@@ -73,7 +72,7 @@ export async function keepAsTemplate(name: string): Promise<boolean> {
   const deck = useEditor.getState().deck;
   if (!deck) return false;
   try {
-    await saveAsTemplate(deck, name, await renderThumb(deck, 0, 480).catch(() => undefined));
+    void drawCover(deck, await saveAsTemplate(deck, name));
     toast(t('Saved. Find it under Templates.', 'บันทึกแล้ว ดูได้ที่เทมเพลต'), { tone: 'success' });
     return true;
   } catch (e) { failed(e); return false; }

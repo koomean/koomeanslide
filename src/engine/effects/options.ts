@@ -5,6 +5,8 @@ interface Opt<T extends string | number | boolean> extends EffectOption { defaul
 export const direction = (value: string, choices: string[]): Opt<string> => ({ key: 'direction', kind: 'direction', default: value, choices });
 export const choice = (key: string, value: string, choices: string[]): Opt<string> => ({ key, kind: 'choice', default: value, choices });
 export const number = (key: string, value: number, min: number, max: number, step: number): Opt<number> => ({ key, kind: 'number', default: value, min, max, step });
+/** A length in slide px. */
+export const pixels = (key: string, value: number, min: number, max: number, step: number): Opt<number> => ({ ...number(key, value, min, max, step), px: true });
 export const color = (value: string): Opt<string> => ({ key: 'color', kind: 'color', default: value });
 
 /** The option's value, or its default when it is missing or does not fit. */
@@ -15,6 +17,10 @@ export function read<T extends string | number | boolean>(ctx: Pick<EffectCtx, '
   if (typeof value === 'number' && !Number.isFinite(value)) return option.default;
   return value as T;
 }
+
+/** The options that are lengths, with the value that counts now. */
+export const pixelsOf = (options: EffectOption[], ctx: Pick<EffectCtx, 'options'>): [string, number][] =>
+  options.filter(o => o.px).map(o => [o.key, read(ctx, o as Opt<number>)]);
 
 export const SIDES = ['left', 'right', 'up', 'down'];
 export const EIGHT = [...SIDES, 'upLeft', 'upRight', 'downLeft', 'downRight'];

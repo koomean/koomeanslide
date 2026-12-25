@@ -41,21 +41,30 @@ const fontSet = (): FontFaceSet | null => {
   return (globalThis as { fonts?: FontFaceSet }).fonts ?? null;
 };
 
-let registered = false;
+let faces: { face: FontFace; make(): FontFace }[] = [];
 /** Declares every file of the font list. The browser downloads one only when text needs it. */
 export function registerFonts(): void {
-  if (registered) return;
+  if (faces.length) return;
   const set = fontSet();
   if (!set) return;
-  registered = true;
-  for (const font of CATALOG) {
-    for (const f of font.files) {
-      set.add(new FontFace(font.family, `url("${f.url}") format("woff2")`, {
-        weight: String(f.weight), style: f.italic ? 'italic' : 'normal', unicodeRange: font.ranges[f.subset], display: 'swap',
-      }));
-    }
-  }
+  faces = CATALOG.flatMap(font => font.files.map(f => {
+    const make = () => new FontFace(font.family, `url("${f.url}") format("woff2")`, {
+      weight: String(f.weight), style: f.italic ? 'italic' : 'normal', unicodeRange: font.ranges[f.subset], display: 'swap',
+    });
+    return { face: make(), make };
+  }));
+  for (const f of faces) set.add(f.face);
   set.addEventListener?.('loadingdone', e => { if ((e as FontFaceSetLoadEvent).fontfaces?.length) changed(); });
+  globalThis.addEventListener?.('online', () => renewBroken(set));
+}
+
+/** A face that failed to download once stays broken for good, so it is declared again. The browser then asks for its file anew. */
+function renewBroken(set: FontFaceSet): void {
+  for (const f of faces) {
+    if (f.face.status !== 'error') continue;
+    set.delete(f.face);
+    set.add(f.face = f.make());
+  }
 }
 
 /* --------------------------------------------------------- uploaded fonts */
@@ -101,6 +110,7 @@ export async function ensureFonts(deck: Deck): Promise<void> {
   registerFonts();
   const set = fontSet();
   if (!set) return;
+  renewBroken(set);
   const fresh = uploadedFonts(deck).filter(m => !uploads.has(m.id));
   const uploaded = await Promise.all(uploadedFonts(deck).map(loadUpload));
   let grew = fresh.length > 0 && uploaded.some(Boolean);
@@ -135,7 +145,7 @@ async function toDataUrl(blob: Blob, mime: string): Promise<string> {
 function fetchFont(url: string): Promise<string | null> {
   let job = dataUrls.get(url);
   if (!job) {
-    job = fetch(url).then(async r => (r.ok ? toDataUrl(await r.blob(), 'font/woff2') : null)).catch(() => null);
+    job = fetch(url, { signal: AbortSignal.timeout(LOAD_TIMEOUT) }).then(async r => (r.ok ? toDataUrl(await r.blob(), 'font/woff2') : null)).catch(() => null);
     dataUrls.set(url, job);
     // Being offline once must not leave the font out for the rest of the session.
     job.then(v => { if (v === null) dataUrls.delete(url); });

@@ -3,11 +3,11 @@ import type { Deck, Id, Rect, Slide } from '../model/types';
 import { elementBounds, rectsTouch, walk } from '../model/transform';
 import { keySlide } from '../player/keySlide';
 import { withoutCovered } from './covered';
-import { createCache, renderSlide, renderThumb, type RenderCache, type RenderOptions } from './images';
+import { createCache, inTime, renderSlide, renderThumb, type RenderCache, type RenderOptions } from './images';
 import { PdfWriter } from './pdf';
 import { FAINT, textLines } from './textLayer';
 
-export { renderSlide, renderThumb };
+export { inTime, renderSlide, renderThumb };
 export type { RenderOptions };
 export interface ExportOptions extends RenderOptions { onProgress?(done: number, total: number): void; signal?: AbortSignal }
 

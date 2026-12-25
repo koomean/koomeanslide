@@ -5,7 +5,7 @@ import type { Deck, Id } from '../model/types';
 import { getDeckMeta, loadDeck, restoreDeck, saveDeck } from '../storage/db';
 import { StorageError } from '../storage/errors';
 import { Button, Dialog, EmptyState, Spinner, t, toast, useCompact, usePhone } from '../ui';
-import { useAutosave } from './autosave';
+import { dropChanges, useAutosave } from './autosave';
 import { useShortcuts } from './canvas';
 import { DeckResources } from './panels/DeckResources';
 import { DesktopLayout } from './panels/DesktopLayout';
@@ -158,7 +158,7 @@ function ConflictDialog({ onReload, onKept }: { onReload(): void; onKept(): void
     <Dialog open onClose={() => undefined} title={gone ? t('This deck was deleted in another tab', 'งานนี้ถูกลบในแท็บอื่น') : t('This deck was changed in another tab', 'งานนี้ถูกแก้ในแท็บอื่น')}
       description={gone ? t('What you see here is the only copy left. Keep it, or let it go.', 'ที่เห็นอยู่นี้เป็นสำเนาสุดท้าย จะเก็บไว้หรือปล่อยทิ้งก็ได้') : t('Both versions have changes. If you keep yours, the other one stays under Earlier versions.', 'ทั้งสองเวอร์ชันมีการแก้ไข หากเก็บของคุณ อีกเวอร์ชันจะอยู่ในเวอร์ชันก่อนหน้า')}
       footer={<>
-        <Button disabled={busy} onClick={() => (gone ? go('/') : onReload())}>{gone ? t('Let it go', 'ปล่อยทิ้ง') : t('Open the other version', 'เปิดอีกเวอร์ชัน')}</Button>
+        <Button disabled={busy} onClick={() => { dropChanges(); if (gone) go('/'); else onReload(); }}>{gone ? t('Let it go', 'ปล่อยทิ้ง') : t('Open the other version', 'เปิดอีกเวอร์ชัน')}</Button>
         <Button variant="primary" disabled={busy} onClick={() => { void keep(); }}>{t('Keep mine', 'เก็บของฉัน')}</Button>
       </>}>
       <Button variant="ghost" onClick={() => { void downloadDeck(); }}>{t('Download my version as a file', 'ดาวน์โหลดเวอร์ชันของฉันเป็นไฟล์')}</Button>
