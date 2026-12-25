@@ -61,6 +61,8 @@ describe('pictures that would hold up the browser', () => {
     ['outlines that a computed scale widens', svg(`<filter id="f"><feMorphology radius="2"/></filter><g style="transform:scale(calc(2*100))">${'<rect width="2" height="2" filter="url(#f)"/>'.repeat(4)}</g>`)],
     ['outlines that a matrix widens', svg(`<filter id="f"><feMorphology radius="2"/></filter><g style="transform:matrix3d(1,0,0,0,0,200,0,0,0,0,1,0,0,0,0,1)">${'<rect width="2" height="2" filter="url(#f)"/>'.repeat(4)}</g>`)],
     ['outlines in a small picture beside a large view box', `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><symbol viewBox="0 0 90000 90000"/><filter id="f"><feMorphology radius="4"/></filter>${'<rect width="10" height="10" filter="url(#f)"/>'.repeat(4)}</svg>`],
+    ['outlines widened by a style at every level', svg(`<style>g{transform:scale(6)}</style><filter id="f"><feMorphology radius="2"/></filter><g><g><g>${'<rect width="2" height="2" filter="url(#f)"/>'.repeat(4)}</g></g></g>`)],
+    ['outlines widened by copies of copies', svg(`<filter id="f"><feMorphology radius="2"/></filter><g id="a" transform="scale(6)">${'<rect width="2" height="2" filter="url(#f)"/>'.repeat(4)}</g><g id="b" transform="scale(6)"><use href="#a"/></g><g transform="scale(6)"><use href="#b"/></g>`)],
     ['blurs beside a variable', svg(`<g style="--a:1;filter:${'blur(9px) '.repeat(200)}"/>`.repeat(25))],
     ['wide outlines in a small drawing', svg(`<filter id="f"><feMorphology radius="2"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`, 'viewBox="0 0 8 8"')],
     ['wide outlines measured by the shape', svg(`<filter id="f" primitiveUnits="objectBoundingBox"><feMorphology radius=".3"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`)],
@@ -90,6 +92,7 @@ describe('pictures that would hold up the browser', () => {
       map: svg(times(30_000, i => `<path d="M${i} 0l5 3-2 6z"/>`)),
       'dashed roads': svg(`<style>.road{fill:none;stroke-dasharray:4 2}</style>${`<path class="road" d="M12 700${'L640 310'.repeat(20)}"/>`.repeat(1500)}<path d="M0 0L9 9" pathLength="1" stroke-dasharray="1"/>`),
       'shadows with a spread': svg(times(12, i => `<filter id="s${i}"><feMorphology radius="4" operator="dilate" in="SourceAlpha"/><feGaussianBlur stdDeviation="8"/></filter><rect x="${i * 30}" width="200" height="90" filter="url(#s${i})"/>`)),
+      'an outline beside many small scales': svg(`<filter id="f"><feMorphology radius="1" operator="dilate"/></filter><g transform="matrix(1.25 0 0 -1.25 0 400)">${'<g transform="scale(1.3)"><path d="M0 0h9"/></g>'.repeat(200)}<path filter="url(#f)" d="M0 0h9v9z"/></g>`),
       'one blur in a variable': svg(`<style>:root{--soft:blur(4px);--ink:#123}.a{filter:var(--soft);fill:var(--ink)}</style>${'<path class="a" d="M0 0h9"/>'.repeat(300)}`),
     };
     for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');

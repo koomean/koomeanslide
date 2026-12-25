@@ -122,22 +122,30 @@ function drawingCost(root: Element, all: Element[]): number {
   const viewOf = (el: Element): number[] => { const [, , w, h] = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return w > 0 && h > 0 && w + h < Infinity ? [Math.max(w, h)] : []; };
   const views = all.filter(el => /^(svg|symbol|marker|pattern|view)$/.test(nameOf(el))).flatMap(viewOf);
   const drawn = Math.min(1e5, Math.max(largestIn(root.getAttribute('width') ?? ''), largestIn(root.getAttribute('height') ?? '')) || 300), wide = Math.max(drawn, ...views);
-  // How much a unit is enlarged when the picture is shown a thousand pixels wide. Every enlargement in the file counts, wherever it is.
-  let enlarged = 1;
-  const enlarge = (text: string) => {
+  // How much a unit is enlarged at most, when the picture is shown a thousand pixels wide.
+  const enlargedBy = (text: string): number => {
+    let by = 1;
     for (const [, kind, values] of text.matchAll(/(scale(?:3d|x|y)?|matrix(?:3d)?|zoom)\s*[(:]([^);]*)/gi)) {
       // What a function or a variable gives is not known here.
-      if (values.includes('(')) enlarged = Infinity;
+      if (values.includes('(')) return Infinity;
       // The numbers after these only move things.
       const parts = /^matrix/i.test(kind) ? values.split(/[\s,]+/).filter(Boolean).slice(0, /3d$/i.test(kind) ? 11 : 4).join(' ') : values;
-      enlarged *= Math.max(1, largestIn(parts));
+      by *= Math.max(1, largestIn(parts));
     }
+    return by;
   };
+  // A style sheet or an animation may reach every element.
+  let anywhere = 1, enlarged = 1;
+  for (const el of tags.get('style') ?? []) anywhere *= enlargedBy(openCss(sheetOf(el)));
+  for (const el of tags.get('animatetransform') ?? []) if (el.getAttribute('type') === 'scale') anywhere *= Math.max(1, ...VALUES.map(a => largestIn(el.getAttribute(a) ?? '')));
+  const within = new Map<Element, number>();
   for (const el of all) {
-    enlarge(el.getAttribute('transform') ?? ''); enlarge(el.getAttribute('patternTransform') ?? ''); enlarge(openCss(nameOf(el) === 'style' ? sheetOf(el) : el.getAttribute('style') ?? ''));
-    if (nameOf(el) === 'animatetransform' && el.getAttribute('type') === 'scale') enlarged *= Math.max(1, ...VALUES.map(a => largestIn(el.getAttribute(a) ?? '')));
-    if (enlarged > 1e4) break;
+    const by = ['transform', 'patternTransform'].reduce((n, a) => n * enlargedBy(el.getAttribute(a) ?? ''), enlargedBy(openCss(el.getAttribute('style') ?? ''))) * anywhere * (within.get(el.parentElement ?? el) ?? 1);
+    within.set(el, by);
+    enlarged = Math.max(enlarged, by);
   }
+  // A copy inside a copy is enlarged by both.
+  if (enlarged > 1) enlarged **= 1 + ['use', 'pattern', 'marker', 'mask'].reduce((n, name) => n + (tags.get(name)?.length ?? 0), 0);
   const zoom = Math.max(1, (1000 / Math.min(viewOf(root)[0] ?? drawn, ...views)) * Math.min(1e4, enlarged));
   for (const el of all) {
     const name = nameOf(el);
