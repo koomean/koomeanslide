@@ -87,17 +87,24 @@ function toolHint(id: string): string {
   }
 }
 
-/** Phones that lay the keyboard over the page (iOS) report the free part here, so the bars stay above it. */
+/**
+ * Phones that lay the keyboard over the page (iOS) report the free part here, so the bars stay above it. They also push
+ * the page up to show the caret. The editor already fits into the free part, so that would only hide its top; it can be
+ * taken back once the keyboard has stopped moving, not before.
+ */
 function useKeyboardRoom(): void {
   useEffect(() => {
     const view = window.visualViewport, root = document.documentElement;
     if (!view) return;
+    let timer = 0;
     const read = () => {
-      const covered = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
+      const covered = view.scale > 1.01 ? 0 : Math.max(0, root.clientHeight - view.height);
       root.style.setProperty('--ed-keyboard', `${covered > 60 ? Math.round(covered) : 0}px`);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => { if (view.scale <= 1.01 && (window.scrollY > 0 || view.offsetTop > 0)) window.scrollTo(0, 0); }, 120);
     };
     read();
-    view.addEventListener('resize', read); view.addEventListener('scroll', read);
-    return () => { view.removeEventListener('resize', read); view.removeEventListener('scroll', read); root.style.removeProperty('--ed-keyboard'); };
+    view.addEventListener('resize', read); view.addEventListener('scroll', read); window.addEventListener('scroll', read);
+    return () => { clearTimeout(timer); window.removeEventListener('scroll', read); view.removeEventListener('resize', read); view.removeEventListener('scroll', read); root.style.removeProperty('--ed-keyboard'); };
   }, []);
 }
