@@ -5,7 +5,7 @@ import type {
   Geometry, Glass, GradientStop, Id, ImageFilters, Keyframe, MotionPath, Paint, Paragraph, PathNode, Pt, Rect, Repeat, Run, Shadow, Slide,
   SlideElement, Stroke, SubPath, TextBody, TextCurve, TextEffects, TextSplit, TextStyle, Theme, Track, Transition, TransitionType,
 } from './types';
-import { elementBounds, unionRects } from './transform';
+import { boundsOfCorners, elementMatrix, unionRects } from './transform';
 
 export type DeckErrorCode =
   /** the file or object is not a Koo Mean Slide deck */
@@ -277,7 +277,7 @@ class Refs {
 }
 
 interface Context { slides: Refs; elementIds: Ids; animationIds: Ids }
-interface SlideContext extends Context { elements: Refs; morphKeys: Set<string>; count: number }
+interface SlideContext extends Context { elements: Refs; morphKeys: Set<string>; count: number; painted: Map<Id, Rect>; vast: Set<Id> }
 
 function safeUrl(v: unknown): string | undefined {
   if (typeof v !== 'string' || v.length > LIMITS.url || /[\u0000-\u001f\u007f]/.test(v)) return undefined;
@@ -347,7 +347,7 @@ function readElements(v: unknown, ctx: SlideContext, depth: number): SlideElemen
   for (const r of list(v)) {
     if (++ctx.count > LIMITS.elementsPerSlide) throw new DeckError('too-large', 'elements');
     const el = isObj(r) ? readElement(r, ctx, depth) : undefined;
-    if (el) out.push(calm(el));
+    if (el) out.push(calm(el, ctx));
   }
   return out;
 }
@@ -356,20 +356,24 @@ function readElements(v: unknown, ctx: SlideContext, depth: number): SlideElemen
 const MAX_BLURRED = 40_000_000;
 const textOf = (el: SlideElement): TextBody | undefined => (el.type === 'text' || el.type === 'shape' ? el.text : undefined);
 
-/** About how much an element covers, with what it draws past its box. */
-function areaOf(el: SlideElement): number {
-  let { w, h } = el;
-  if (el.type === 'line') { const at = [el.a, el.b, el.c1, el.c2].filter(p => p !== undefined), xs = at.map(p => p.x), ys = at.map(p => p.y); w = Math.max(...xs) - Math.min(...xs); h = Math.max(...ys) - Math.min(...ys); }
-  if (el.type === 'group' && el.children.length) { const box = unionRects(el.children.map(c => elementBounds(c))); w = Math.max(w, box.w); h = Math.max(h, box.h); }
-  const more = 2 * (Math.max(0, el.shadow?.spread ?? 0) + ('stroke' in el ? el.stroke?.width ?? 0 : 0)), text = textOf(el);
+/** About where an element paints, in its own coordinates. What it draws past its box counts too, and so does what a group holds. */
+function paintedBox(el: SlideElement, known: Map<Id, Rect>): Rect {
+  let box: Rect = { x: 0, y: 0, w: el.w, h: el.h };
+  if (el.type === 'line') box = unionRects([box, ...[el.a, el.b, el.c1, el.c2].flatMap(p => (p ? [{ ...p, w: 0, h: 0 }] : []))]);
+  if (el.type === 'group') box = unionRects([box, ...el.children.map(c => boundsOfCorners(known.get(c.id) ?? c, elementMatrix(c)))]);
   // Text may run out of its box. No letter is wider than it is high.
-  const words = text ? text.paragraphs.flatMap(p => p.runs).reduce((sum, r) => sum + r.text.length * (r.style?.size ?? text.style.size) ** 2, 0) : 0;
-  return Math.max((w + more) * (h + more), words);
+  const text = textOf(el), words = text ? text.paragraphs.flatMap(p => p.runs).reduce((sum, r) => sum + r.text.length * (r.style?.size ?? text.style.size) ** 2, 0) : 0;
+  if (words > box.w * box.h) box = { ...box, h: words / Math.max(1, box.w) };
+  const more = Math.max(0, el.shadow?.spread ?? 0) + ('stroke' in el ? el.stroke?.width ?? 0 : 0);
+  return { x: box.x - more, y: box.y - more, w: box.w + 2 * more, h: box.h + 2 * more };
 }
 
 /** Blurring takes time by the pixel. On something many times larger than a slide it would stop the whole page, so it is left out. */
-function calm(el: SlideElement): SlideElement {
-  if (areaOf(el) <= MAX_BLURRED) return el;
+function calm(el: SlideElement, ctx: SlideContext): SlideElement {
+  const box = paintedBox(el, ctx.painted);
+  ctx.painted.set(el.id, box);
+  if (box.w * box.h <= MAX_BLURRED) return el;
+  ctx.vast.add(el.id);
   delete el.blur;
   if (el.shadow) el.shadow.blur = 0;
   if (el.glass) el.glass.blur = 0;
@@ -524,7 +528,7 @@ function readAnimations(v: unknown, ctx: SlideContext): Animation[] {
     if (isObj(r.origin)) anim.origin = { x: num(r.origin.x, -100, 100, 0.5), y: num(r.origin.y, -100, 100, 0.5) };
     if (isObj(r.split)) anim.split = readSplit(r.split);
     if (isObj(r.path)) anim.path = readPath(r.path);
-    if (Array.isArray(r.tracks)) anim.tracks = readTracks(r.tracks);
+    if (Array.isArray(r.tracks)) anim.tracks = readTracks(r.tracks).filter(track => track.prop !== 'blur' || !ctx.vast.has(target));
     return anim;
   });
 }
@@ -546,7 +550,7 @@ function readTransition(v: unknown): Transition {
 /* ------------------------------------------------------------------- deck */
 
 function readSlide(r: Raw, id: Id, shared: Context): Slide {
-  const ctx: SlideContext = { ...shared, elements: new Refs(), morphKeys: new Set(), count: 0 };
+  const ctx: SlideContext = { ...shared, elements: new Refs(), morphKeys: new Set(), count: 0, painted: new Map(), vast: new Set() };
   const elements = readElements(r.elements, ctx, 0);
   return {
     id, name: line(r.name, LIMITS.name), background: readPaint(r.background, solid('@bg')), elements, animations: readAnimations(r.animations, ctx),

@@ -54,6 +54,8 @@ export function boundsOfPoints(points: Pt[]): Rect {
 }
 
 /** Axis-aligned bounds in the space of `parent`. */
+/** The upright box around a rectangle that was moved by a matrix. */
+export const boundsOfCorners = ({ x, y, w, h }: Rect, m: Mat): Rect => boundsOfPoints([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }].map(p => apply(m, p)));
 export const elementBounds = (el: Box, parent: Mat = IDENTITY): Rect => boundsOfPoints(corners(el, parent));
 
 export function unionRects(rects: Rect[]): Rect {

@@ -57,19 +57,16 @@ const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s
 /** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
 const swellOf = (css: string): number => [...css.matchAll(/--[\w-]+\s*:([^;}]*)/g)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
 
-/** Values that an animation inside the element gives one of its attributes. */
 const VALUES = ['to', 'from', 'by', 'values'];
-const animatedTo = (el: Element, name: string): string[] => [...el.children].filter(c => /^(animate|set)/.test(nameOf(c)) && c.getAttribute('attributeName') === name).flatMap(c => VALUES.map(a => c.getAttribute(a) ?? ''));
 
-/** What a step of a filter costs. Two kinds look at all the pixels around each one, which Safari does one by one. `size` is that of the drawing. */
-function filterStep(el: Element, size: number): number {
-  const largest = (name: string) => Math.max(0, ...[el.getAttribute(name) ?? '', ...animatedTo(el, name)].flatMap(v => v.split(/[\s,;]+/)).map(n => Number(n) || 0));
+/** What a step of a filter costs. Two kinds look at all the pixels around each one, which Safari does one by one. `zoom` is how many pixels a unit gets at most, and `later` holds what animations set. */
+function filterStep(el: Element, zoom: number, later: string[]): number {
+  const largest = (name: string) => Math.max(0, ...[el.getAttribute(name) ?? '', ...later].flatMap(v => v.split(/[\s,;]+/)).map(n => Number(n) || 0));
   switch (nameOf(el)) {
     case 'feturbulence': return FILTER_STEP * (1 + Math.max(1, largest('numOctaves')));
     case 'feconvolvematrix': return FILTER_STEP + (largest('order') > 5 ? largest('order') ** 2 * 55 : 0);
     case 'femorphology': {
-      // In pixels of a picture that is shown a thousand wide.
-      const px = (largest('radius') * 1000) / (el.parentElement?.getAttribute('primitiveUnits') === 'objectBoundingBox' ? 1 : size);
+      const px = largest('radius') * (el.parentElement?.getAttribute('primitiveUnits') === 'objectBoundingBox' ? Math.max(1000, zoom) : zoom);
       return FILTER_STEP + (px > 40 ? px * 1200 : px > 10 ? px * 300 : 0);
     }
     default: return FILTER_STEP;
@@ -122,8 +119,17 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const m of css.matchAll(SHAPED_IN_CSS)) stretched = Math.max(stretched, 1000, largestIn(m[1]));
   };
   // The width of the drawing in its own units, which decides how large a part of it looks.
-  const view = all.flatMap(el => { const [, , w, h] = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return w > 0 && h > 0 ? [Math.max(w, h)] : []; });
-  const drawn = Math.max(largestIn(root.getAttribute('width') ?? ''), largestIn(root.getAttribute('height') ?? '')) || 300, wide = Math.max(drawn, ...view), narrow = Math.min(...(view.length ? view : [drawn]));
+  const views = all.filter(el => /^(svg|symbol|marker|pattern|view)$/.test(nameOf(el))).flatMap(el => { const [, , w, h] = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number); return w > 0 && h > 0 && w + h < Infinity ? [Math.max(w, h)] : []; });
+  const drawn = Math.min(1e5, Math.max(largestIn(root.getAttribute('width') ?? ''), largestIn(root.getAttribute('height') ?? '')) || 300), wide = Math.max(drawn, ...views);
+  // How much a unit is enlarged when the picture is shown a thousand pixels wide. Every enlargement in the file counts, wherever it is.
+  let enlarged = 1;
+  const enlarge = (text: string) => { for (const m of text.matchAll(/(?:scale(?:3d|x|y)?|matrix(?:3d)?|zoom)\s*[(:]([^);]*)/gi)) enlarged *= Math.max(1, largestIn(m[0].startsWith('m') ? m[1].split(/[\s,]+/).filter(Boolean).slice(0, 4).join(' ') : m[1])); };
+  for (const el of all) {
+    enlarge(el.getAttribute('transform') ?? ''); enlarge(el.getAttribute('patternTransform') ?? ''); enlarge(openCss(nameOf(el) === 'style' ? sheetOf(el) : el.getAttribute('style') ?? ''));
+    if (nameOf(el) === 'animatetransform' && el.getAttribute('type') === 'scale') enlarged *= Math.max(1, ...VALUES.map(a => largestIn(el.getAttribute(a) ?? '')));
+    if (enlarged > 1e4) break;
+  }
+  const zoom = Math.max(1, (1000 / Math.min(...(views.length ? views : [drawn]))) * Math.min(1e4, enlarged));
   for (const el of all) {
     const name = nameOf(el);
     if (/^(animate|set)/.test(name) && SHAPED.includes(el.getAttribute('attributeName') ?? '')) for (const a of VALUES) stretched = Math.max(stretched, largestIn(el.getAttribute(a) ?? ''));
@@ -203,10 +209,15 @@ function drawingCost(root: Element, all: Element[]): number {
     let round = copied;
     for (let e: Element | null = el; e; e = e.parentElement) round = Math.min(round, dashes.get(e) ?? Infinity);
     const name = nameOf(el), letters = name === 'text' ? (el.textContent ?? '').length : 0;
+    // Parts of a text may bring a pattern of their own.
+    if (letters) for (const part of el.querySelectorAll('*')) round = Math.min(round, dashes.get(part) ?? Infinity);
     if (round === Infinity || (!letters && !/^(path|poly|line|rect|circle|ellipse)/.test(name))) return 0;
     const whole = Number(el.getAttribute('pathLength')), reach = Math.max(farthest(el, wide), stretched, longest > 0 ? wide : 0), length = letters ? letters * 4 * wide : whole > 0 ? whole : 2 * Math.max(4, points(el)) * reach;
     return Math.min(MAX_DASHES * Math.max(1, letters), length / round) / DASHES;
   };
+
+  const later = new Map<Element, string[]>();
+  for (const el of all) if (/^(animate|set)/.test(nameOf(el))) for (const e of animated(el)) if (nameOf(e).startsWith('fe')) later.set(e, [...(later.get(e) ?? []), ...VALUES.map(a => el.getAttribute(a) ?? '')]);
 
   const known = new Map<Element, number>(), running = new Set<Element>();
   const cost = (el: Element): number => {
@@ -216,7 +227,7 @@ function drawingCost(root: Element, all: Element[]): number {
     running.add(el);
     const name = nameOf(el), inside = [...el.children].filter(c => !ASIDE.has(nameOf(c)));
     let n = 1 + points(el) / 20 + (dashes.size ? dashCost(el) : 0) + (functions.get(el) ?? 0) * LAYER;
-    if (name.startsWith('fe')) n = filterStep(el, narrow);
+    if (name.startsWith('fe')) n = filterStep(el, zoom, later.get(el) ?? []);
     // Laying out one long text takes time that grows with the square of its length.
     if (name === 'text') n += (el.textContent ?? '').length ** 2 / 10_000;
     if (layered.has(el) && (inside.length > 1 || name === 'use')) n += GROUP_LAYER;
