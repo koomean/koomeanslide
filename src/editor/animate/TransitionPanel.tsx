@@ -12,7 +12,7 @@ import { useSlide } from './facts';
 const ARROWS: Record<Transition['direction'], IconType> = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown, in: Minimize2, out: Maximize2 };
 const directionName = (type: Transition['type'], d: Transition['direction']): string => {
   if (type === 'split') return { left: t('Left and right', 'ซ้ายขวา'), up: t('Top and bottom', 'บนล่าง'), in: t('Inward', 'เข้าหากลาง'), out: t('Outward', 'ออกจากกลาง'), right: '', down: '' }[d];
-  if (type === 'clock') return d === 'left' ? t('Anticlockwise', 'ทวนเข็ม') : t('Clockwise', 'ตามเข็ม');
+  if (type === 'clock') return d === 'left' ? t('Anticlockwise', 'ทวนเข็มนาฬิกา') : t('Clockwise', 'ตามเข็มนาฬิกา');
   return { left: t('To the left', 'ไปทางซ้าย'), right: t('To the right', 'ไปทางขวา'), up: t('Upwards', 'ขึ้นบน'), down: t('Downwards', 'ลงล่าง'), in: t('Inward', 'เข้าด้านใน'), out: t('Outward', 'ออกด้านนอก') }[d];
 };
 

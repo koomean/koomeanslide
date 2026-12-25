@@ -39,7 +39,7 @@ export const DeckCard = memo(function DeckCard({ deck }: { deck: DeckMeta }) {
     ] : [
       { label: t('Open', 'เปิด'), icon: FolderInput, onSelect: start },
       { label: t('Present', 'นำเสนอ'), icon: Play, onSelect: () => present({ deckId: id, slide: 0, console: false }) },
-      { label: t('Present with notes', 'นำเสนอพร้อมบันทึกผู้พูด'), icon: MonitorPlay, onSelect: () => present({ deckId: id, slide: 0, console: true }) },
+      { label: t('Present with notes', 'นำเสนอพร้อมโน้ตผู้พูด'), icon: MonitorPlay, onSelect: () => present({ deckId: id, slide: 0, console: true }) },
     ]),
     { type: 'separator' },
     { label: t('Rename', 'เปลี่ยนชื่อ'), icon: Pencil, shortcut: 'F2', onSelect: () => setNaming(true) },

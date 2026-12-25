@@ -42,7 +42,7 @@ function Bar() {
       {one?.type === 'shape' && !locked && <IconButton icon={SplinePointer} label={t('Edit points', 'แก้ไขจุด')} onClick={() => setTool({ id: 'nodes', elementId: one.id })} />}
       <IconButton icon={Copy} label={t('Copy', 'คัดลอก')} onClick={() => copyFromMenu()} />
       {locked ? <IconButton icon={LockOpen} label={t('Unlock', 'ปลดล็อก')} onClick={() => setLocked(false)} /> : <>
-        <IconButton icon={CopyPlus} label={t('Duplicate', 'ทำซ้ำ')} onClick={() => duplicateSelection()} />
+        <IconButton icon={CopyPlus} label={t('Duplicate', 'ทำสำเนา')} onClick={() => duplicateSelection()} />
         <IconButton icon={Trash2} label={t('Delete', 'ลบ')} onClick={deleteSelection} />
       </>}
       <Menu align="end" trigger={<IconButton icon={Ellipsis} label={t('More', 'เพิ่มเติม')} />} items={menuItems()} />

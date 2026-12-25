@@ -18,7 +18,7 @@ export function UndoRedo() {
   return (
     <>
       <IconButton icon={Undo2} label={t('Undo', 'เลิกทำ')} shortcut={`${MOD}Z`} disabled={!canUndo} onClick={undo} />
-      <IconButton icon={Redo2} label={t('Redo', 'ทำซ้ำ')} shortcut={MOD === '⌘' ? '⇧⌘Z' : 'Ctrl+Y'} disabled={!canRedo} onClick={redo} />
+      <IconButton icon={Redo2} label={t('Redo', 'ทำอีกครั้ง')} shortcut={MOD === '⌘' ? '⇧⌘Z' : 'Ctrl+Y'} disabled={!canRedo} onClick={redo} />
     </>
   );
 }

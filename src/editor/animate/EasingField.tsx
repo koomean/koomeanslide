@@ -25,7 +25,7 @@ const SHOWN = new Set(GROUPS.flatMap(g => g.names));
 
 export function describeEasing(e: Easing): string {
   if (typeof e === 'string') return easingName(e);
-  if (e.type === 'bezier') return t('Own curve', 'เส้นโค้งเอง');
+  if (e.type === 'bezier') return t('Own curve', 'ปรับเอง');
   if (e.type === 'steps') return t('{n} steps', '{n} ขั้น', { n: e.count });
   return t('Spring', 'สปริง');
 }

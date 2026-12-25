@@ -16,7 +16,7 @@ const path = (id: string) => PATH_PRESETS.find(p => p.id === id)!;
 const ICON = (Icon: IconType) => <span className="an-demo is-icon" aria-hidden><Icon size={22} strokeWidth={1.7} /></span>;
 
 const KEYFRAME_CHOICES: Choice[] = [
-  { key: 'blank', cls: 'keyframes', label: { en: 'Start empty', th: 'เริ่มจากว่าง' }, demo: () => <span className="an-demo is-icon" aria-hidden><svg viewBox="0 0 60 24" width="60" height="24"><path d="M6 12h48" className="an-keyline" /><path d="M6 6l6 6-6 6-6-6zM54 6l6 6-6 6-6-6z" fill="currentColor" /></svg></span> },
+  { key: 'blank', cls: 'keyframes', label: { en: 'Start empty', th: 'เริ่มจากว่างเปล่า' }, demo: () => <span className="an-demo is-icon" aria-hidden><svg viewBox="0 0 60 24" width="60" height="24"><path d="M6 12h48" className="an-keyline" /><path d="M6 6l6 6-6 6-6-6zM54 6l6 6-6 6-6-6z" fill="currentColor" /></svg></span> },
   { key: 'hop', cls: 'keyframes', label: { en: 'Hop', th: 'กระโดด' }, demo: active => <EffectDemo cls="keyframes" effect="keyframes" active={active} /> },
 ];
 

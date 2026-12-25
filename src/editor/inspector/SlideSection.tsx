@@ -25,7 +25,7 @@ export function SlideSection() {
       <Section title={t('This slide', 'สไลด์นี้')}>
         <Row label={t('Background', 'พื้นหลัง')}><PaintField label={t('Background', 'พื้นหลัง')} allowNone={false} value={background} onChange={set} onPickImage={choose} /></Row>
         <ApplyToAll />
-        <Switch label={t('Skip when presenting', 'ข้ามเมื่อนำเสนอ')} checked={hidden} onChange={v => mutateSlide(s => { s.hidden = v; })} />
+        <Switch label={t('Hide when presenting', 'ซ่อนตอนนำเสนอ')} checked={hidden} onChange={v => mutateSlide(s => { s.hidden = v; })} />
       </Section>
       <Section title={t('All slides', 'ทุกสไลด์')}>
         <button type="button" className="in-theme" onClick={() => openInsert('theme')}>

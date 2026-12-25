@@ -50,7 +50,7 @@ export function elementActions(elements: SlideElement[]): PhoneAction[] {
   }
   if (all('line')) out.push(sheet('line', t('Line', 'เส้น'), Waypoints));
   if (words) out.push(sheet('font', t('Font', 'ฟอนต์'), TypeOutline), sheet('text', t('Format', 'รูปแบบ'), Bold));
-  if (elements.length > 1 && elements.filter(hasArea).length > 1) out.push(sheet('combine', t('Combine', 'รวมรูป'), Combine));
+  if (elements.length > 1 && elements.filter(hasArea).length > 1) out.push(sheet('combine', t('Combine', 'รวมรูปทรง'), Combine));
   if (elements.length > 1) out.push({ id: 'group', label: t('Group', 'จัดกลุ่ม'), icon: Group, run: groupSelection });
   if (!all('line') && !all('group')) out.push(sheet('fill', all('image') ? t('Border', 'เส้นขอบ') : t('Colour', 'สี'), PaintBucket));
   if (words) out.push(sheet('textEffects', t('Text style', 'สไตล์ตัวอักษร'), Droplets), sheet('spacing', t('Spacing', 'ระยะห่าง'), AArrowUp));
@@ -60,7 +60,7 @@ export function elementActions(elements: SlideElement[]): PhoneAction[] {
   }
   out.push(
     sheet('effects', t('Effects', 'เอฟเฟกต์'), Blend), sheet('animate', t('Animate', 'แอนิเมชัน'), Sparkles), sheet('arrange', t('Arrange', 'จัดเรียง'), BringToFront), sheet('position', t('Position', 'ตำแหน่ง'), Move),
-    { id: 'duplicate', label: t('Duplicate', 'ทำซ้ำ'), icon: CopyPlus, run: () => duplicateSelection() }, sheet('link', t('Link', 'ลิงก์'), Link),
+    { id: 'duplicate', label: t('Duplicate', 'ทำสำเนา'), icon: CopyPlus, run: () => duplicateSelection() }, sheet('link', t('Link', 'ลิงก์'), Link),
     { id: 'delete', label: t('Delete', 'ลบ'), icon: Trash2, danger: true, run: () => { openSheet(null); deleteSelection(); } },
   );
   return out;

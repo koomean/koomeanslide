@@ -38,8 +38,8 @@ function selectedGroup(list: SlideElement[], id: string): Extract<SlideElement, 
 export function orderItems(): MenuItem[] {
   return [
     { label: t('Bring to front', 'ย้ายไปหน้าสุด'), icon: BringToFront, shortcut: keysOf('Bring to front'), onSelect: () => reorder('front') },
-    { label: t('Bring forward', 'เลื่อนขึ้นหน้า'), icon: ArrowUp, shortcut: keysOf('Bring forward'), onSelect: () => reorder('forward') },
-    { label: t('Send backward', 'เลื่อนลงหลัง'), icon: ArrowDown, shortcut: keysOf('Send backward'), onSelect: () => reorder('backward') },
+    { label: t('Bring forward', 'เลื่อนขึ้นหน้าหนึ่งชั้น'), icon: ArrowUp, shortcut: keysOf('Bring forward'), onSelect: () => reorder('forward') },
+    { label: t('Send backward', 'เลื่อนลงหลังหนึ่งชั้น'), icon: ArrowDown, shortcut: keysOf('Send backward'), onSelect: () => reorder('backward') },
     { label: t('Send to back', 'ย้ายไปหลังสุด'), icon: SendToBack, shortcut: keysOf('Send to back'), onSelect: () => reorder('back') },
   ];
 }
@@ -92,7 +92,7 @@ export function elementItems(els: SlideElement[]): MenuItem[] {
   const groups = els.some(e => e.type === 'group') && !locked;
   return [
     ...clipItems(),
-    { label: t('Duplicate', 'ทำซ้ำ'), icon: CopyPlus, shortcut: keysOf('Duplicate'), onSelect: () => duplicateSelection() },
+    { label: t('Duplicate', 'ทำสำเนา'), icon: CopyPlus, shortcut: keysOf('Duplicate'), onSelect: () => duplicateSelection() },
     line, ...own, ...(own.length ? [line] : []),
     { type: 'sub', label: t('Order', 'ลำดับชั้น'), icon: Layers, items: orderItems() },
     { type: 'sub', label: t('Align', 'จัดแนว'), icon: AlignCenterVertical, disabled: locked, items: alignItems(els.length) },
@@ -122,7 +122,7 @@ function canvasItems(): MenuItem[] {
       line,
       { label: t('Remove all guides', 'ลบเส้นไกด์ทั้งหมด'), disabled: !guides, onSelect: () => mutate(d => { d.settings.guides = []; }) },
     ] },
-    { label: t('Grid', 'ตาราง'), icon: Grid3x3, checked: grid > 0, onSelect: () => mutate(d => { d.settings.grid = grid > 0 ? 0 : GRID; }) },
+    { label: t('Grid', 'เส้นตาราง'), icon: Grid3x3, checked: grid > 0, onSelect: () => mutate(d => { d.settings.grid = grid > 0 ? 0 : GRID; }) },
   ];
 }
 

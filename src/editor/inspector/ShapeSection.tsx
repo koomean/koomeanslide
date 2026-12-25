@@ -33,7 +33,7 @@ function ShapeButton({ shapes }: { shapes: Of<'shape'>[] }) {
   return (
     <Popover open={open} onOpenChange={setOpen} align="end" className="in-shape-pop" trigger={
       <button type="button" className="in-shape-button">
-        <ShapeIcon preset={info?.id ?? 'pentagon'} size={22} /><span>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงเอง') : t('Mixed shapes', 'หลายรูปทรง')}</span><small>{t('Change', 'เปลี่ยน')}</small>
+        <ShapeIcon preset={info?.id ?? 'pentagon'} size={22} /><span>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงที่ปรับเอง') : t('Mixed shapes', 'หลายรูปทรง')}</span><small>{t('Change', 'เปลี่ยน')}</small>
       </button>}>
       <ShapeGrid selected={preset} onPick={id => { changeShape(shapes, id); setOpen(false); }} />
     </Popover>

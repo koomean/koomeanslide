@@ -63,12 +63,12 @@ export const propInfo = (prop: AnimProp): PropInfo => {
     case 'opacity': return n(t('Opacity', 'ความทึบ'), '%', 1, 0, 100, 100);
     case 'blur': return n(t('Blur', 'เบลอ'), 'px', 1, 0, 500);
     case 'brightness': return n(t('Brightness', 'ความสว่าง'), '%', 1, 0, 1000, 100);
-    case 'saturate': return n(t('Saturation', 'ความสดของสี'), '%', 1, 0, 1000, 100);
+    case 'saturate': return n(t('Saturation', 'ความอิ่มสี'), '%', 1, 0, 1000, 100);
     case 'fill': return n(t('Fill colour', 'สีพื้น'), undefined, 1);
     case 'stroke': return n(t('Line colour', 'สีเส้น'), undefined, 1);
-    case 'textColor': return n(t('Text colour', 'สีตัวอักษร'), undefined, 1);
+    case 'textColor': return n(t('Text colour', 'สีข้อความ'), undefined, 1);
     case 'draw': return n(t('Outline drawn', 'วาดเส้นขอบ'), '%', 1, 0, 100, 100);
-    case 'letterSpacing': return n(t('Letter spacing', 'ช่องไฟ'), 'em', 0.01, -1, 5);
+    case 'letterSpacing': return n(t('Letter spacing', 'ระยะตัวอักษร'), 'em', 0.01, -1, 5);
   }
 };
 export const PROPS: AnimProp[] = ['x', 'y', 'scale', 'scaleX', 'scaleY', 'rotate', 'opacity', 'fill', 'stroke', 'textColor', 'blur', 'brightness', 'saturate', 'rotateX', 'rotateY', 'skewX', 'skewY', 'draw', 'letterSpacing'];

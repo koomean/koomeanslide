@@ -69,7 +69,7 @@ function MaskButton({ pictures }: { pictures: Picture[] }) {
   return (
     <Popover open={open} onOpenChange={setOpen} align="end" className="in-shape-pop" trigger={
       <button type="button" className="in-shape-button">
-        <ShapeIcon preset={info?.id ?? 'rect'} size={22} /><span>{t('Picture shape', 'รูปทรงของภาพ')}</span><small>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงเอง') : t('Mixed', 'หลายแบบ')}</small>
+        <ShapeIcon preset={info?.id ?? 'rect'} size={22} /><span>{t('Picture shape', 'รูปทรงของภาพ')}</span><small>{info ? tl(info.label) : preset ? t('Own shape', 'รูปทรงที่ปรับเอง') : t('Mixed', 'หลายแบบ')}</small>
       </button>}>
       <ShapeGrid selected={preset} onPick={id => { edit(pictures, 'mask', el => { el.mask = setPreset(el.mask as Geometry, id); }); setOpen(false); }} />
     </Popover>

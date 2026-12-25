@@ -108,7 +108,7 @@ const OrderRow = memo(function OrderRow({ slot, name, picked, near, ghost, count
 }) {
   const { anim } = slot, Icon = CLASS_ICONS[anim.cls];
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: anim.id });
-  const how = slot.dep < 0 ? '' : anim.start.on === 'after' ? t('then', 'แล้ว') : t('with', 'พร้อม');
+  const how = slot.dep < 0 ? '' : anim.start.on === 'after' ? t('then', 'แล้ว') : t('with', 'พร้อมกัน');
   return (
     <div ref={setNodeRef} {...attributes} {...listeners} role="option" aria-selected={picked} data-anim={anim.id} tabIndex={0}
       className={`an-order-row${picked ? ' is-picked' : ''}${near ? ' is-near' : ''}${isDragging ? ' is-dragging' : ''}${ghost ? ' is-ghost' : ''}`}
