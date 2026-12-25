@@ -145,7 +145,7 @@ function drawingCost(root: Element, all: Element[]): number {
     enlarged = Math.max(enlarged, by);
   }
   // A copy inside a copy is enlarged by both.
-  if (enlarged > 1) enlarged **= 1 + ['use', 'pattern', 'marker', 'mask'].reduce((n, name) => n + (tags.get(name)?.length ?? 0), 0);
+  if (enlarged > 1) enlarged **= 1 + ['use', 'feimage', 'pattern', 'marker', 'mask'].reduce((n, name) => n + (tags.get(name)?.length ?? 0), 0);
   const zoom = Math.max(1, (1000 / Math.min(viewOf(root)[0] ?? drawn, ...views)) * Math.min(1e4, enlarged));
   for (const el of all) {
     const name = nameOf(el);
