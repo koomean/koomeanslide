@@ -270,6 +270,13 @@ function placeBox(out: Rect, rest: Rect, frame: Frame, dx: number, dy: number): 
 /** Text fades its background in and out over this time while the letters come and go, ms. */
 const BODY_FADE = 240;
 
+/**
+ * Whether a plays after b. What a click cut short began for everyone at the moment of that click, so then the plan decides:
+ * the earlier step, the earlier planned start, and the list order only for a real tie.
+ */
+const playsAfter = (a: Item, b: Item): boolean =>
+  (a.began - b.began || a.sequence - b.sequence || a.step - b.step || a.offset - b.offset || a.order - b.order) > 0;
+
 function evaluateTarget(target: Target, count: number): Frame {
   const { active, colors } = target;
   const frame = restFrame();
@@ -358,9 +365,8 @@ export function evaluate(tl: Timeline, slide: Slide, deck: Pick<Deck, 'size' | '
     let count = 0;
     for (const item of target.items) {
       if (!begin(item, item.sequence < 0 ? main : sequences[item.sequence], main, head, overlap)) continue;
-      // Sorted by the moment each one began; list order settles ties.
       let at = count++;
-      while (at > 0 && (active[at - 1].began > item.began || (active[at - 1].began === item.began && active[at - 1].order > item.order))) {
+      while (at > 0 && playsAfter(active[at - 1], item)) {
         active[at] = active[at - 1];
         at--;
       }

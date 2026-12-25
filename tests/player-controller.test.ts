@@ -304,4 +304,16 @@ describe('isMoving', () => {
     pass(400);
     expect(isMoving(c.timeline, c.head(), false)).toBe(false);
   });
+  it('draws a loop to the end of its pass when the click came before its turn', () => {
+    const late = { start: { on: 'after' }, cls: 'emphasis', effect: 'pulse', duration: 1000, repeat: { mode: 'until-next' } } as const;
+    const list = () => [slide('one', [{ duration: 1000 }, { ...late, target: 'one-b' }, { duration: 10 }])];
+    const both = play(list(), { settings: { overlapClicks: true } });
+    both.c.next(); both.pass(200); both.c.next(); both.pass(1700);
+    expect(isMoving(both.c.timeline, both.c.head(), true)).toBe(true);
+    both.pass(100);
+    expect(isMoving(both.c.timeline, both.c.head(), true)).toBe(false);
+    const cut = play(list());
+    cut.c.next(); cut.pass(200); cut.c.next(); cut.pass(50);
+    expect(isMoving(cut.c.timeline, cut.c.head(), false)).toBe(false);
+  });
 });
