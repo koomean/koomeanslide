@@ -1,7 +1,7 @@
 import { defaultSettings, makeDeck, makeSlide, uid } from '../../model/factory';
 import type { AssetMeta, Id, Slide } from '../../model/types';
 import { capText, LIMITS, validateDeck } from '../../model/validate';
-import { defaultAddImage, ImportError, MAX_SLIDES, NoteLog, type ImportDeps, type ImportProgress, type ImportResult } from '../types';
+import { defaultAddImage, endsImport, ImportError, MAX_SLIDES, NoteLog, stepper, type ImportDeps, type ImportProgress, type ImportResult } from '../types';
 import type { Job } from './context';
 import { Package } from './package';
 import { masterOf, readMaster, readSlide, type Master } from './slide';
@@ -51,14 +51,15 @@ function titleOf(file: Blob, pkg: Package): string {
 /** Reads a PowerPoint file into an editable deck. Throws ImportError when the file as a whole cannot be read. */
 export async function importPptx(file: Blob, onProgress?: ImportProgress, deps: ImportDeps = {}): Promise<ImportResult> {
   onProgress?.(0);
-  const pkg = await Package.open(file);
+  const step = stepper(deps.signal), pkg = await Package.open(file, step);
   const main = pkg.relOfType('', 'officeDocument')?.target ?? PRESENTATION;
   const root = pkg.xml(main);
   if (!root) throw new ImportError(pkg.has(main) ? 'damaged' : 'not-a-pptx');
   if (local(root) !== 'presentation') throw new ImportError('not-a-pptx');
 
   const log = new NoteLog();
-  const listed = children(child(root, 'sldIdLst'), 'sldId').map(s => pkg.rel(main, attr(s, 'r:id'))).filter(r => r?.type === 'slide' && !r.external).map(r => r!.target);
+  // Each slide has a part of its own. One that is listed again is not read again.
+  const listed = [...new Set(children(child(root, 'sldIdLst'), 'sldId').map(s => pkg.rel(main, attr(s, 'r:id'))).filter(r => r?.type === 'slide' && !r.external).map(r => r!.target))];
   const parts = listed.slice(0, MAX_SLIDES);
   if (!parts.length) throw new ImportError('empty');
   if (listed.length > parts.length) log.add(0, 'slides-limit', String(listed.length));
@@ -75,22 +76,25 @@ export async function importPptx(file: Blob, onProgress?: ImportProgress, deps: 
     pkg, log, scale, size, theme, assets, picture: pictureStore(pkg, log, assets, deps.addImage ?? defaultAddImage),
     slideIds: new Map(parts.map(p => [p, uid()])), defaults: readListStyle(child(root, 'defaultTextStyle')),
     tableStyles: new Map(children(styles ? pkg.xml(styles.target) : null, 'tblStyle').map(s => [attr(s, 'styleId') ?? '', s])),
-    morphKey: raw => { let id = morphKeys.get(raw); if (!id) morphKeys.set(raw, id = uid()); return id; },
+    morphKey: raw => { let id = morphKeys.get(raw); if (!id) morphKeys.set(raw, id = uid()); return id; }, step,
   };
 
   const slides: Slide[] = [];
   for (const [i, part] of parts.entries()) {
     const id = job.slideIds.get(part)!;
     try {
-      slides.push(await readSlide(job, part, i + 1, slides.some(s => s.id === id) ? uid() : id, masters));
+      slides.push(await readSlide(job, part, i + 1, id, masters));
     } catch (error) {
+      if (endsImport(error)) throw error;
+      pkg.forget(part);
       // An empty slide keeps its place, so numbers and links still fit the original.
       log.add(i + 1, 'slide-skipped', error instanceof Error ? error.message : undefined);
-      slides.push(makeSlide({ id: slides.some(s => s.id === id) ? uid() : id }));
+      slides.push(makeSlide({ id }));
     }
     onProgress?.((i + 1) / parts.length);
     // Lets the page redraw its progress bar between slides.
     await new Promise(resolve => { setTimeout(resolve); });
+    deps.signal?.throwIfAborted();
   }
 
   const loop = bool(child(props ? pkg.xml(props.target) : null, 'showPr'), 'loop') === true;

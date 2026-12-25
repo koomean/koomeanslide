@@ -272,6 +272,7 @@ export async function importPdf(file: Blob, mode: PdfMode, onProgress?: ImportPr
       onProgress?.(n / count);
       // Lets the page redraw its progress bar.
       await new Promise(resolve => { setTimeout(resolve); });
+      deps.signal?.throwIfAborted();
     }
     const deck = makeDeck({ title: await titleOf(file, doc), size, slides, assets });
     settleTheme(deck);

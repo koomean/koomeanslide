@@ -10,6 +10,7 @@ import { toPathGeometry } from '../../geometry/edit';
 import { flattenElement } from '../../geometry/outline';
 import { capText, LIMITS } from '../../model/validate';
 import { geometryInset } from '../../render/shapes';
+import { endsImport } from '../types';
 import { note, px, type Ctx } from './context';
 import { baseGuides, evaluate, readCustomGeometry } from './custom';
 import { fillElement, readEffects, readFill, readLine, storeBlip, type Effects } from './fill';
@@ -359,6 +360,7 @@ export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame
   const out: SlideElement[] = [];
   if (depth > MAX_DEPTH) return out;
   for (const c of children(tree)) {
+    await ctx.job.step();
     const kind = local(c);
     if (!['sp', 'pic', 'cxnSp', 'grpSp', 'graphicFrame', 'contentPart'].includes(kind)) continue;
     // Layout and master placeholders are only patterns for the slides that use them.
@@ -375,6 +377,7 @@ export async function readTree(ctx: Ctx, tree: Element | undefined, frame: Frame
         if (made) Object.assign(made, about);
       } else note(ctx, 'content-unsupported', kind);
     } catch (error) {
+      if (endsImport(error)) throw error;
       note(ctx, 'item-skipped', attr(drawingProps(c), 'name') ?? (error instanceof Error ? error.message : kind));
     }
     if (!made) continue;

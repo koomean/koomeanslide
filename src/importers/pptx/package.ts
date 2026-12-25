@@ -5,6 +5,15 @@ import { attr, children, parseXml } from './xml';
 const MAX_TOTAL = 400 * 1024 * 1024;
 const MAX_ENTRIES = 20_000;
 const MAX_XML = 64 * 1024 * 1024;
+/**
+ * What takes time and memory is the number of tags, not the size: a file of 60 KB can hold 15 million. Half of this many
+ * takes about a second to read. The largest vector maps pasted into slides stay below it.
+ */
+const MAX_TAGS = 4_000_000, MAX_TAGS_IN_FILE = 24_000_000;
+/** Safari takes ever longer for the next attribute of one tag, and for the next comment. */
+const MAX_ATTRIBUTES = 10_000, MAX_COMMENTS = 10_000;
+/** Unpacked in one go. The page can draw its progress bar and hear the cancel button in between. */
+const BATCH = 16 * 1024 * 1024;
 
 export interface Rel { id: string; type: string; target: string; external: boolean }
 
@@ -27,24 +36,45 @@ const plainName = (name: string) => name.replace(/\\/g, '/').replace(/^\//, '');
 export class Package {
   /** Entry name in the archive by lower-case path. Some programs write targets in another case. */
   private index = new Map<string, string>();
+  /** XML that is not even unpacked. */
+  private tooLong = new Set<string>();
   private parts = new Map<string, Uint8Array>();
   private xmlCache = new Map<string, Element | null>();
   private relCache = new Map<string, Map<string, Rel>>();
   private zip: Uint8Array;
+  private tags = 0;
 
-  private constructor(zip: Uint8Array) {
-    this.zip = zip;
-    for (const name of listEntries(zip)) this.index.set(plainName(name).toLowerCase(), name);
-    for (const [name, data] of Object.entries(extract(zip, isXml))) this.parts.set(name, data);
+  private constructor(zip: Uint8Array) { this.zip = zip; }
+
+  private async unpack(step: () => Promise<void>): Promise<void> {
+    let batch = new Set<string>(), size = 0;
+    const flush = async () => {
+      if (batch.size) for (const [name, data] of Object.entries(extract(this.zip, n => batch.has(n)))) this.parts.set(name, data);
+      batch = new Set();
+      size = 0;
+      await step();
+    };
+    for (const entry of listEntries(this.zip)) {
+      this.index.set(plainName(entry.name).toLowerCase(), entry.name);
+      if (entry.size > MAX_XML) this.tooLong.add(entry.name);
+      if (!isXml(entry.name) || entry.size > MAX_XML) continue;
+      if (size + entry.size > BATCH) await flush();
+      batch.add(entry.name);
+      size += entry.size;
+    }
+    await flush();
   }
 
-  static async open(file: Blob): Promise<Package> {
+  /** `step` is awaited between pieces of work. It may hand the thread back to the page, or throw to stop. */
+  static async open(file: Blob, step: () => Promise<void> = async () => { /* no pause */ }): Promise<Package> {
     if (file.size > MAX_TOTAL) throw new ImportError('too-large');
     const zip = new Uint8Array(await file.arrayBuffer());
     // Password-protected files are OLE containers around the real package.
     if (zip[0] === 0xd0 && zip[1] === 0xcf) throw new ImportError('encrypted');
     if (zip[0] !== 0x50 || zip[1] !== 0x4b) throw new ImportError('not-a-pptx');
-    return new Package(zip);
+    const made = new Package(zip);
+    await made.unpack(step);
+    return made;
   }
 
   private find(part: string): string | undefined {
@@ -63,12 +93,16 @@ export class Package {
     return extract(this.zip, n => n === name)[name];
   }
 
+  /** The parsed part, or null when it is missing, damaged or out of all proportion. Throws ImportError when all parts together are too much. */
   xml(part: string): Element | null {
     const hit = this.xmlCache.get(part);
     if (hit !== undefined) return hit;
-    const bytes = this.bytes(part);
+    const bytes = this.tooLong.has(this.find(part) ?? '') ? undefined : this.bytes(part);
     let root: Element | null = null;
-    if (bytes && bytes.length <= MAX_XML) {
+    const tags = bytes ? countTags(bytes) : 0;
+    if (bytes && Number.isFinite(tags)) {
+      this.tags += tags;
+      if (this.tags > MAX_TAGS_IN_FILE) throw new ImportError('too-large');
       try { root = parseXml(decode(bytes)); } catch { root = null; }
     }
     this.xmlCache.set(part, root);
@@ -102,6 +136,19 @@ export class Package {
   }
 }
 
+/** Infinity when there are too many, or when one tag or the comments alone would keep a browser busy. A '<' is the same byte in every encoding used here. */
+function countTags(bytes: Uint8Array): number {
+  let tags = 0, attributes = 0, comments = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0x3d) { if (++attributes > MAX_ATTRIBUTES) return Infinity; continue; }
+    if (bytes[i] !== 0x3c) continue;
+    if (++tags > MAX_TAGS) return Infinity;
+    attributes = 0;
+    if ((bytes[i + 1] || bytes[i + 2]) === 0x21 && ++comments > MAX_COMMENTS) return Infinity;
+  }
+  return tags;
+}
+
 function decode(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
@@ -117,15 +164,15 @@ function extract(zip: Uint8Array, wanted: (name: string) => boolean): Record<str
   }
 }
 
-function listEntries(zip: Uint8Array): string[] {
-  const names: string[] = [];
+function listEntries(zip: Uint8Array): { name: string; size: number }[] {
+  const entries: { name: string; size: number }[] = [];
   let total = 0;
   try {
     unzipSync(zip, {
       filter: f => {
         total += f.originalSize;
-        if (total > MAX_TOTAL || names.length >= MAX_ENTRIES) throw new ImportError('too-large');
-        if (!f.name.endsWith('/')) names.push(f.name);
+        if (total > MAX_TOTAL || entries.length >= MAX_ENTRIES) throw new ImportError('too-large');
+        if (!f.name.endsWith('/')) entries.push({ name: f.name, size: f.originalSize });
         return false;
       },
     });
@@ -133,5 +180,5 @@ function listEntries(zip: Uint8Array): string[] {
     if (error instanceof ImportError) throw error;
     throw new ImportError('damaged', error instanceof Error ? error.message : undefined);
   }
-  return names;
+  return entries;
 }

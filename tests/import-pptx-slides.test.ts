@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GroupElement, LineElement, ShapeElement, TextElement } from '../src/model/types';
 import { validateDeck } from '../src/model/validate';
 import { importPptx } from '../src/importers/pptx';
@@ -254,6 +254,39 @@ describe('files that are not what they seem', () => {
     expect(els).toHaveLength(2000);
     expect(codes).toEqual(['elements-limit']);
     expect(() => validateDeck(structuredClone(deck))).not.toThrow();
+  });
+
+  it('leaves out a slide with millions of tags, whatever its file size, and opens the rest', async () => {
+    const parsed: number[] = [], real = DOMParser.prototype.parseFromString;
+    const spy = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (this: DOMParser, text, type) { parsed.push(text.length); return real.call(this, text, type); });
+    const heavy = (inner: string) => `<p:sld xmlns:p="p" xmlns:a="a">${inner}</p:sld>`;
+    try {
+      const { deck, notes } = await read({ slides: [{}, {}, {}, {}, {}], parts: {
+        'ppt/slides/slide2.xml': heavy('<a/>'.repeat(4_100_000)), 'ppt/slides/slide3.xml': heavy(`<a ${Array.from({ length: 11_000 }, (_, i) => `b${i}=""`).join(' ')}/>`),
+        'ppt/slides/slide4.xml': heavy('<!-- -->'.repeat(11_000)), 'ppt/slides/slide5.xml': `<!--${' '.repeat(5000)}--><!DOCTYPE p [<!ENTITY a "b">]>${heavy('&a;')}`,
+      } });
+      expect(deck.slides).toHaveLength(5);
+      expect(notes.map(n => [n.slide, n.code])).toEqual([2, 3, 4, 5].map(n => [n, 'slide-skipped']));
+      expect(Math.max(...parsed)).toBeLessThan(20_000);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('reads a slide once, however often it is listed', async () => {
+    const list = Array.from({ length: 100 }, (_, i) => `<p:sldId id="${300 + i}" r:id="${i === 50 ? 'rId3' : 'rId2'}"/>`).join('');
+    const file = zip({
+      '_rels/.rels': `<Relationships><Relationship Id="r" Type="x/officeDocument" Target="ppt/presentation.xml"/></Relationships>`,
+      'ppt/presentation.xml': `<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst>${list}</p:sldIdLst></p:presentation>`,
+      'ppt/_rels/presentation.xml.rels': '<Relationships><Relationship Id="rId2" Type="x/slide" Target="slides/a.xml"/><Relationship Id="rId3" Type="x/slide" Target="slides/b.xml"/></Relationships>',
+      'ppt/slides/a.xml': '<p:sld xmlns:p="p"/>', 'ppt/slides/b.xml': '<p:sld xmlns:p="p" show="0"/>',
+    });
+    expect((await importPptx(file, undefined, fakeStore())).deck.slides.map(s => s.hidden)).toEqual([false, true]);
+  });
+
+  it('stops when it is told to', async () => {
+    const stop = new AbortController(), seen: number[] = [], file = buildPackage({ slides: Array.from({ length: 9 }, () => ({})) });
+    const work = importPptx(file, f => { seen.push(f); if (f > 0.2) stop.abort(); }, { ...fakeStore(), signal: stop.signal });
+    await expect(work).rejects.toMatchObject({ name: 'AbortError' });
+    expect(seen).toHaveLength(3);
   });
 
   it('reports progress up to one', async () => {

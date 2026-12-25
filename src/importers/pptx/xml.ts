@@ -1,11 +1,11 @@
 /* Small readers over DOMParser. They match local names, so the prefix a program picked does not matter. */
 
-const NO_DTD = /<!(?:DOCTYPE|ENTITY)/i;
+const NO_DTD = /<!(?:DOCTYPE|ENTITY)/;
 
 /** Parses one part of the package. Returns null when it is not well-formed. Declarations are refused: they are the way in for entity bombs. */
 export function parseXml(text: string): Element | null {
   const source = text.replace(/^\uFEFF/, '');
-  if (NO_DTD.test(source.slice(0, 4096))) return null;
+  if (NO_DTD.test(source)) return null;
   const doc = new DOMParser().parseFromString(source, 'application/xml');
   const root = doc.documentElement;
   if (!root || local(root) === 'parsererror' || doc.getElementsByTagName('parsererror').length) return null;

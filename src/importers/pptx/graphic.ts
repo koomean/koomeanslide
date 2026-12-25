@@ -23,6 +23,7 @@ export async function readGraphicFrame(ctx: Ctx, el: Element, frame: Frame, name
   if (kind === 'chart') {
     const target = ctx.job.pkg.rel(ctx.part, attr(child(data, 'chart'), 'r:id'));
     const drawn = target && !target.external ? await drawChart(ctx, target.target, box) : null;
+    if (target) ctx.job.pkg.forget(target.target);
     if (drawn) { note(ctx, 'chart-drawn', name); return drawn; }
     note(ctx, 'chart', name);
     return standIn(box, name || 'Chart');
@@ -61,5 +62,6 @@ async function readDiagram(ctx: Ctx, data: Element, box: Placed): Promise<SlideE
   if (!drawing || !tree) return null;
   const frame: Frame = { ox: 0, oy: 0, sx: ctx.job.scale, sy: ctx.job.scale };
   const kids = await readTree({ ...ctx, part: drawing.target, ids: new Map() }, tree, frame, 1);
+  for (const rel of [model, drawing]) if (rel) pkg.forget(rel.target);
   return kids.length ? makeGroup(kids, box.x, box.y, Math.max(1, box.w), Math.max(1, box.h), { rotation: box.rotation }) : null;
 }

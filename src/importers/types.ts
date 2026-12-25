@@ -1,4 +1,5 @@
 import type { AssetMeta, Deck } from '../model/types';
+import { pacer } from '../storage/bytes';
 
 /**
  * What an import had to simplify. The UI turns each code into a sentence; `detail` is a name or value to show with it.
@@ -37,6 +38,8 @@ export type ImportProgress = (fraction: number) => void;
 export interface ImportDeps {
   /** Stores a picture. Defaults to addImageAsset from storage/assets. */
   addImage?: (file: Blob, name?: string) => Promise<AssetMeta>;
+  /** Stops the import between two pieces of work. The promise then rejects with an AbortError. */
+  signal?: AbortSignal;
 }
 
 export type ImportErrorCode = 'not-a-pptx' | 'not-a-pdf' | 'encrypted' | 'too-large' | 'damaged' | 'empty';
@@ -52,6 +55,14 @@ export class ImportError extends Error {
 }
 
 export const MAX_SLIDES = 500;
+
+/** Awaited between pieces of work: lets the page draw and hear its buttons, and stops when the import was given up. */
+export function stepper(signal: AbortSignal | undefined): () => Promise<void> {
+  const breathe = pacer(40);
+  return async () => { await breathe(); signal?.throwIfAborted(); };
+}
+/** Everything else that is thrown costs one slide or one element. */
+export const endsImport = (error: unknown): boolean => error instanceof ImportError || (error instanceof DOMException && error.name === 'AbortError');
 
 /** Collects notes and drops repeats, so 300 pictures with the same problem give one line per slide. */
 export class NoteLog {

@@ -23,6 +23,8 @@ export interface Job {
   /** table style id to its definition in tableStyles.xml */
   tableStyles: Map<string, Element>;
   morphKey(raw: string): Id;
+  /** Awaited between pieces of work, see stepper */
+  step(): Promise<void>;
 }
 
 /** What is needed to read the shapes of one part: a slide, layout, master or SmartArt drawing. */

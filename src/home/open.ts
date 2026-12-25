@@ -10,13 +10,13 @@ const tell = (problem: Problem): Promise<null> => new Promise(resolve => showOpe
 const askPdfMode = (name: string): Promise<PdfMode | null> => new Promise(resolve => showOpenView({ type: 'pdf', name, onPick: mode => { showOpenView(null); resolve(mode); } }));
 
 /** The readers are large and rarely needed, so they are loaded with the first file of their kind. */
-async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void): Promise<{ deck: Deck; notes: ImportNote[] }> {
+async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] }> {
   if (kind === 'kslide') {
     const notes: ImportNote[] = [], { importDeckFile } = await import('../storage/file');
     return { deck: await importDeckFile(file, name => { notes.push({ slide: 0, code: 'picture-complex', ...(name && { detail: name }) }); }), notes };
   }
   const { importPdf, importPptx } = await import('../importers');
-  return kind === 'pdf' ? importPdf(file, mode, onProgress) : importPptx(file, onProgress);
+  return kind === 'pdf' ? importPdf(file, mode, onProgress, { signal }) : importPptx(file, onProgress, { signal });
 }
 
 let busy = false;
@@ -28,7 +28,8 @@ let busy = false;
 export async function openFile(file: File): Promise<Id | null> {
   if (busy) return null;
   busy = true;
-  let cancelled = false, slow = 0;
+  const stop = new AbortController();
+  let slow = 0;
   try {
     const kind = await kindOf(file), advice = guidance(kind, file.name);
     if (advice) return await tell(advice);
@@ -37,14 +38,14 @@ export async function openFile(file: File): Promise<Id | null> {
 
     let fraction: number | null = null, shown = false, giveUp: (nothing: null) => void = () => undefined;
     const stopped = new Promise<null>(resolve => { giveUp = resolve; });
-    const show = () => { shown = true; showOpenView({ type: 'progress', name: file.name, fraction, onCancel: () => { cancelled = true; giveUp(null); } }); };
+    const show = () => { shown = true; showOpenView({ type: 'progress', name: file.name, fraction, onCancel: () => { stop.abort(); giveUp(null); } }); };
     // A small file is open before anyone could read a dialog.
     slow = window.setTimeout(show, 250);
     const work = store(file, kind, mode, value => {
       fraction = Math.min(1, Math.max(fraction ?? 0, value));
-      if (shown && !cancelled) show();
-    }, () => cancelled);
-    // Reading cannot be interrupted. When it is given up its result is dropped, and unused pictures are cleared later.
+      if (shown && !stop.signal.aborted) show();
+    }, stop.signal);
+    // The readers stop at the next slide. Whatever they made by then is dropped, and unused pictures are cleared later.
     work.catch(() => undefined);
     const opened = await Promise.race([work, stopped]);
     clearTimeout(slow);
@@ -62,12 +63,12 @@ export async function openFile(file: File): Promise<Id | null> {
   }
 }
 
-async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, dropped: () => boolean): Promise<{ deck: Deck; notes: ImportNote[] } | null> {
-  const result = await read(file, kind, mode, onProgress);
+async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] } | null> {
+  const result = await read(file, kind, mode, onProgress, signal);
   const [{ deleteDeckForever, saveDeck }, { coverOf }] = await Promise.all([import('../storage/db'), import('./cover')]);
-  if (dropped()) { if (kind === 'kslide') await deleteDeckForever(result.deck.id); return null; } // our own files are stored as they are read
+  if (signal.aborted) { if (kind === 'kslide') await deleteDeckForever(result.deck.id); return null; } // our own files are stored as they are read
   const deck: Deck = { ...result.deck, title: result.deck.title.trim() || titleOf(file.name) };
   await saveDeck(deck, { thumb: await coverOf(deck) });
-  if (dropped()) { await deleteDeckForever(deck.id); return null; }
+  if (signal.aborted) { await deleteDeckForever(deck.id); return null; }
   return { deck, notes: result.notes };
 }
