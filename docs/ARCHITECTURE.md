@@ -277,6 +277,12 @@ home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, 
 PlayPage, ConsolePage, SharedPage (default exports, prop id)
 player/present.ts: present(options: { deckId: Id; slide: number; console: boolean }): void   // call from a click
 player/SlidePlayer.tsx: <SlidePlayer deck slide ... ref />    // one deck playing, driven by a controller
+player/controller.ts: PlayController                          // holds the deck being shown. Draw controller.deck, never a deck from props:
+                                                              // an edited copy arrives through setDeck, which finds the place to go on
+player/link.ts: ShowLink                                      // one channel for each deck. A console sends its whole state after every change
+                                                              // and answers every command; the audience window sends commands, and 'due' when
+                                                              // a slide should move on by itself. Consoles hear each other: a new one asks
+                                                              // first ('join') and takes over the state, and Newest settles messages that cross
 
 // shared hooks
 render/useDeck.ts: useDeckAssets(deck: Deck | null): (id: Id) => string | undefined;  useDeckFonts(deck: Deck | null): number

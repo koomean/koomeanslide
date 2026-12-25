@@ -46,7 +46,8 @@ function useDimRoom(): void {
 
 function Console({ deck: stored, slide: start }: { deck: Deck; slide: number }) {
   const controller = useController(stored, start, false, made => { const memory = recallConsole(stored.id); if (memory) made.apply(memory.snapshot); });
-  const { deck } = controller, show = useConsole(stored, controller), assets = useDeckAssets(deck);
+  const quit = useCallback(() => { void leaveFullscreen(); leaveShow(stored.id); }, [stored.id]);
+  const { deck } = controller, show = useConsole(stored, controller, quit), assets = useDeckAssets(deck);
   useSyncExternalStore(controller.subscribe, controller.getState);
   const [brush, setBrush] = useState<Brush>({ tool: null, color: '' }), [grid, setGrid] = useState(false), [digits, setDigits] = useState('');
   const calm = useReduceMotion(), phone = usePhone(), { slide, index, step, stepCount } = controller, { screen, ended } = controller.getState();
@@ -54,7 +55,7 @@ function Console({ deck: stored, slide: start }: { deck: Deck; slide: number }) 
   useTitle(t('{title} – presenter', '{title} – ผู้นำเสนอ', { title: stored.title || t('Untitled', 'ไม่มีชื่อ') }));
 
   const { command, draw, point, end } = show;
-  const leave = useCallback(() => { end(); void leaveFullscreen(); leaveShow(stored.id); }, [end, stored.id]);
+  const leave = useCallback(() => { end(); quit(); }, [end, quit]);
   const open = useCallback(() => void openAudience(stored.id, controller.index), [stored.id, controller]);
   const pick = useCallback((next: Brush) => { setBrush(next); if (next.tool !== 'laser') point(null); }, [point]);
   const fill = useCallback(() => {

@@ -13,6 +13,8 @@ export function showSession(deckId: Id): string {
   if (!id) sessionStorage.setItem(key(deckId), id = uid(12));
   return id;
 }
+/** Makes this tab one more console of a show that runs in another. */
+export function joinSession(deckId: Id, id: string): string { sessionStorage.setItem(key(deckId), id); return id; }
 
 /* ----------------------------------------------------------------- status */
 
