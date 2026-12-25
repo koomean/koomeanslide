@@ -82,7 +82,7 @@ const NOTES: Record<ImportNoteCode, [part: Part, en: string, th: string]> = {
   'text-warp': ['text', 'WordArt shapes were straightened or turned into a similar curve', 'ข้อความอักษรศิลป์ถูกทำให้ตรงหรือเปลี่ยนเป็นเส้นโค้งที่ใกล้เคียง'],
   'bullet-picture': ['text', 'Picture bullets became round bullets', 'สัญลักษณ์แสดงหัวข้อแบบรูปภาพเปลี่ยนเป็นจุดกลม'],
   'picture-unsupported': ['pictures', 'Pictures of a type that browsers cannot show were left out', 'รูปชนิดที่เบราว์เซอร์แสดงไม่ได้ถูกตัดออก'],
-  'picture-complex': ['pictures', 'Pictures that would hold up the browser were left out. Save them as PNG and add them again', 'รูปที่ซับซ้อนจนทำให้เบราว์เซอร์ค้างถูกตัดออก บันทึกเป็น PNG แล้วเพิ่มใหม่ได้'],
+  'picture-complex': ['pictures', 'Pictures that are damaged or would hold up the browser were left out. Save them as PNG and add them again', 'รูปที่ไฟล์เสียหรือซับซ้อนจนทำให้เบราว์เซอร์ค้างถูกตัดออก บันทึกเป็น PNG แล้วเพิ่มใหม่ได้'],
   'picture-missing': ['pictures', 'Pictures were missing from the file', 'มีรูปที่หายไปจากไฟล์'],
   'picture-linked': ['pictures', 'Pictures stored elsewhere were left out, because only a link was in the file', 'รูปที่เก็บไว้ที่อื่นถูกตัดออก เพราะในไฟล์มีเพียงลิงก์'],
   'picture-effect': ['pictures', 'Colour or artistic effects on pictures were left out', 'เอฟเฟกต์สีหรือเอฟเฟกต์ศิลปะบนรูปถูกตัดออก'],

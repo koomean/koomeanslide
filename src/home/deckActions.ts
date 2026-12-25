@@ -71,7 +71,7 @@ export async function saveToFile(id: Id, title: string): Promise<void> {
     let missing = 0;
     const file = await packDeck(deck, getAssetBlob, await inTime(coverOf(deck)), () => { missing++; });
     download(file, fileName(deck.title || untitled(), 'kslide'));
-    if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้', { n: missing }), { tone: 'error' });
+    if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device or can’t be read.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้หรือเปิดอ่านไม่ได้', { n: missing }), { tone: 'error' });
   });
 }
 

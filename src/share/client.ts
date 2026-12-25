@@ -103,7 +103,7 @@ export async function signOut(): Promise<void> { await send('/api/session', { me
 export interface PublishOptions extends TransferOptions {
   /** JPEG for link previews; the stored picture of the first slide when left out and that slide is not hidden */
   thumb?: Blob;
-  /** hears about pictures whose bytes are missing on this device */
+  /** hears about pictures whose bytes are missing on this device or cannot be read */
   onMissing?: (id: Id) => void;
 }
 

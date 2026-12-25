@@ -41,7 +41,7 @@ function Body({ deck, onClose }: { deck: Deck; onClose(): void }) {
         const file = await packDeck(deck, getAssetBlob, await inTime(renderThumb(deck, 0, 480)), () => { missing++; });
         control.signal.throwIfAborted();
         download(file, fileName(title, 'kslide'));
-        if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้', { n: missing }), { tone: 'error' });
+        if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device or can’t be read.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้หรือเปิดอ่านไม่ได้', { n: missing }), { tone: 'error' });
       } else {
         const options = { scale: size.scale, format: format === 'png' ? 'png' as const : 'jpeg' as const, quality: 0.92, signal: control.signal, onProgress: (done: number, total: number) => setProgress({ done, total }) };
         const file = await (format === 'pdf' ? exportPdf : exportImages)(deck, indexes, options);

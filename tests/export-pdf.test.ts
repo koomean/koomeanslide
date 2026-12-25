@@ -66,7 +66,7 @@ describe('text in an exported PDF', () => {
 
   it('leaves out what the picture does not show', async () => {
     const leaves = line('Leaves', 100), comes = line('Comes', 100), deck = deckOf([
-      leaves, comes, line('Hidden', 200, { hidden: true }), line('Faint', 200, { opacity: 0 }), line('Outside', 2000),
+      leaves, comes, line('Hidden', 200, { hidden: true }), line('Faint', 200, { opacity: 0 }), line('Outside', 2000), line('Click to add text', 200, { placeholder: 'text' }),
       makeGroup([line('Inside', 0)], 0, 300, 1000, 60, { hidden: true }), makeShape({ kind: 'preset', preset: 'ellipse', adj: {} }, 0, 400, 400, 200, { text: makeText('In a shape') }),
     ]);
     deck.slides[0].animations = [makeAnimation(leaves.id, { cls: 'exit' }), makeAnimation(comes.id, { cls: 'entrance', start: { on: 'with' } })];

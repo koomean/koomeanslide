@@ -62,7 +62,7 @@ export async function downloadDeck(deck: Deck | null = useEditor.getState().deck
   try {
     const file = await packDeck(deck, getAssetBlob, await inTime(renderThumb(deck, 0, 480)), () => { missing++; });
     download(file, fileName(deck.title || t('Untitled', 'ไม่มีชื่อ'), 'kslide'));
-    if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้', { n: missing }), { tone: 'error' });
+    if (missing) toast(t('Downloaded without {n} pictures or fonts that are missing on this device or can’t be read.', 'ดาวน์โหลดแล้ว แต่ขาดรูปหรือฟอนต์ {n} ไฟล์ที่ไม่มีในเครื่องนี้หรือเปิดอ่านไม่ได้', { n: missing }), { tone: 'error' });
   } catch (e) {
     if (e instanceof DeckError && e.code === 'too-large') toast(t('This deck is too large for one file. Delete some slides or pictures and try again.', 'งานนี้ใหญ่เกินกว่าจะเก็บในไฟล์เดียว ลบสไลด์หรือรูปบางส่วนแล้วลองอีกครั้ง'), { tone: 'error' });
     else toast(t('The file could not be made. Try again.', 'สร้างไฟล์ไม่สำเร็จ ลองอีกครั้ง'), { tone: 'error' });

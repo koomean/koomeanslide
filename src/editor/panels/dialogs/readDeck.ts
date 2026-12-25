@@ -9,7 +9,7 @@ export async function readDeckFile(file: File, onProgress: (part: number) => voi
   if (pdf || /\.pdf$/i.test(file.name)) return (await (await import('../../../importers')).importPdf(file, 'editable', onProgress, { signal })).deck;
   if (/\.pptx$/i.test(file.name)) return (await (await import('../../../importers')).importPptx(file, onProgress, { signal })).deck;
   const { deck, blobs, leftOut } = await unpackDeck(file);
-  if (leftOut.length) toast(t('{n} pictures were left out, because they would hold up the browser.', 'ตัดรูปออก {n} รูป เพราะซับซ้อนจนทำให้เบราว์เซอร์ค้างได้', { n: leftOut.length }), { tone: 'error' });
+  if (leftOut.length) toast(t('{n} pictures were left out, because they are damaged or would hold up the browser.', 'ตัดรูปออก {n} รูป เพราะไฟล์เสียหรือซับซ้อนจนทำให้เบราว์เซอร์ค้างได้', { n: leftOut.length }), { tone: 'error' });
   await putAssetBlobs([...blobs].map(([id, blob]) => ({ meta: deck.assets[id], blob })));
   return deck;
 }

@@ -215,7 +215,7 @@ usedAssets(deck): Set<Id>
 
 Files come from strangers, so three rules hold for every way in (`.kslide`, pictures, pasted text, pptx, pdf):
 
-- Work is bounded by what costs time, not by bytes. `svgCost.ts` adds up what drawing an SVG picture takes, through `use`, patterns, masks, markers, clip paths and filters, and refuses one that is out of proportion (`AssetError('too-complex')`). `pptx/package.ts` counts tags. Patterns that read such text take linear time.
+- Work is bounded by what costs time, not by bytes. `svgCost.ts` adds up what drawing an SVG picture takes, through `use`, patterns, masks, markers, clip paths and filters, and refuses one that is out of proportion (`AssetError('too-complex')`). `pptx/package.ts` counts tags, and counts a part again each time it is read or used again. Patterns that read such text take linear time.
 - Pictures lose place, time, camera and other private data before they are hashed (`metadata.ts`), without being compressed again where the format allows it. The colour profile and the way up stay. `packDeck` does the same for pictures stored earlier.
 - Whatever draws a deck nobody asked for, such as the covers on the home screen, wraps it in `beginDrawing` and leaves out decks that `gotStuck`. Then a deck that freezes the page does so once, and can still be deleted.
 
@@ -234,7 +234,7 @@ renderSlide(deck, index, { scale, format: 'png' | 'jpeg', quality?, background? 
 renderThumb(deck, index, width): Promise<Blob>
 inTime(picture: Promise<Blob | undefined>, signal?): Promise<Blob | undefined>       // undefined when it takes too long
 exportImages(deck, indexes, opts): Promise<Blob>     // one file, or a zip for several
-exportPdf(deck, indexes, opts): Promise<Blob>        // JPEG pages by our own writer (pdf.ts), with the text over them, unseen but searchable (textLayer.ts)
+exportPdf(deck, indexes, opts): Promise<Blob>        // JPEG pages by our own writer (pdf.ts), with the text over them, unseen but searchable (textLayer.ts). Words that something covers are left out (covered.ts)
 // player/keySlide.ts
 keySlide(deck, slide): Slide                         // the slide at the end of its show, for every still picture
 ```
