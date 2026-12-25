@@ -26,7 +26,7 @@
   },
 
   "d1_databases": [
-    { "binding": "DB", "database_name": "koomean-slide", "database_id": "REPLACE_WITH_DATABASE_ID", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "koomean-slide", "database_id": "23abc63f-ed95-4335-867a-cfde9e6caaa6", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "DECKS", "bucket_name": "koomean-slide-decks" }],
 
