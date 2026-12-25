@@ -26,11 +26,12 @@ export function framesAt(deck: FrameDeck, slide: Slide, head: Playhead): Map<Id,
   return evaluate(timelineOf(slide), slide, deck, head);
 }
 
-function draw(layer: Layer, slide: Slide, frames: Map<Id, Frame>): void {
+/** Every element, also those without a frame: an edit during the show can have taken their animations away. */
+export function draw(nodes: ReadonlyMap<Id, HTMLElement>, slide: Slide, frames: Map<Id, Frame>): void {
   const elements = elementsById(slide);
-  for (const [id, frame] of frames) {
-    const node = layer.nodes.get(id), el = elements.get(id);
-    if (node && el) applyFrame(node, el, frame);
+  for (const [id, node] of nodes) {
+    const el = elements.get(id);
+    if (el) applyFrame(node, el, frames.get(id));
   }
 }
 const show = (node: HTMLElement, visible: boolean): void => {
@@ -92,12 +93,13 @@ export class Painter {
     const { duration, type } = slide.transition;
     const passed = state.transition === null || host.calm() ? 1 : Math.min(1, Math.max(0, (now - state.transition) / Math.max(1, duration)));
     const busy = passed < 1, morph = busy && type === 'morph' ? host.morph() : null;
-    const cover = host.cover();
+    const cover = host.cover(), shade = (color: string) => { if (cover && cover.style.backgroundColor !== color) cover.style.backgroundColor = color; };
     if (busy) moving = true;
     const old = busy && state.from ? controller.slideOf(state.from) : null, oldLayer = old ? host.layers.get(old.id) : undefined;
     for (const other of host.layers.values()) if (other !== layer && other !== oldLayer) show(other.root, false);
 
     if (morph) {
+      shade('');   // the slide before may have been left while it was still coming out of black
       const p = ease(slide.transition.easing, passed);
       show(layer.root, false);
       if (oldLayer) show(oldLayer.root, false);
@@ -111,24 +113,19 @@ export class Painter {
       return true;
     }
 
-    draw(layer, slide, framesAt(deck, slide, head));
+    draw(layer.nodes, slide, framesAt(deck, slide, head));
     show(layer.root, true);
-    if (!busy) {
-      applySideFrame(layer.side, undefined, deck.size);
-      if (cover && cover.style.backgroundColor) cover.style.backgroundColor = '';
-      return moving;
-    }
-    if (type === 'morph') { applySideFrame(layer.side, undefined, deck.size); return moving; }
-    const { from, to, cover: shade } = transitionFrame(slide.transition, passed, deck.size);
+    if (!busy || type === 'morph') { applySideFrame(layer.side, undefined, deck.size); shade(''); return moving; }
+    const { from, to, cover: dark } = transitionFrame(slide.transition, passed, deck.size);
     applySideFrame(layer.side, to, deck.size);
     if (oldLayer && old && state.from) {
       show(oldLayer.root, from !== null);
       if (from) {
-        draw(oldLayer, old, framesAt(deck, old, this.head(state.from, now)));
+        draw(oldLayer.nodes, old, framesAt(deck, old, this.head(state.from, now)));
         applySideFrame(oldLayer.side, from, deck.size);
       }
     }
-    if (cover && cover.style.backgroundColor !== (shade ?? '')) cover.style.backgroundColor = shade ?? '';
+    shade(dark ?? '');
     return moving;
   }
 

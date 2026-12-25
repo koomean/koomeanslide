@@ -48,6 +48,16 @@ describe('planMorph', () => {
     const items = planMorph(slide(rect('a', 'k'), rect('c', 'm')), new Map([['a', gone]]), slide(rect('b', 'k'), rect('d', 'm')), new Map([['d', gone]]));
     expect(items.map(i => `${i.how} ${i.el.id}`)).toEqual(['leave c', 'enter b']);
   });
+  it('leaves out what waits inside a group', () => {
+    const gone = { ...restFrame(), visible: false };
+    const inner = (id: string) => ({ ...makeGroup([rect(`${id}1`, 'x'), rect(`${id}2`, 'y')], 0, 0, 200, 100), id: `${id}-in`, morphKey: 'in' });
+    const group = (id: string) => ({ ...makeGroup([rect(`${id}0`, 'z'), inner(id)], 0, 0, 200, 100), id, morphKey: 'g' });
+    const ids = (el: SlideElement): string[] => [el.id, ...(el.type === 'group' ? el.children.flatMap(ids) : [])];
+    const plan = (frames: Map<string, typeof gone>) => planMorph(slide(group('a')), none, slide(group('b')), frames).flatMap(i => ids(i.el));
+    expect(plan(none)).toEqual(['b', 'b0', 'b-in', 'b1', 'b2']);
+    expect(plan(new Map([['b2', gone]]))).toEqual(['b', 'b0', 'b-in', 'b1']);
+    expect(plan(new Map([['b-in', gone]]))).toEqual(['b', 'b0']);
+  });
   it('keeps leaving elements above what they lay on', () => {
     const items = planMorph(slide(rect('a', 'floor'), rect('x', 'gone'), rect('c', 'top')), none, slide(rect('b', 'floor'), rect('d', 'top')), none);
     expect(items.map(i => i.el.id)).toEqual(['b', 'x', 'd']);
