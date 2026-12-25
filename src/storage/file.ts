@@ -2,11 +2,12 @@ import { uid } from '../model/factory';
 import type { AssetMeta, Deck, Id } from '../model/types';
 import { DeckError, usedAssets, validateDeck, visitImageRefs } from '../model/validate';
 import { putAssetBlobs } from './assets';
-import { sha256Hex, type Bytes } from './bytes';
+import { readBytes, sha256Hex, type Bytes } from './bytes';
 import { saveDeck } from './db';
 import { AssetError } from './errors';
 import { readFont } from './fontfile';
-import { sniffImage, toJpegThumb } from './images';
+import { prepareImage, sniffImage, toJpegThumb } from './images';
+import { withoutPrivateData } from './metadata';
 import { rasterSize } from './raster';
 import { decodeSvg, sanitizeSvg } from './svg';
 import { writeZip, ZIP_LIMITS, ZipReader, type ZipInput } from './zip';
@@ -27,21 +28,24 @@ const encode = (value: unknown): Bytes => new TextEncoder().encode(JSON.stringif
 export type GetBlob = (id: Id) => Promise<Blob | undefined> | Blob | undefined;
 
 /**
- * Writes a .kslide file with the assets the deck uses. The deck is validated first, so a file that was written can always
+ * Writes a .kslide file with the assets the deck uses. Pictures lose their private data on the way. The deck is validated first, so a file that was written can always
  * be opened again; DeckError tells what is over a limit. `onMissing` hears about assets whose bytes are gone.
  */
 export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMissing?: (id: Id) => void): Promise<Blob> {
-  const clean = validateDeck(deck), assets: Record<Id, AssetMeta> = {}, files: ZipInput[] = [];
+  const clean = validateDeck(deck), assets: Record<Id, AssetMeta> = {}, files: ZipInput[] = [], renamed = new Map<Id, Id>();
   let total = 0;
-  for (const id of usedAssets(clean)) {
-    const blob = await getBlob(id);
-    const meta = blob && (clean.assets[id] ?? (await describe(id, blob)));
-    if (!meta) { onMissing?.(id); continue; }
+  for (const used of usedAssets(clean)) {
+    const found = await getBlob(used), known = found && (clean.assets[used] ?? (await describe(used, found)));
+    if (!known) { onMissing?.(used); continue; }
+    const { meta, blob } = known.kind === 'image' ? await cleanAsset(known, found) : { meta: known, blob: found }, { id } = meta;
+    if (id !== used) renamed.set(used, id);
+    if (assets[id]) continue;
     if (blob.size > ZIP_LIMITS.entry) throw new DeckError('too-large', meta.name);
     total += blob.size;
     assets[id] = meta;
     files.push({ name: `assets/${id}.${EXTENSIONS[meta.mime]}`, data: blob });
   }
+  if (renamed.size) rename(clean, renamed);
   const json = encode({ ...clean, assets });
   if (json.length > ZIP_LIMITS.entry || total + json.length > ZIP_LIMITS.total) throw new DeckError('too-large', 'file');
   const cover = thumb && (await toJpegThumb(thumb));
@@ -53,6 +57,18 @@ export async function packDeck(deck: Deck, getBlob: GetBlob, thumb?: Blob, onMis
     ...(cover ? [{ name: 'thumb.jpg', data: cover }] : []),
     ...files,
   ], DECK_MIME);
+}
+
+const rename = (deck: Deck, ids: Map<Id, Id>): void => visitImageRefs(deck, holder => { holder.assetId = ids.get(holder.assetId) ?? holder.assetId; });
+
+/** Pictures that were stored by an older version, or that came with someone else's file, may still say where they were taken. */
+async function cleanAsset(meta: AssetMeta, blob: Blob): Promise<{ meta: AssetMeta; blob: Blob }> {
+  const bytes = await readBytes(blob), mime = sniffImage(bytes);
+  if (!mime || mime === 'image/svg+xml') return { meta, blob };
+  const clean = withoutPrivateData(bytes, mime) ?? (await prepareImage(blob).catch(() => null))?.bytes ?? bytes;
+  if (clean === bytes) return { meta, blob };
+  const type = sniffImage(clean)!;
+  return { meta: { ...meta, id: await sha256Hex(clean), mime: type, size: clean.length }, blob: new Blob([clean], { type }) };
 }
 
 /** Fills in for an asset that a slide shows but the deck does not list. */
@@ -118,7 +134,7 @@ export async function unpackDeck(data: Blob | ArrayBuffer): Promise<UnpackedDeck
     blobs.set(id, new Blob([found.bytes], { type: found.mime }));
   }
   deck.assets = assets;
-  if (renamed.size) visitImageRefs(deck, holder => { holder.assetId = renamed.get(holder.assetId) ?? holder.assetId; });
+  if (renamed.size) rename(deck, renamed);
 
   const cover = zip.has('thumb.jpg') ? await zip.read('thumb.jpg', MAX_THUMB).catch(() => undefined) : undefined;
   const size = cover && rasterSize(cover), thumb = cover && sniffImage(cover) === 'image/jpeg' && !(size && Math.max(size.w, size.h) > MAX_THUMB_SIDE) ? new Blob([cover], { type: 'image/jpeg' }) : undefined;

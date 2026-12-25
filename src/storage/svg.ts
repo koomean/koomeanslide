@@ -1,5 +1,6 @@
 import { plainCss } from './css';
 import { AssetError } from './errors';
+import { withoutPrivateData } from './metadata';
 import { tooComplex } from './svgCost';
 
 /* SVG pictures are only used as image sources, where browsers run no scripts and load nothing external. This removes the
@@ -46,6 +47,20 @@ function measure(root: Element): { w: number; h: number } {
   return ratio ? { w: Math.min(box[2], 1e5), h: Math.min(box[2], 1e5) / ratio } : { w: 300, h: 150 };
 }
 
+/** A photo that was put into the drawing keeps its private data there. Returns the address without it. */
+function cleanPhoto(value: string): string {
+  const m = /^\s*data:(image\/(?:png|jpe?g|gif|webp));base64,/i.exec(value);
+  if (!m) return value;
+  try {
+    const bytes = Uint8Array.from(atob(value.slice(m[0].length).replace(/\s+/g, '')), c => c.charCodeAt(0));
+    const clean = withoutPrivateData(bytes, m[1].toLowerCase().replace('jpg', 'jpeg'));
+    if (!clean || clean === bytes) return value;
+    let text = '';
+    for (let at = 0; at < clean.length; at += 0x6000) text += btoa(String.fromCharCode(...clean.subarray(at, at + 0x6000)));
+    return m[0].trim() + text;
+  } catch { return value; }
+}
+
 function cleanElement(el: Element): boolean {
   let changed = false;
   for (const attr of [...el.attributes]) {
@@ -54,7 +69,9 @@ function cleanElement(el: Element): boolean {
       || ((name === 'href' || name === 'src') && !localRef(value))
       || (name === 'base' && attr.namespaceURI !== null)
       || (/url|\\|import|expression|javascript/i.test(value) && name !== 'href' && unsafeCss(value));
-    if (bad) { el.removeAttributeNode(attr); changed = true; }
+    if (bad) { el.removeAttributeNode(attr); changed = true; continue; }
+    const kept = name === 'href' ? cleanPhoto(value) : value;
+    if (kept !== value) { attr.value = kept; changed = true; }
   }
   return changed;
 }

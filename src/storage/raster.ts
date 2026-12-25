@@ -4,16 +4,22 @@ const latin = (bytes: Uint8Array, from: number, to: number): string => String.fr
 
 export interface JpegPart { marker: number; from: number; to: number }
 
-/** The parts of a JPEG in front of its first scan, each from its 0xff to the end of its data. */
+/** The parts of a JPEG up to its end mark, each from its 0xff to the end of its data. A scan (0xda) includes the picture data after it. Stops early at anything else. */
 export function* jpegParts(bytes: Uint8Array): Generator<JpegPart> {
-  for (let at = 2; at + 4 <= bytes.length;) {
+  for (let at = 2; at + 2 <= bytes.length;) {
     if (bytes[at] !== 0xff) return;
     const marker = bytes[at + 1];
     if (marker === 0xff) { at++; continue; }   // padding
-    if (marker === 0xda || marker === 0xd9) return;
-    const alone = marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7), to = alone ? at + 2 : at + 2 + ((bytes[at + 2] << 8) | bytes[at + 3]);
-    if (to > bytes.length || (!alone && to < at + 4)) return;
+    const alone = marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9);
+    let to = alone ? at + 2 : at + 2 + ((bytes[at + 2] << 8) | bytes[at + 3]);
+    if (to > bytes.length || (!alone && !(to >= at + 4))) return;
+    if (marker === 0xda) {
+      // Inside the data 0xff is followed by 0, by a restart mark or by more padding.
+      for (to = bytes.indexOf(0xff, to); to >= 0; to = bytes.indexOf(0xff, to + 1)) { const next = bytes[to + 1]; if (next && next !== 0xff && !(next >= 0xd0 && next <= 0xd7)) break; }
+      if (to < 0) to = bytes.length;
+    }
     yield { marker, from: at, to };
+    if (marker === 0xd9) return;
     at = to;
   }
 }

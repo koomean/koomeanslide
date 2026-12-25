@@ -1,12 +1,16 @@
 import { IMAGE_MIMES } from '../model/validate';
 import { readBytes, type Bytes } from './bytes';
 import { AssetError } from './errors';
+import { withoutPrivateData } from './metadata';
+import { rasterSize } from './raster';
 import { decodeSvg, sanitizeSvg } from './svg';
 
 export const MAX_SIDE = 4096;
 /** Matches the per-entry limit of a .kslide file, with room to spare. */
 export const MAX_ASSET_BYTES = 50 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
+/** Decoding takes four bytes for each, so this is a gigabyte. The largest phone photos have 200 million. */
+const MAX_SOURCE_PIXELS = 268_000_000;
 
 const latin = (bytes: Uint8Array, from: number, to: number): string => String.fromCharCode(...bytes.subarray(from, to));
 const starts = (bytes: Uint8Array, ...sig: number[]): boolean => sig.every((b, i) => bytes[i] === b);
@@ -61,7 +65,7 @@ async function redraw(bitmap: ImageBitmap, maxSide: number, type: string, qualit
 
 export interface PreparedImage { blob: Blob; bytes: Bytes; mime: string; w: number; h: number }
 
-/** Checks, measures and, only where needed, converts or shrinks a picture. */
+/** Checks, measures and, only where needed, converts or shrinks a picture. Place, time and other private data of photos are removed. */
 export async function prepareImage(file: Blob): Promise<PreparedImage> {
   if (file.size > MAX_SOURCE_BYTES) throw new AssetError('too-large');
   const bytes = await readBytes(file), found = sniffImage(bytes);
@@ -74,17 +78,20 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
   }
 
   const stored = (IMAGE_MIMES as readonly string[]).includes(found);
+  const size = rasterSize(bytes), clean = withoutPrivateData(bytes, found);
+  if (size && size.w * size.h > MAX_SOURCE_PIXELS) throw new AssetError('too-large');
   let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(new Blob([bytes], { type: found })); } catch (cause) { throw new AssetError(stored ? 'damaged' : 'unsupported-type', { cause }); }
+  try { bitmap = await createImageBitmap(new Blob([clean ?? bytes], { type: found })); } catch (cause) { throw new AssetError(stored ? 'damaged' : 'unsupported-type', { cause }); }
   try {
     const { width: w, height: h } = bitmap, large = Math.max(w, h) > MAX_SIDE;
-    if (stored && (!large || found === 'image/gif')) {
-      if (bytes.length > MAX_ASSET_BYTES) throw new AssetError('too-large');
-      return { blob: new Blob([bytes], { type: found }), bytes, mime: found, w, h };
+    if (stored && clean && (!large || found === 'image/gif')) {
+      if (clean.length > MAX_ASSET_BYTES) throw new AssetError('too-large');
+      return { blob: new Blob([clean], { type: found }), bytes: clean, mime: found, w, h };
     }
     // Photo formats become JPEG. The others may be transparent; browsers that cannot write WebP answer with PNG.
     const target = ['image/jpeg', 'image/heic', 'image/bmp', 'image/tiff'].includes(found) ? 'image/jpeg' : 'image/webp';
-    const drawn = await redraw(bitmap, MAX_SIDE, target, 0.92), out = await readBytes(drawn.blob), mime = sniffImage(out);
+    const drawn = await redraw(bitmap, MAX_SIDE, target, 0.92), raw = await readBytes(drawn.blob), mime = sniffImage(raw);
+    const out = (mime ? withoutPrivateData(raw, mime) : null) ?? raw;   // Safari writes a few notes of its own
     if (!mime || out.length > MAX_ASSET_BYTES) throw new AssetError('too-large');
     return { blob: new Blob([out], { type: mime }), bytes: out, mime, w: drawn.w, h: drawn.h };
   } finally { bitmap.close(); }
