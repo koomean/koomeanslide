@@ -65,7 +65,7 @@ function Clock({ slide }: { slide: Slide }) {
 export function RecordButton() {
   const on = useAnimUi(s => s.recording);
   return (
-    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-pressed={on} title={t('Moving an element on the slide sets keyframes at the playhead', 'ขยับวัตถุบนสไลด์แล้วจะตั้งคีย์เฟรมที่หัวอ่าน')} onClick={recordNow}>
+    <Button size="s" variant={on ? 'danger' : 'secondary'} className="an-record" aria-pressed={on} title={t('Move elements on the slide: they get there at the playhead', 'ขยับวัตถุบนสไลด์ แล้ววัตถุจะไปถึงตรงนั้นตอนที่หัวอ่านอยู่')} onClick={recordNow}>
       <Circle size={12} fill="currentColor" aria-hidden />{on ? t('Recording', 'กำลังบันทึก') : t('Record', 'บันทึก')}
     </Button>
   );

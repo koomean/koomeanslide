@@ -112,7 +112,7 @@ export function Gallery({ replace, onClose }: { replace?: Id[]; onClose(): void 
             <div className="an-tiles">{g.choices.map(c => <Tile key={`${c.cls}:${c.key}`} choice={c} picked={last === `${c.cls}:${c.key}`} onPick={() => choose(c)} />)}</div>
             {g.cls === 'keyframes' && !search && (
               <div className="an-note">
-                <p>{t('Or show it by hand: park the playhead on the time line, then move the element on the slide. Every change becomes a keyframe.', 'หรือทำให้ดูเลย: เลื่อนหัวอ่านบนไทม์ไลน์ไปยังเวลาที่ต้องการ แล้วขยับวัตถุบนสไลด์ ทุกการเปลี่ยนแปลงจะกลายเป็นคีย์เฟรม')}</p>
+                <p>{t('Or show it by hand: move the element on the slide and it travels there within 1 second. For the next stop, park the playhead later on the time line and move it again.', 'หรือทำให้ดูเลย: ขยับวัตถุบนสไลด์ แล้ววัตถุจะเคลื่อนไปตรงนั้นภายใน 1 วินาที ถ้าอยากให้ไปต่อ เลื่อนหัวอ่านบนไทม์ไลน์ไปข้างหน้าแล้วขยับอีกครั้ง')}</p>
                 <Button size="s" onClick={() => { setPanel({ bottom: 'timeline' }); startRecording(); onClose(); }}>{t('Record movement', 'บันทึกการเคลื่อนไหว')}</Button>
               </div>
             )}
