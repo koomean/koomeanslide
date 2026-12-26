@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ClipboardPaste, Copy, ExternalLink, FileDown, FolderOpen, ImageOff, MessageSquareReply, Pencil, Play, RotateCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardPaste, Copy, FileDown, FolderOpen, ImageOff, MessageSquareReply, Pencil, Play, RotateCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { navigate } from 'wouter/use-browser-location';
@@ -17,17 +17,21 @@ import { beginDrawing, gotStuck } from '../storage/drawing';
 import { Button, getLang, Segmented, Spinner, t, toast, useCoarse } from '../ui';
 import { fixMessage } from './issues';
 import { deckFromAnswer, goesOn, hasSlides, type AiResult, type Photo, type PhotoPlace } from './index';
+import { Chats, Choices, Step, useCopied, type Choice } from './parts';
 import { PhotoPicker, Thumb } from './PhotoPicker';
 import { promptFor, type Pictures } from './prompt';
+import { SkillSteps, type Ai } from './SkillSteps';
 import { StylePicker } from './StylePicker';
 import '../home/home.css';
 import './ai.css';
 
-const CHATS: [name: string, url: string][] = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/new'], ['Gemini', 'https://gemini.google.com/app'], ['Copilot', 'https://copilot.microsoft.com/']];
 const COUNTS = ['0', '5', '10', '15', '20'] as const;
 type Lang = 'th' | 'en';
+/** copy: the page writes a message for the AI. skill: the AI has learned this app and only needs a topic. */
+type Way = 'copy' | 'skill';
 
 interface Kept {
+  way: Way; ai: Ai;
   topic: string; audience: string; count: (typeof COUNTS)[number]; lang: Lang; style: string; pictures: Pictures; answer: string;
   /** the photos somebody chose, by the key of their place */
   picked: Record<string, Photo | null>;
@@ -36,7 +40,7 @@ interface Kept {
   /** left for a show or the editor, so coming back leads to the slides again */
   away?: boolean;
 }
-const STORE = 'ks-make-with-ai', FRESH: Omit<Kept, 'lang'> = { topic: '', audience: '', count: '10', style: '', pictures: 'both', answer: '', picked: {} };
+const STORE = 'ks-make-with-ai', FRESH: Omit<Kept, 'lang'> = { way: 'copy', ai: 'Claude', topic: '', audience: '', count: '10', style: '', pictures: 'both', answer: '', picked: {} };
 /** What was typed is still there after a trip to the editor, a show or a reload of the tab. */
 function remembered(): Kept {
   const fresh: Kept = { ...FRESH, lang: getLang() };
@@ -89,21 +93,23 @@ export default function AiPage() {
           <h1>{t('Make slides with any AI', 'ให้ AI เจ้าไหนก็ได้ทำสไลด์ให้')}</h1>
           <p>{t('The AI writes the content. This site turns it into designed, animated slides that you can edit and present.', 'AI เขียนเนื้อหา ส่วนเว็บนี้จัดหน้า ใส่สี กราฟ และแอนิเมชันให้ แล้วแก้ต่อหรือนำเสนอได้เลย')}</p>
         </div>
-        <Ask kept={kept} set={set} />
-        <Hand kept={kept} />
+        <h2 id="ai-way" className="ai-quiet">{t('How the AI learns what to do', 'วิธีบอก AI')}</h2>
+        <Choices name="ai-way" labelledby="ai-way" value={kept.way} options={wayChoices()} onChange={way => set({ way, deck: undefined })} />
+        {kept.way === 'skill' ? <SkillSteps ai={kept.ai} onAi={ai => set({ ai })} /> : <><Ask kept={kept} set={set} /><Hand kept={kept} /></>}
         <Bring kept={kept} set={set} arrive={arrive} onAnswer={setAnswer} onBring={bring} onFile={take} />
       </main>
     </div>
   );
 }
 
-function Step({ n, id, title, children }: { n: number; id: string; title: string; children: React.ReactNode }) {
-  return <section className="ai-step" id={id} aria-labelledby={`${id}-t`}><h2 id={`${id}-t`}><span aria-hidden>{n}</span>{title}</h2><div>{children}</div></section>;
-}
+const wayChoices = (): Choice<Way>[] => [
+  { value: 'copy', label: t('Copy instructions', 'คัดลอกคำสั่ง'), hint: t('For any AI, free ones too. Choose the topic, pictures and style here, then paste into a chat', 'ใช้ได้กับ AI ทุกเจ้า ตัวฟรีก็ได้ เลือกหัวข้อ ภาพ และสไตล์ตรงนี้ แล้วเอาไปวางในแชต') },
+  { value: 'skill', label: t('Use the skill', 'ใช้ skill'), hint: t('For large AIs. Give it the file once. It then knows all this site can do, and you only type a topic', 'สำหรับ AI ตัวใหญ่ ใส่ไฟล์ครั้งเดียว AI จะรู้ทุกอย่างที่เว็บนี้ทำได้ จากนั้นพิมพ์แค่หัวข้อ') },
+];
 
 /* ------------------------------------------------------ 1: what it is about */
 
-const pictureChoices = (): { value: Pictures; label: string; hint: string }[] => [
+const pictureChoices = (): Choice<Pictures>[] => [
   { value: 'both', label: t('Photos and drawings', 'รูปถ่ายและภาพวาด'), hint: t('Photos of real things, and drawings of what a photo cannot show', 'รูปถ่ายของจริง และภาพวาดอธิบายสิ่งที่รูปถ่ายบอกไม่ได้') },
   { value: 'photos', label: t('Photos only', 'รูปถ่ายอย่างเดียว'), hint: t('The AI names what to show, and this site finds free photos', 'AI บอกว่าอยากได้รูปอะไร แล้วเว็บนี้หารูปฟรีมาใส่') },
   { value: 'drawings', label: t('Drawings only', 'ภาพวาดอย่างเดียว'), hint: t('Drawn by the AI. Larger AIs draw better', 'AI วาดเอง AI ตัวใหญ่จะวาดได้สวยกว่า') },
@@ -124,11 +130,7 @@ function Ask({ kept, set }: { kept: Kept; set(over: Partial<Kept>): void }) {
           <Segmented label={t('Language of the slides', 'ภาษาในสไลด์')} value={kept.lang} onChange={lang => set({ lang })} options={[{ value: 'th', label: 'ไทย' }, { value: 'en', label: 'English' }]} /></div>
       </div>
       <h3 id="ai-pictures">{t('Pictures', 'ภาพประกอบ')}</h3>
-      <div className="ai-choices" role="radiogroup" aria-labelledby="ai-pictures">
-        {pictureChoices().map(({ value, label, hint }) => (
-          <label key={value} className="ai-choice"><input type="radio" name="ai-pictures" checked={kept.pictures === value} onChange={() => set({ pictures: value, deck: undefined })} /><span><strong>{label}</strong>{hint}</span></label>
-        ))}
-      </div>
+      <Choices name="ai-pictures" labelledby="ai-pictures" value={kept.pictures} options={pictureChoices()} onChange={pictures => set({ pictures, deck: undefined })} />
       <h3>{t('Style', 'สไตล์')}</h3>
       <StylePicker value={kept.style} onChange={style => set({ style, deck: undefined })} />
     </Step>
@@ -136,22 +138,6 @@ function Ask({ kept, set }: { kept: Kept; set(over: Partial<Kept>): void }) {
 }
 
 /* --------------------------------------------------- 2: over to the assistant */
-
-function useCopied(): [boolean, (text: string) => Promise<boolean>] {
-  const [copied, setCopied] = useState(false), timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = useCallback(async (text: string) => {
-    try { await navigator.clipboard.writeText(text); } catch {
-      toast(t('The browser did not allow copying. Select the text instead.', 'เบราว์เซอร์ไม่อนุญาตให้คัดลอก เลือกข้อความเองแทน'), { tone: 'error' });
-      return false;
-    }
-    setCopied(true);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 2500);
-    return true;
-  }, []);
-  return [copied, copy];
-}
 
 function Hand({ kept }: { kept: Kept }) {
   const { topic, audience, count, lang, style, pictures } = kept, [copied, copy] = useCopied(), [shown, setShown] = useState(false), whole = useRef<HTMLTextAreaElement>(null);
@@ -163,9 +149,7 @@ function Hand({ kept }: { kept: Kept }) {
         <Button size="l" icon={FileDown} onClick={() => download(new Blob([prompt], { type: 'text/plain;charset=utf-8' }), 'koo-mean-slide-instructions.txt')}>{t('Save as a file', 'บันทึกเป็นไฟล์')}</Button>
       </div>
       <p>{t('Paste it into the chat of any AI and send it. Your own documents and pictures can go along with it.', 'วางในแชตของ AI เจ้าไหนก็ได้แล้วกดส่ง แนบเอกสารหรือรูปของตัวเองไปพร้อมกันได้')}</p>
-      <ul className="ai-chats" aria-label={t('Open an AI in a new tab', 'เปิด AI ในแท็บใหม่')}>
-        {CHATS.map(([name, url]) => <li key={name}><a className="ui-btn ui-btn-secondary ui-btn-m" href={url} target="_blank" rel="noopener noreferrer">{name}<ExternalLink size={14} strokeWidth={1.9} aria-hidden /></a></li>)}
-      </ul>
+      <Chats />
       <details className="ai-whole" open={shown} onToggle={e => setShown(e.currentTarget.open)}>
         <summary>{t('See the instructions', 'ดูคำสั่งทั้งหมด')}</summary>
         {shown && <textarea ref={whole} className="ui-text" readOnly rows={14} value={prompt} aria-label={t('The instructions', 'คำสั่ง')} />}
@@ -176,8 +160,10 @@ function Hand({ kept }: { kept: Kept }) {
 
 /* ------------------------------------------------------- 3: back with the file */
 
-function useReading({ answer, style, pictures, picked }: Kept): [Reading, again: () => void] {
-  const [reading, setReading] = useState<Reading>(() => ({ busy: false, stuck: gotStuck(READING) })), [round, setRound] = useState(0), before = useRef(''), photos = pictures === 'both' || pictures === 'photos';
+function useReading({ answer, way, style: chosen, pictures, picked }: Kept): [Reading, again: () => void] {
+  // With the skill, the person tells the AI about style and pictures in the chat.
+  const style = way === 'skill' ? '' : chosen, photos = way === 'skill' || pictures === 'both' || pictures === 'photos';
+  const [reading, setReading] = useState<Reading>(() => ({ busy: false, stuck: gotStuck(READING) })), [round, setRound] = useState(0), before = useRef('');
   useEffect(() => {
     if (!answer.trim()) { before.current = ''; setReading({ busy: false }); return; }
     // An answer that froze the page last time is not read again unless somebody asks for it.

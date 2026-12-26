@@ -43,6 +43,15 @@
 .ai-choice input:checked + span strong { color: var(--blue); }
 .ai-choice input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 3px; }
 
+.ai-title + .ai-quiet + .ai-choices { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 38px; }
+.ai-way { margin-top: 20px; }
+.ai-way + .ai-way { padding-top: 20px; border-top: 1px solid var(--line); }
+.ai-step .ai-way p { margin: 0 0 10px; }
+.ai-way ol { max-width: 66ch; margin: 14px 0 0; padding-inline-start: 22px; font-size: 14.5px; line-height: 1.75; }
+.ai-help { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--ink-2); font-size: 13px; }
+.ai-says { display: grid; justify-items: start; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.ai-says li { max-width: 100%; padding: 8px 14px; border-radius: 14px 14px 14px 4px; background: var(--mount); box-shadow: 0 0 0 1px var(--line); font-size: 14.5px; line-height: 1.5; }
+
 .ai-do { display: flex; flex-wrap: wrap; gap: 10px; }
 .ai-chats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ai-whole { margin-top: 16px; }
