@@ -110,6 +110,11 @@ describe.runIf(python)('its script', () => {
     expect(said).toMatch(/"Five" runs out/);
     expect(ok).toBe(true);
   });
+  it('tells formulas from prices', () => {
+    const say = (text: string) => run(deck({ layout: 'text', title: 'x', text, notes: 'n' }), '--check').said;
+    expect(say('From $7.50\nto $9')).not.toMatch(/LaTeX/);
+    expect(say('$\\frac{1}{2}$')).toMatch(/LaTeX/);
+  });
   it('runs on the oldest Python it promises, as far as its grammar goes', () => {
     expect(() => execFileSync('python3', ['-c', 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), feature_version=(3, 8))', script])).not.toThrow();
   });

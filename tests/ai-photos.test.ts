@@ -58,6 +58,12 @@ describe('words for the picture library', () => {
     expect((await findPhotos(words())).map(p => p.title)).toEqual(['good', 'tall', 'dim', 'plan']);
   });
 
+  it('bring what is named after the words before what only has them in its description', async () => {
+    const [a, b] = words().split(' ');
+    answers = () => [{ title: 'some-door', index: 1 }, { title: `${a}-of-stone`, index: 3 }, { title: `${b}s-with-${a}`, index: 4 }, { title: `${a}-${b}-fossil`, index: 2 }];
+    expect((await findPhotos(`${a} ${b}`)).map(p => p.title)).toEqual([`${b}s-with-${a}`, `${a}-of-stone`, 'some-door', `${a}-${b}-fossil`]);
+  });
+
   it('take nothing from elsewhere, nothing that is no picture and nothing unfit', async () => {
     answers = () => [{ title: 'other', index: 1, host: 'https://example.com/' }, { title: 'film', index: 2, mime: 'video/webm' }, { title: 'strip', index: 3, w: 9000, h: 900 }, { title: 'nude study', index: 4 }, { title: 'good', index: 5 }];
     const [photo, ...rest] = await findPhotos(words());

@@ -149,6 +149,14 @@ describe('decks made from an answer', () => {
     expect(issues.filter(i => i.code === 'split').map(i => i.slide)).toEqual([1, 2, 3]);
   });
 
+  it('keep a number with the word before it in Thai titles', () => {
+    for (const title of ['สงครามโลกครั้งที่ 1', 'สนธิสัญญาใดที่ใช้ยุติสงครามโลกครั้งที่ 1 อย่างเป็นทางการในยุโรปและทั่วทั้งโลก']) for (const layout of ['cover', 'section', 'text']) {
+      const words = said(make([{ layout, title, text: 'x' }]).deck.slides[0]);
+      expect(words).toContain('ครั้งที่\u00a01');
+      expect(words.replace(/\s/g, '')).toContain(title.replace(/\s/g, ''));
+    }
+  });
+
   it('say what is missing instead of failing', () => {
     const { deck, issues } = make([{ layout: 'chart', title: 'No numbers', chart: { type: 'pie' }, text: 'words' }, { layout: 'table', title: 'No rows', table: {} }, { layout: 'cards', title: 'c', items: items(2, { icon: 'no-such-thing-zzz' }) }, {}]);
     expect(deck.slides.length).toBeGreaterThanOrEqual(3);

@@ -175,6 +175,13 @@ def check_chart(chart, where):
     return None
 
 
+def words_in(value, key=''):
+    if isinstance(value, str):
+        return [] if key in ('svg', 'data', 'd') else [value]
+    inside = value.items() if isinstance(value, dict) else [(key, v) for v in value] if isinstance(value, list) else []
+    return [t for k, v in inside for t in words_in(v, k)]
+
+
 def check_slide(slide, n, icons, seen, count):
     title = str(slide.get('title') or slide.get('text') or '')[:40]
     where, layout = f'Slide {n}' + (f' ("{title}")' if title else ''), slide.get('layout')
@@ -212,7 +219,7 @@ def check_slide(slide, n, icons, seen, count):
         check_picture(picture, where, seen)
     check_icons(slide, where, icons)
     check_scene(slide, where, count)
-    if '\\frac' in json.dumps(slide) or re.search(r'\$[^$\n]*\\[a-z]+[^$\n]*\$', json.dumps(slide)):
+    if any(re.search(r'\\(?:frac|sqrt|times|cdot|text|sum|int|left|right|alpha|beta|pi|Delta|rightarrow|approx|le|ge)\b', t) for t in words_in(slide)):
         hint(where, 'LaTeX is shown as it is written. Use plain signs, such as x², √2, ½.')
     return None
 

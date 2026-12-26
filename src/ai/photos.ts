@@ -50,7 +50,9 @@ function photoOf({ index = 20, title = '', imageinfo: [i] = [] }: Raw, words: st
   const shape = (i.width ?? 1) / (i.height ?? 1), name = title.replace(/^File:/, '').replace(/\.\w{3,4}$/, '').replaceAll('_', ' '), told = `${name} ${plain(i.extmetadata?.ObjectName?.value)}`;
   if (shape > 3 || shape < 0.4 || (UNFIT.test(told) && !UNFIT.test(words))) return null;
   const about = `${told} ${plain(i.extmetadata?.Categories?.value)}`, flat = [...about.matchAll(FLAT)].some(([word]) => !words.toLowerCase().includes(word.toLowerCase().replace(/s$/, '')));
-  const rank = index + (flat ? 14 : 0) + (i.commonmetadata?.some(m => typeof m.name === 'string' && CAMERA.test(m.name)) ? 0 : 6) - (/quality|featured|valued/i.test(plain(i.extmetadata?.Assessments?.value)) ? 5 : 0) + (shape < 0.8 ? 2 : 0);
+  // What a picture shows is in its name. The other words the library looks through may only name the place or the day.
+  const said = told.toLowerCase(), asked = queriesFor(words)[0]?.toLowerCase().split(' ') ?? [], missing = asked.filter(w => !said.includes(w.length > 4 ? w.replace(/(?:es|s)$/, '') : w)).length / (asked.length || 1);
+  const rank = index + 6 * missing + (flat ? 14 : 0) + (i.commonmetadata?.some(m => typeof m.name === 'string' && CAMERA.test(m.name)) ? 0 : 6) - (/quality|featured|valued/i.test(plain(i.extmetadata?.Assessments?.value)) ? 5 : 0) + (shape < 0.8 ? 2 : 0);
   return { rank, photo: {
     title: short(name, 90), by: short(plain(i.extmetadata?.Artist?.value), 70), licence: short(plain(i.extmetadata?.LicenseShortName?.value), 40),
     page: i.descriptionurl, url: i.thumburl, small: i.thumburl.replace(/\/\d+px-(?=[^/]+$)/, '/330px-'),

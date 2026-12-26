@@ -36,6 +36,10 @@ export function bodyOf(words: string, { align, lh, v, gap, ...style }: Say, fixe
   return body;
 }
 
+/** A number stays with the word before it, as in "ครั้งที่ 1" or "ปี 2475". */
+const numbered = (words: string): string => words.replace(/ (?=\d{1,4}(?:\s|$))/g, '\u00a0');
+const phrasesOf = (words: string): string[] => words.split(/[ \t\n]+/).filter(Boolean);
+
 /** One slide being drawn: the kit of the templates, with text that looks for its own size. */
 export class Sheet extends Page {
   readonly colors: Theme;
@@ -76,11 +80,12 @@ export class Sheet extends Page {
    */
   phrased(words: string, w: number, type: Say): string {
     if (!/[\u0e00-\u0e7f]/.test(words) || words.includes('\n') || !/\S\s+\S/.test(words)) return words;
+    words = numbered(words);
     const line = this.height('กี่', w, type), natural = Math.round(this.height(words, w, type) / line);
     if (natural < 2 || natural > 5) return words;
     const pack = (room: number): string[] | null => {
       const out: string[] = [];
-      for (const phrase of words.split(/\s+/)) {
+      for (const phrase of phrasesOf(words)) {
         const last = out.length - 1, longer = last >= 0 ? `${out[last]} ${phrase}` : phrase;
         if (last >= 0 && this.width(longer, type) <= room) out[last] = longer; else if (this.width(phrase, type) <= room) out.push(phrase); else return null;
       }
@@ -92,7 +97,7 @@ export class Sheet extends Page {
   }
   /** A size a little below `size` at which no phrase of a Thai title is wider than the line, so none has to be broken inside. */
   whole(words: string, w: number, type: Say, size: number): number {
-    const phrases = /[\u0e00-\u0e7f]/.test(words) ? words.split(/\s+/).filter(Boolean) : [];
+    const phrases = /[\u0e00-\u0e7f]/.test(words) ? phrasesOf(numbered(words)) : [];
     if (phrases.length < 2) return size;
     const widest = Math.max(...phrases.map(p => this.width(p, { ...type, size })));
     return widest <= w ? size : widest * 0.72 <= w ? Math.floor((size * w) / widest) - 1 : size;
