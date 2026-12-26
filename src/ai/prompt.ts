@@ -18,6 +18,8 @@ export interface Wish {
 
 /** The first and the last words of the instructions, by which they are known when somebody pastes them as an answer. */
 export const BEGINS = 'Make a complete, beautiful slide presentation as a file for the app Koo Mean Slide.', ENDS = 'nothing left as a placeholder.';
+/** The same for the skill, whose files people may bring by mistake. */
+export const SKILL_BEGINS = '# Slides for Koo Mean Slide', SKILL_ENDS = 'This is the end of the instructions for slides.';
 
 const PICTURES: Record<Pictures, string> = {
   both: 'yes, on at least half of the slides, the cover included. Take photos for things people can see, and draw yourself what a photo cannot show',

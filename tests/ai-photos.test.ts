@@ -12,6 +12,7 @@ vi.mock('../src/storage/assets', () => ({
 const { findPhotos, paperIn, queriesFor } = await import('../src/ai/photos');
 const { deckFromAnswer, goesOn, NoSlides } = await import('../src/ai/index');
 const { promptFor } = await import('../src/ai/prompt');
+const { skillFiles, skillText } = await import('../src/ai/skill');
 
 const LIBRARY = 'https://commons.wikimedia.org/w/api.php', FILES = 'https://upload.wikimedia.org/wikipedia/commons/thumb/';
 interface Made { title: string; index: number; camera?: boolean; about?: string; w?: number; h?: number; mime?: string; host?: string }
@@ -167,6 +168,12 @@ describe('answers and instructions', () => {
     await expect(deckFromAnswer(prompt)).rejects.toMatchObject({ code: 'instructions' });
     await expect(deckFromAnswer('hello')).rejects.toBeInstanceOf(NoSlides);
     expect((await deckFromAnswer(`${prompt}\nHere it is:\n${deckText([{ layout: 'text', title: 'Mine', text: 'x' }])}`)).deck.slides.map(s => s.name)).toEqual(['Mine']);
+  });
+  it('are told apart from the skill too', async () => {
+    const [whole, page] = [skillText(), skillFiles()['SKILL.md']], mine = deckText([{ layout: 'text', title: 'Mine', text: 'x' }]);
+    await expect(deckFromAnswer(whole)).rejects.toMatchObject({ code: 'instructions' });
+    await expect(deckFromAnswer(page)).rejects.toMatchObject({ code: 'instructions' });
+    expect((await deckFromAnswer(`${whole}\n${mine}`)).deck.slides.map(s => s.name)).toEqual(['Mine']);
   });
   it('carry the choice of pictures', () => {
     const ask = (pictures: 'both' | 'photos' | 'drawings' | 'none') => /^- Pictures: .*$/m.exec(promptFor({ topic: 'x', audience: '', count: 5, language: 'English', style: '', pictures }))![0];

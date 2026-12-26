@@ -7,7 +7,7 @@ import { buildAiDeck, pictureKey } from './build';
 import { loadIcons } from './icons';
 import { MAX_AI_TEXT, readLoose } from './loose';
 import { findPhotos, looksDrawn, takePhoto, type Photo } from './photos';
-import { BEGINS, ENDS } from './prompt';
+import { BEGINS, ENDS, SKILL_BEGINS, SKILL_ENDS } from './prompt';
 import { allElements, DEEPEST, partsOf, pictureIn, readAnswer, type AiDeck, type Issue, type Picture, type Raw } from './read';
 import { styleOf } from './styles';
 
@@ -41,10 +41,13 @@ function native(text: string): Deck | null {
   return validateDeck({ ...own, id: undefined, assets: {} });
 }
 
-/** Whoever copies a whole chat copies the instructions too, and there is an example in them. */
+/** Whoever copies a whole chat copies the instructions too, and there are examples in them. */
 function withoutInstructions(text: string): string {
-  const from = text.indexOf(BEGINS), to = from < 0 ? -1 : text.indexOf(ENDS, from);
-  return from < 0 ? text : text.slice(0, from) + (to < 0 ? '' : text.slice(to + ENDS.length));
+  for (const [begins, ends] of [[BEGINS, ENDS], [SKILL_BEGINS, SKILL_ENDS]]) {
+    const from = text.indexOf(begins), to = from < 0 ? -1 : text.indexOf(ends, from);
+    if (from >= 0) text = text.slice(0, from) + (to < 0 ? '' : text.slice(to + ends.length));
+  }
+  return text;
 }
 
 /* --------------------------------------------------------------- pictures */

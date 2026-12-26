@@ -10,7 +10,9 @@ A slide maker that runs in the browser: as easy to start with as Canva, with the
 
 **Make slides.** Shapes, straight and curved lines, pictures, freehand drawing and a pen for Bézier curves. Combine shapes and pictures by union, subtract, intersect and fragment. Text can bend along a curve and take an outline, shadow, glow, neon, glass or 3D look. Start from a built-in template, or save your own slides as one.
 
-**Let any AI write them.** Press *Make with AI*, say what the slides are about and copy the message into ChatGPT, Claude, Gemini or any other assistant. It answers with a `.kslide` file, or with text to paste. The app turns that into finished slides with layouts, charts, drawings and motion, ready to present or to edit.
+**Let any AI write them.** Press *Make with AI*, say what the slides are about, choose whether they get photos, drawings, both or neither, and copy the message into ChatGPT, Claude, Gemini or any other assistant. It answers with a `.kslide` file, or with text to paste. The app turns that into finished slides with layouts, charts, pictures and motion, ready to present or to edit. It finds the photos itself, names their makers on a last slide, and lets you swap any of them.
+
+**Teach your AI this app.** Assistants that take skills or documents can learn all of it once, from the skill on the same page. After that you only type a topic.
 
 **Animate them.** 77 effects and 17 slide changes, including morph. Effects can overlap, wait for each other, start on a click or on a click on a certain element, and loop until the next click or until the slide ends. Draw your own motion paths, set keyframes on a timeline, or press Record and move things by hand. The *Austerlitz 1805* template shows what is possible.
 
@@ -20,11 +22,12 @@ A slide maker that runs in the browser: as easy to start with as Canva, with the
 
 **Share a link.** Anyone with the link can watch in a browser, without an account.
 
-Decks are stored in your browser and work offline. Nothing is uploaded until you share.
+Decks are stored in your browser and work offline. Nothing is uploaded until you share. The one thing that leaves your computer before that is a few search words, when slides from an AI ask for photos: they go to [Wikimedia Commons](https://commons.wikimedia.org), which the photos come from.
 
 ## Good to know
 
 - Files from PowerPoint and PDF come in as close as possible, not identically. Tables and common charts are redrawn as shapes you can edit. Rare charts and some old picture formats become a placeholder. The app tells you what it had to simplify.
+- Check what an AI wrote before you show it, facts and photos alike. Photos are found by a few words, so one may not show quite what the slide means.
 - Presenter view can place its windows on the right screens by itself in Chrome and Edge. In other browsers, drag the slide window to the second screen.
 - Safari on iPhone does not let web pages fill the whole screen. Adding the app to the Home Screen gives slides more room.
 - Creating links needs a sign-in, which is limited to people the owner has let in. To let others share on your own copy, host it yourself as described below.
@@ -84,7 +87,7 @@ A `.kslide` file normally holds a whole deck with its pictures and fonts. It can
 }
 ```
 
-[src/ai/guide.md](src/ai/guide.md) describes all of it. It is also what assistants get to read.
+[src/ai/guide.md](src/ai/guide.md) describes the most useful part of it, and is also what assistants get to read when you copy the message. [skills/koo-mean-slide](skills/koo-mean-slide) goes further, with scenes, clicks, keyframes and the name of every effect and shape, and has a script that checks a file. The build packs it as `koo-mean-slide-skill.zip` and as the single file `koo-mean-slide-skill.md`.
 
 ## License
 

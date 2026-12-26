@@ -181,7 +181,7 @@ function useReading({ answer, way, style: chosen, pictures, picked }: Kept): [Re
         const code = (error as { code?: unknown }).code;
         setReading({ busy: false, problem: code === 'empty'
           ? { title: t('There are no slides in this text', 'ไม่พบสไลด์ในข้อความนี้'), body: t('Copy the whole answer, including the block of code, and paste it again. If the AI only talked about the slides, tell it: “Send the complete JSON file.”', 'คัดลอกคำตอบทั้งหมดรวมถึงกล่องโค้ดแล้ววางอีกครั้ง ถ้า AI แค่อธิบายแต่ไม่ได้ส่งไฟล์มา ให้บอกว่า “ส่งไฟล์ JSON ฉบับเต็มมาเลย”') }
-          : code === 'instructions' ? { title: t('These are the instructions, not the answer', 'นี่คือคำสั่งสำหรับ AI ยังไม่ใช่คำตอบ'), body: t('Paste them into the chat of an AI first. Then copy what it answers and bring that here.', 'เอาไปวางในแชตของ AI ก่อน แล้วคัดลอกคำตอบที่ได้กลับมาวางตรงนี้') }
+          : code === 'instructions' ? { title: t('These are the instructions, not the answer', 'นี่คือคำสั่งสำหรับ AI ยังไม่ใช่คำตอบ'), body: t('Give them to an AI first. Then bring what it answers here.', 'เอาไปให้ AI ก่อน แล้วนำคำตอบที่ได้กลับมาใส่ตรงนี้') }
           : problemOf(error, t('the answer', 'คำตอบ')) });
       }).finally(() => finished?.());
     }, same ? 0 : 250);

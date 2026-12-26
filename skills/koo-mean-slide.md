@@ -644,3 +644,5 @@ One that starts with `PK` was saved in the app. It is a ZIP file:
 - `assets/<sha-256 of the file>.<type>`, the pictures and fonts
 
 To change words in it, open `deck.json` with code. `slides[].elements[]` are the things on a slide, groups have `children`, and words are in `text.paragraphs[].runs[].text`. `slides[].notes` holds the notes. Change only these values, keep every id, leave the files in `assets` alone, and write a new ZIP with the same names in it. For anything larger, such as new slides, read the words and make a new deck in the text form, and tell the user that its design will be a new one.
+
+This is the end of the instructions for slides.

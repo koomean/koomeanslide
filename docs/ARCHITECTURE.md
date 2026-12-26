@@ -30,7 +30,8 @@ src/ui/         buttons, fields, dialogs, colour picker, i18n
 src/editor/     canvas, tools, inspector, timeline panel
 src/player/     playback, presenter console, shared-link viewer
 src/home/       home screen, built-in templates
-src/ai/         slides from the answer of any AI assistant: the message for it, the reader, styles and layouts
+src/ai/         slides from the answer of any AI assistant: the message for it, the reader, styles, layouts and photos
+src/ai/skill/   the source of skills/koo-mean-slide, which teaches assistants the whole app; not part of the app itself
 worker/         Cloudflare Worker: share API, session, static assets
 ```
 
@@ -275,11 +276,14 @@ Pages: `/`, `/edit/:id`, `/play/:id`, `/console/:id`, `/s/:shareId`.
 
 ## Slides from an AI assistant
 
-An assistant writes content and layout names as JSON, never positions, so any of them can do it and the result still looks designed. The way through `src/ai`: `loose.ts` reads JSON with the mistakes chats make (curly quotes, comments, missing commas, cut off in the middle, several parts), `read.ts` turns other names for the same things into one form, `build.ts` moves what a layout cannot hold to a slide of its own, `layouts.ts` with `chart.ts`, `diagram.ts` and `free.ts` draws, and `styles.ts` holds the ten looks.
+An assistant writes content and layout names as JSON, never positions, so any of them can do it and the result still looks designed. The way through `src/ai`: `loose.ts` reads JSON with the mistakes chats make (curly quotes, comments, missing commas, cut off in the middle, several parts), `read.ts` turns other names for the same things into one form, `build.ts` moves what a layout cannot hold to a slide of its own, `layouts.ts` with `chart.ts`, `diagram.ts` and `free.ts` draws, `extras.ts` adds looks, effects, clicks and keyframes to what an assistant places itself, `colors.ts` reads colours, and `styles.ts` holds the ten looks.
 
 - Nothing that was written may get lost. What does not fit is divided, what is unknown is reported as an `Issue`.
-- Text sizes come from measuring (`Sheet.fit`), so fonts are loaded before the deck is built.
-- `guide.md` is the contract. A new layout, style or field is added there, in `read.ts` and in `tests/ai.test.ts`, which builds every layout in every style.
+- Text sizes come from measuring (`Sheet.fit`), so fonts are loaded before the deck is built. A slide is drawn with letters of 17 px or more, and divided when its words do not fit (`divide` and `cut` in `build.ts`).
+- Pictures are SVG drawings, `data:` addresses or words to search for. `photos.ts` looks those words up in Wikimedia Commons, `credits.ts` names the makers on a last slide, and `PhotoPicker.tsx` lets people swap one. Addresses on the web are never loaded. Everything that looks for pictures in groups goes through `allElements` or `partsOf` in `read.ts`, so a picture nobody wants is never searched for.
+- Search for photos from a page only. Wikimedia turns requests from scripts away after a few.
+- `guide.md` is the contract. A new layout, style or field is added there, in `read.ts` and in `tests/ai.test.ts`, which builds every layout in every style. It stays short, because free assistants read all of it each time. What only large ones need goes into `skill/`.
+- `npm run skill` fills `skill/*.md` with the names of effects, shapes and fonts and writes `skills/koo-mean-slide`. `tests/ai-skill.test.ts` fails when that was forgotten, builds every example in it, and tries `finish.py`, the script an assistant checks its file with. `vite.config.ts` packs the folder for the site.
 - `icons.json` is made from lucide-react by `npm run icons`.
 
 ## Interface modules
@@ -323,7 +327,7 @@ home/open.ts:   openFile(file: File): Promise<Id | null>     // .kslide, .pptx, 
 
 // ai (prefix ai-)
 AiPage (default export)                      // the three steps at /ai
-ai/index.ts:  deckFromAnswer(text: string): Promise<{ deck: Deck; issues: Issue[] }>   // throws NoSlides or DeckError. Also reads text .kslide files
+ai/index.ts:  deckFromAnswer(text: string, options?: AiOptions): Promise<AiResult>   // the deck, issues, and the places of photos; throws NoSlides or DeckError. Also reads text .kslide files
 ai/prompt.ts: promptFor(wish: Wish): string  // guide.md with the names of layouts, styles, shapes and effects filled in
 
 // player (prefix pl-)

@@ -6,7 +6,7 @@ import { FONTS } from '../../fonts';
 import { LIMITS } from '../../model/validate';
 import { SHAPES } from '../../render/shapes';
 import icons from '../icons.json';
-import { guideText } from '../prompt';
+import { guideText, SKILL_ENDS } from '../prompt';
 import app from './app.md?raw';
 import finish from './finish.py?raw';
 import names from './names.md?raw';
@@ -65,6 +65,6 @@ export function skillText(): string {
   const [, page] = /^---\n[\s\S]*?\n---\n+([\s\S]*)$/.exec(filled(skill, true))!;
   return [
     'These are instructions for you, the assistant. Follow them whenever the user wants slides. The user names a topic, and you answer with the finished file.',
-    page.trim(), ...[scenes, names, app].map(t => filled(t, true).trim()),
+    page.trim(), ...[scenes, names, app].map(t => filled(t, true).trim()), SKILL_ENDS,
   ].join('\n\n').concat('\n');
 }
