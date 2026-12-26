@@ -57,28 +57,35 @@ const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s
 
 const VALUES = ['to', 'from', 'by', 'values'];
 
-const USE = /var\s*\(/gi, COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
+const COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
+/** Everything that puts in what stands somewhere else. */
+const PUT_IN = /(?:\b(?:var|attr|env|if)|(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*)[ \t\n\r\f]*\(/giu, VARIABLE = /\bvar\s*\(\s*(--[^\s,()]*)/gi;
 /**
- * Variables made of variables grow with every level: ten that each hold the next one twice are a thousand. `held` is how many
- * blurs the variables of a sheet hold, and `swell` how many times one of them may be put in. Where a semicolon or a brace stands
- * inside brackets it is hard to tell what belongs to which variable, so there it is the most that so many uses can give.
+ * What the variables of a drawing hold. Variables made of variables grow with every level: ten that each hold the next one
+ * twice are a thousand, and two that take turns do so along the elements inside each other. Hardly any drawing does that, so
+ * it is only told whether this one might.
  */
-function variablesIn(css: string): { held: number; swell: number } {
-  const open: string[] = [], most = { held: count(css, COSTLY), swell: 3 ** (count(css, USE) / 3) };
-  let from = 0, held = 0, swell = 1;
-  if (/@property/i.test(css)) return most;
+interface Variables { /** blurs in them */ held: number; /** the most others that one is made of */ parts: number; made: Set<string>; from: Set<string>; unclear: boolean }
+function readVariables(css: string, all: Variables): void {
+  const open: string[] = [];
+  let from = 0;
+  if (/@property|@function|\battr\s*\(|\\/i.test(css)) { all.unclear = true; return; }
   for (const { index: at, 0: mark } of [...css.matchAll(/[;{}()[\]]/g), Object.assign([';'], { index: css.length })]) {
     if (mark === '(' || mark === '[') { open.push(mark === '(' ? ')' : ']'); continue; }
     if (mark === ')' || mark === ']') { if (open.at(-1) === mark) open.pop(); continue; }
-    if (open.length) { if (at < css.length) return most; }
+    // Where a semicolon or a brace stands inside brackets it is hard to tell what belongs to which variable.
+    if (open.length) { if (at < css.length) { all.unclear = true; return; } }
     const part = css.slice(from, at);
     from = at + 1;
     if (!part.trimStart().startsWith('--')) continue;
-    if (mark === '{') return most;
-    held += count(part, COSTLY);
-    swell *= Math.max(1, count(part, USE));
+    const colon = part.indexOf(':'), value = part.slice(colon + 1), uses = count(value, PUT_IN), names = [...value.matchAll(VARIABLE)];
+    if (mark === '{' || colon < 0 || names.length !== uses) { all.unclear = true; return; }
+    all.held += count(value, COSTLY);
+    if (!uses) continue;
+    all.parts = Math.max(all.parts, uses);
+    all.made.add(part.slice(0, colon).trim());
+    for (const [, name] of names) all.from.add(name);
   }
-  return { held, swell };
 }
 
 /** What a step of a filter costs. Two kinds look at all the pixels around each one, which Safari does one by one. `zoom` is how many pixels a unit gets at most, and `later` holds what animations set. */
@@ -182,9 +189,11 @@ function drawingCost(root: Element, all: Element[]): number {
   /** Blurs held by variables count wherever a filter is made of one. */
   const usesVariable = new Map<Element, number>(), varies = (el: Element, n: number) => { if (n) usesVariable.set(el, (usesVariable.get(el) ?? 0) + n); };
   /** How many variables the filter of a rule may be made of. */
-  const fromVariable = (css: string): number => { const at = css.search(/filter\s*:/i); return at < 0 ? 0 : count(css.slice(at), USE); };
-  let swell = 1, held = 0;
-  const note = (css: string) => { const own = variablesIn(css); held += own.held; swell = Math.min(MAX_SWELL, swell * own.swell); };
+  const fromVariable = (css: string): number => { const at = css.search(/filter\s*:/i); return at < 0 ? 0 : count(css.slice(at), PUT_IN); };
+  /** These take the filter of what they are in. */
+  const heirs = new Set<Element>(), inherits = (css: string) => /(?:filter|all)\s*:/i.test(css) && /inherit/i.test(css);
+  let blurs = 0;
+  const variables: Variables = { held: 0, parts: 1, made: new Set(), from: new Set(), unclear: false };
   const functions = new Map<Element, number>(), blurred = (el: Element, n: number) => { if (n) functions.set(el, (functions.get(el) ?? 0) + n); };
   let linked = 0, extra = 0, circle = false;
   const link = (from: Element, { id, once }: Ref) => {
@@ -212,13 +221,16 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const { localName, value } of el.attributes) {
       if (localName === 'opacity' || (localName === 'style' && SEE_THROUGH.test(value))) layered.add(el);
       if (localName === 'stroke-dasharray') dashed(el, [value]);
+      if (localName !== 'd' && /inherit/i.test(value) && (localName === 'filter' || (localName === 'style' && inherits(plainCss(value).text)))) heirs.add(el);
       if (!/url|\\|blur|shadow|--|dash/i.test(value) || value.startsWith('data:')) continue;
       const { text, urls } = plainCss(value), found = refsIn(localName === 'style' ? text : `${localName}:${text}`, urls);
       if (localName === 'style' && SEE_THROUGH.test(text)) layered.add(el);
       // A variable reaches everything inside.
       const moves = /^(animate|set)/.test(name), on = moves ? animated(el) : [el];
-      for (const e of on) { blurred(e, count(text, COSTLY)); varies(e, moves ? count(text, USE) : fromVariable(localName === 'style' ? text : `${localName}:${text}`)); }
-      if (localName === 'style') note(text);
+      const css = localName === 'style' ? text : `${localName}:${text}`;
+      for (const e of on) { blurred(e, count(text, COSTLY)); varies(e, moves ? count(text, PUT_IN) : fromVariable(css)); }
+      blurs += count(text, COSTLY);
+      if (localName === 'style') readVariables(text, variables);
       if (localName === 'style') dashed(el, dashesOf(text));
       const from = text.includes('--') ? all : on;
       for (const ref of found) for (const e of from) link(e, ref);
@@ -227,9 +239,10 @@ function drawingCost(root: Element, all: Element[]): number {
     if (name === 'image' || name === 'feimage') for (const href of hrefsOf(el)) extra += pixelsOf(href) / 1000;
     if (name !== 'style') continue;
     const { text, urls }: PlainCss = plainCss(sheetOf(el));
-    note(text);
+    readVariables(text, variables);
+    blurs += count(text, COSTLY);
     for (const { selectors, body } of cssRules(text) ?? [{ selectors: ['*'], body: text }]) {
-      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), blurs = count(body, COSTLY), patterns = dashesOf(body), uses = fromVariable(body);
+      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), soft = count(body, COSTLY), patterns = dashesOf(body), uses = fromVariable(body), heir = inherits(body);
       for (const selector of selectors) {
         const reached = reach(selector);
         extra += (reached.length * (1 + count(selector, /\S[\s>+~]+(?=\S)/g) + 10 * count(selector, /:/g))) / 300;
@@ -237,14 +250,17 @@ function drawingCost(root: Element, all: Element[]): number {
         for (const ref of found) for (const e of reached) link(e, ref);
         if (patterns.length) for (const e of reached) dashed(e, patterns);
         if (uses) for (const e of reached) varies(e, uses);
-        if (blurs) for (const e of reached) blurred(e, blurs);
+        if (soft) for (const e of reached) blurred(e, soft);
+        if (heir) for (const e of reached) heirs.add(e);
         if (/[~]|:has|:nth|:is|:where|:not/i.test(selector)) extra += (reached.length * all.length) / 5_000;
         if (layer) for (const e of reached) layered.add(e);
       }
     }
   }
 
-  if (held) for (const [el, uses] of usesVariable) blurred(el, held * swell * uses);
+  const { held, parts, made, from, unclear } = variables, each = unclear ? blurs * MAX_SWELL : held * ([...made].some(name => from.has(name)) ? MAX_SWELL : parts);
+  for (const [el, uses] of usesVariable) blurred(el, each * uses);
+  if (blurs) for (const el of heirs) blurred(el, blurs);
   // What is set on a copy reaches the shapes it copies, so the shortest pattern found on one counts for every shape.
   const copied = Math.min(Infinity, ...[...dashes].flatMap(([el, n]) => (nameOf(el) === 'use' || el.querySelector('use') ? [n] : [])));
   const dashCost = (el: Element): number => {
