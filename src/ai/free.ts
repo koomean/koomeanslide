@@ -11,7 +11,7 @@ import { drawChart } from './chart';
 import { colorOf, paintOf } from './colors';
 import { dress, keysOf, wayOf } from './extras';
 import { framed, type Job } from './layouts';
-import { isRaw, numberOf, pictureIn, readChart, words, type Raw } from './read';
+import { DEEPEST, isRaw, numberOf, partsOf, pictureIn, readChart, words, type Raw } from './read';
 import { bodyOf, H, W, type Sheet } from './sheet';
 
 /* Things an assistant places by itself, on a slide of its own or on top of a layout. */
@@ -159,7 +159,7 @@ export function drawFree(job: Job, still: boolean, from: number): void {
   const { s } = job, made: { el: SlideElement; r: Raw }[] = [], named = new Map<string, SlideElement>();
   const toSlide = (n: number): NonNullable<ElementBase['link']> => { const link = { type: 'slide' as const, slideId: '' }; job.links.push({ link, n }); return link; };
   const add = (r: Raw, depth = 0): SlideElement | null => {
-    const kids = Array.isArray(r.elements) || Array.isArray(r.children) ? (depth < 6 ? [r.elements, r.children].flat() : []).filter(isRaw).slice(0, 400).flatMap(k => add(k, depth + 1) ?? []) : undefined;
+    const parts = partsOf(r), kids = parts.length || Array.isArray(r.elements) || Array.isArray(r.children) ? (depth < DEEPEST ? parts : []).flatMap(k => add(k, depth + 1) ?? []) : undefined;
     const el = !kids ? make(job, r) : kids.length ? s.together(kids) : null;
     if (!el) return null;
     if (has(r, 'rotate') || has(r, 'rotation')) el.rotation = numberOf(r.rotate ?? r.rotation) % 360;

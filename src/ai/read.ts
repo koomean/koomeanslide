@@ -256,8 +256,12 @@ export function readPicture(v: unknown): Picture | null {
   const search = line(field(r, 'search', 'query', 'keywords', 'keyword', 'searchterms', 'searchquery', 'find')).slice(0, 200), describe = say(r, ...TELLS) || (drawn || file || link ? '' : given) || search;
   return drawn || file || link || describe ? { svg: drawn ? given.slice(at) : '', data: file ? given : '', describe: describe.slice(0, 400), search, link } : null;
 }
+/** What a group holds. Whoever looks into groups asks here, so nothing in them is seen by one and missed by another. */
+export const partsOf = (e: Raw): Raw[] => [e.elements, e.children].flat().filter(isRaw).slice(0, 400);
+/** Groups within groups go this deep. */
+export const DEEPEST = 6;
 /** Everything an assistant placed itself, the parts of groups included. */
-export const allElements = (elements: Raw[], depth = 0): Raw[] => (depth > 6 ? [] : elements.flatMap(e => [e, ...allElements([e.elements, e.children].flat().filter(isRaw), depth + 1)]));
+export const allElements = (elements: Raw[], depth = 0): Raw[] => elements.flatMap(e => [e, ...(depth < DEEPEST ? allElements(partsOf(e), depth + 1) : [])]);
 /** The picture of something an assistant placed itself. */
 export function pictureIn(e: Raw): Picture | null {
   if (!has(e, 'svg', 'data', 'picture', 'src', 'search') && !/^(?:picture|image|photo|svg)$/i.test(words(e.type))) return null;

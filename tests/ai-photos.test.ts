@@ -131,6 +131,14 @@ describe('photos in slides', () => {
     expect(deck.slides.map(s => imagesOn(s).length)).toEqual([0, 1]);
   });
 
+  it('inside groups are found, and left out with the others when nobody wants them', async () => {
+    const box = { x: 100, y: 200, w: 300, h: 200 }, group = (key: string, parts: unknown) => ({ layout: 'free', title: key, elements: [{ [key]: parts }] });
+    const deck = () => deckText([group('elements', [{ type: 'picture', search: words(), ...box }]), group('children', [{ type: 'picture', search: words(), ...box }]), group('children', { search: words(), ...box }), group('elements', [{ children: [{ search: words(), ...box }] }])]);
+    const all = await deckFromAnswer(deck());
+    expect(all.places.map(p => p.slide)).toEqual([1, 2, 3, 4]);
+    const before = asked.length, none = await deckFromAnswer(deck(), { photos: false });
+    expect([asked.length - before, none.places, Object.keys(none.deck.assets)]).toEqual([0, [], []]);
+  });
   it('leave a place and say so when the library is out of reach', async () => {
     down = true;
     const { deck, issues, places } = await deckFromAnswer(deckText([{ layout: 'cover', title: 'S', picture: { search: words(), describe: 'A bee' } }, { layout: 'text', title: 'T', text: 'x', picture: { search: words(), describe: 'A cow' } }]));

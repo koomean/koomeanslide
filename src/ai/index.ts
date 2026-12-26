@@ -8,7 +8,7 @@ import { loadIcons } from './icons';
 import { MAX_AI_TEXT, readLoose } from './loose';
 import { findPhotos, looksDrawn, takePhoto, type Photo } from './photos';
 import { BEGINS, ENDS } from './prompt';
-import { allElements, isRaw, pictureIn, readAnswer, type AiDeck, type Issue, type Picture, type Raw } from './read';
+import { allElements, DEEPEST, partsOf, pictureIn, readAnswer, type AiDeck, type Issue, type Picture, type Raw } from './read';
 import { styleOf } from './styles';
 
 export type { Issue } from './read';
@@ -74,7 +74,10 @@ const askable = (p: Picture): string => p.search || (/^[\x20-\x7e\u2010-\u201f]+
 
 /** Takes out the pictures that somebody does not want, so nothing waits for them. */
 function dropPictures(ai: AiDeck, gone: (p: Picture) => boolean): void {
-  const kept = (elements: Raw[], depth = 0): Raw[] => (depth > 6 ? [] : elements.filter(e => { const p = pictureIn(e); return !p || !gone(p); }).map(e => (Array.isArray(e.elements) ? { ...e, elements: kept(e.elements.filter(isRaw), depth + 1) } : e)));
+  const kept = (elements: Raw[], depth = 0): Raw[] => elements.filter(e => { const p = pictureIn(e); return !p || !gone(p); }).map(e => {
+    const parts = partsOf(e), { elements: _, children: __, ...rest } = e;
+    return parts.length ? { ...rest, elements: depth < DEEPEST ? kept(parts, depth + 1) : [] } : e;
+  });
   for (const s of ai.slides) {
     if (s.picture && gone(s.picture)) s.picture = null;
     s.items = s.items.map(i => (i.picture && gone(i.picture) ? { ...i, picture: null } : i));
@@ -135,7 +138,7 @@ export async function deckFromAnswer(answer: string, { style, photos = true, pic
   const pictures = new Map<string, AssetMeta>(), { colors } = styleOf(ai.look, FONTS.map(f => f.family)).theme, places = new Map<string, PhotoPlace & { ask: string }>(), wanted = picturesOf(ai).slice(0, MOST_PICTURES);
   for (const { slide, picture: p } of wanted) {
     const key = pictureKey(p);
-    if (isPhoto(p)) { if (!places.has(key) && !(p.link && !p.describe)) places.set(key, { key, slide, words: p.search || p.describe, ask: askable(p) }); }
+    if (isPhoto(p)) { if (photos && picked[key] !== null && !places.has(key) && !(p.link && !p.describe)) places.set(key, { key, slide, words: p.search || p.describe, ask: askable(p) }); }
     else if (!pictures.has(key)) { const meta = await keep(p, colors); if (meta) pictures.set(key, meta); }
   }
   const all = !places.size || await addPhotos(places, picked, pictures, onPhotos);
