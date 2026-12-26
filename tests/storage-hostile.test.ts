@@ -78,6 +78,14 @@ describe('pictures that would hold up the browser', () => {
     ['blurs in functions of a style sheet', svg(`<style>@function --f0(){result:blur(2px)}${times(12, i => `@function --f${i + 1}(){result:--f${i}() --f${i}()}`)}.b{filter:--f12()}</style><g class="b"/>`)],
     ['blurs in an attribute that a style sheet reads', svg(`<style>.b{filter:${'attr(data-x type(*)) '.repeat(300)}}</style><g class="b" data-x="${'blur(2px) '.repeat(300)}"/>`)],
     ['blurs that parts take over from their group', svg(`<style>.b{filter:${'blur(2px) '.repeat(50)}}.b path{filter:inherit}</style><g class="b">${'<path d="M0 0h9"/>'.repeat(300)}</g>`)],
+    ['filters in variables that double', svg(`<style>:root{--a0:url(#f);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><g class="b"/>`)],
+    ['a variable with many filters, used many times', svg(`<style>:root{--a:${'url(#f) '.repeat(50)}}.b{filter:${'var(--a) '.repeat(50)}}</style><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><g class="b"/>`)],
+    ['masks in variables that double', svg(`<style>:root{--a0:url(#m);${times(12, i => `--a${i + 1}:var(--a${i}),var(--a${i});`)}}.b{mask:var(--a12)}</style><mask id="m"><rect width="9" height="9"/></mask><g class="b"/>`)],
+    ...['\u1680', '\u00a0'].map((mark): [string, string] => [`blurs in variables with ${mark.codePointAt(0)} in their names`, svg(`<style>:root{--${mark}0:blur(2px);${times(12, i => `--${mark}${i + 1}:var(--${mark}${i}) var(--${mark}${i});`)}}.b{filter:var(--${mark}12)}</style><g class="b"/>`)]),
+    ['a filter that every part passes on', svg(`<g style="filter:blur(2px) blur(2px)">${'<g filter="\\69nherit">'.repeat(30)}${'</g>'.repeat(30)}</g>`)],
+    ['a filter passed on by an animation', svg(`<g filter="blur(2px)"><g><set attributeName="filter" to="inherit"/><path d="M0 0h9"/></g></g>`)],
+    ['a filter passed on by a variable that is missing', svg(`<style>g{filter:blur(2px)}g g{filter:var(--none,inherit)}</style><g><g/></g>`)],
+    ...['<g fill="url(#p)">#</g>', '<g style="stroke:url(#p)"><g>#</g></g>', '<defs><g id="all">#</g></defs><use href="#all" fill="url(#p)"/>', '<defs><g id="all">#</g></defs><g fill="url(#p)"><use href="#all"/></g>', '<g marker-mid="url(#p)">#</g>'].map((around): [string, string] => [`what a group hands to all its shapes: ${around}`, svg(`<${around.includes('marker') ? 'marker' : 'pattern'} id="p">${times(900, i => `<rect x="${i}"/>`)}</${around.includes('marker') ? 'marker' : 'pattern'}>${around.replace('#</', `${'<path d="M0 0h9v9"/>'.repeat(3000)}</`)}`)]),
     ['blurs in variables of rules inside rules', svg(`<style>.b{color:red;g{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}filter:var(--a12)}}</style><g class="b"><g/></g>`)],
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
@@ -106,6 +114,7 @@ describe('pictures that would hold up the browser', () => {
       'dashed roads': svg(`<style>.road{fill:none;stroke-dasharray:4 2}</style>${`<path class="road" d="M12 700${'L640 310'.repeat(20)}"/>`.repeat(1500)}<path d="M0 0L9 9" pathLength="1" stroke-dasharray="1"/>`),
       'shadows with a spread': svg(times(12, i => `<filter id="s${i}"><feMorphology radius="4" operator="dilate" in="SourceAlpha"/><feGaussianBlur stdDeviation="8"/></filter><rect x="${i * 30}" width="200" height="90" filter="url(#s${i})"/>`)),
       'an outline beside many small scales': svg(`<filter id="f"><feMorphology radius="1" operator="dilate"/></filter><g transform="matrix(1.25 0 0 -1.25 0 400)">${'<g transform="scale(1.3)"><path d="M0 0h9"/></g>'.repeat(200)}<path filter="url(#f)" d="M0 0h9v9z"/></g>`),
+      'a pattern for a few shapes': svg(`<pattern id="p" width="9" height="9"><circle r="2"/></pattern><g fill="url(#p)">${'<rect width="90" height="90"/>'.repeat(40)}</g>`),
       'one blur in a variable': svg(`<style>:root{--soft:blur(4px);--ink:#123}.a{filter:var(--soft);fill:var(--ink)}</style>${'<path class="a" d="M0 0h9"/>'.repeat(300)}`),
     };
     // Colours in variables, and soft shadows, one of them in a variable too.

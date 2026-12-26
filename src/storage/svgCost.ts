@@ -9,8 +9,6 @@ import { dataBytes, rasterSize } from './raster';
 const LAYER = 100, GROUP_LAYER = 40, FILTER_STEP = 15;
 /** Dashes that cost as much as one shape, and the most a browser draws along one line. */
 const DASHES = 150, MAX_DASHES = 40_000_000;
-/** Browsers stop putting in the value of a variable at this many parts. */
-const MAX_SWELL = 65_536;
 const MAX_COST = 400_000, MAX_LINKS = 2_000_000;
 /** A drawing that really has this many parts may take its time. */
 const FAIR = 4;
@@ -58,15 +56,20 @@ const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s
 const VALUES = ['to', 'from', 'by', 'values'];
 
 const COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
+const GAP = '[ \\t\\n\\r\\f]*', NAME = '--[\\w\\u0080-\\u{10ffff}-]*';
 /** Everything that puts in what stands somewhere else. */
-const PUT_IN = /(?:\b(?:var|attr|env|if)|(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*)[ \t\n\r\f]*\(/giu, VARIABLE = /\bvar\s*\(\s*(--[^\s,()]*)/gi;
+const PUT_IN = new RegExp(`(?:\\b(?:var|attr|env|if)|(?<![\\w\\u0080-\\u{10ffff}-])${NAME})${GAP}\\(`, 'giu'), VARIABLE = new RegExp(`\\bvar${GAP}\\(${GAP}(${NAME})${GAP}[,)]`, 'giu'), DECLARED = new RegExp(`^${GAP}(${NAME})${GAP}:`, 'u');
+/** The properties that may ask for many layers at once. */
+const LAYERS = new RegExp(`(?:filter|mask[a-z-]*)${GAP}:`, 'iu'), HEIR = new RegExp(`(?:filter|mask[a-z-]*|all)${GAP}:${GAP}inherit`, 'iu');
+/** More than this many blurs, filters or masks out of variables on one element are no drawing any more. */
+const MOST_PUT_IN = 60;
 /**
  * What the variables of a drawing hold. Variables made of variables grow with every level: ten that each hold the next one
  * twice are a thousand, and two that take turns do so along the elements inside each other. Hardly any drawing does that, so
  * it is only told whether this one might.
  */
-interface Variables { /** blurs in them */ held: number; /** the most others that one is made of */ parts: number; made: Set<string>; from: Set<string>; unclear: boolean }
-function readVariables(css: string, all: Variables): void {
+interface Variables { /** blurs in them */ held: number; refs: Ref[]; /** the most others that one is made of */ parts: number; made: Set<string>; from: Set<string>; unclear: boolean }
+function readVariables(css: string, urls: string[], all: Variables): void {
   const open: string[] = [];
   let from = 0;
   if (/@property|@function|\battr\s*\(|\\/i.test(css)) { all.unclear = true; return; }
@@ -78,13 +81,14 @@ function readVariables(css: string, all: Variables): void {
     const part = css.slice(from, at);
     from = at + 1;
     if (!part.trimStart().startsWith('--')) continue;
-    const colon = part.indexOf(':'), value = part.slice(colon + 1), uses = count(value, PUT_IN), names = [...value.matchAll(VARIABLE)];
-    if (mark === '{' || colon < 0 || names.length !== uses) { all.unclear = true; return; }
+    const name = DECLARED.exec(part)?.[1], value = part.slice(part.indexOf(':') + 1), uses = count(value, PUT_IN), names = [...value.matchAll(VARIABLE)];
+    if (mark === '{' || !name || names.length !== uses) { all.unclear = true; return; }
     all.held += count(value, COSTLY);
+    all.refs.push(...refsIn(value, urls));
     if (!uses) continue;
     all.parts = Math.max(all.parts, uses);
-    all.made.add(part.slice(0, colon).trim());
-    for (const [, name] of names) all.from.add(name);
+    all.made.add(name);
+    for (const [, other] of names) all.from.add(other);
   }
 }
 
@@ -186,14 +190,12 @@ function drawingCost(root: Element, all: Element[]): number {
 
   const links = new Map<Element, { target: Element; once: boolean }[]>(), layered = new Set<Element>();
   const dashes = new Map<Element, number>(), dashed = (el: Element, patterns: string[]) => { const n = dashIn(patterns); if (n !== undefined) dashes.set(el, Math.min(n, dashes.get(el) ?? Infinity)); };
-  /** Blurs held by variables count wherever a filter is made of one. */
+  /** What variables hold counts wherever a filter or a mask is made of them. */
   const usesVariable = new Map<Element, number>(), varies = (el: Element, n: number) => { if (n) usesVariable.set(el, (usesVariable.get(el) ?? 0) + n); };
-  /** How many variables the filter of a rule may be made of. */
-  const fromVariable = (css: string): number => { const at = css.search(/filter\s*:/i); return at < 0 ? 0 : count(css.slice(at), PUT_IN); };
-  /** These take the filter of what they are in. */
-  const heirs = new Set<Element>(), inherits = (css: string) => /(?:filter|all)\s*:/i.test(css) && /inherit/i.test(css);
-  let blurs = 0;
-  const variables: Variables = { held: 0, parts: 1, made: new Set(), from: new Set(), unclear: false };
+  const fromVariable = (css: string): number => { const at = css.search(LAYERS); return at < 0 ? 0 : count(css.slice(at), PUT_IN); };
+  /** Parts that take the filter of what they are in, and give it on, repeat it at every level. No drawing program writes that. */
+  const passedOn = (css: string): boolean => /inherit/i.test(css) && (HEIR.test(css) || (LAYERS.test(css) && count(css, PUT_IN) > 0));
+  const variables: Variables = { held: 0, refs: [], parts: 1, made: new Set(), from: new Set(), unclear: false };
   const functions = new Map<Element, number>(), blurred = (el: Element, n: number) => { if (n) functions.set(el, (functions.get(el) ?? 0) + n); };
   let linked = 0, extra = 0, circle = false;
   const link = (from: Element, { id, once }: Ref) => {
@@ -221,16 +223,15 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const { localName, value } of el.attributes) {
       if (localName === 'opacity' || (localName === 'style' && SEE_THROUGH.test(value))) layered.add(el);
       if (localName === 'stroke-dasharray') dashed(el, [value]);
-      if (localName !== 'd' && /inherit/i.test(value) && (localName === 'filter' || (localName === 'style' && inherits(plainCss(value).text)))) heirs.add(el);
-      if (!/url|\\|blur|shadow|--|dash/i.test(value) || value.startsWith('data:')) continue;
+      if (!/url|\\|blur|shadow|--|dash|inherit/i.test(value) || value.startsWith('data:')) continue;
       const { text, urls } = plainCss(value), found = refsIn(localName === 'style' ? text : `${localName}:${text}`, urls);
       if (localName === 'style' && SEE_THROUGH.test(text)) layered.add(el);
       // A variable reaches everything inside.
       const moves = /^(animate|set)/.test(name), on = moves ? animated(el) : [el];
       const css = localName === 'style' ? text : `${localName}:${text}`;
       for (const e of on) { blurred(e, count(text, COSTLY)); varies(e, moves ? count(text, PUT_IN) : fromVariable(css)); }
-      blurs += count(text, COSTLY);
-      if (localName === 'style') readVariables(text, variables);
+      if (passedOn(moves ? `filter:${text}` : css)) return Infinity;
+      if (localName === 'style') readVariables(text, urls, variables);
       if (localName === 'style') dashed(el, dashesOf(text));
       const from = text.includes('--') ? all : on;
       for (const ref of found) for (const e of from) link(e, ref);
@@ -239,10 +240,10 @@ function drawingCost(root: Element, all: Element[]): number {
     if (name === 'image' || name === 'feimage') for (const href of hrefsOf(el)) extra += pixelsOf(href) / 1000;
     if (name !== 'style') continue;
     const { text, urls }: PlainCss = plainCss(sheetOf(el));
-    readVariables(text, variables);
-    blurs += count(text, COSTLY);
+    readVariables(text, urls, variables);
     for (const { selectors, body } of cssRules(text) ?? [{ selectors: ['*'], body: text }]) {
-      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), soft = count(body, COSTLY), patterns = dashesOf(body), uses = fromVariable(body), heir = inherits(body);
+      const found = refsIn(body, urls), layer = SEE_THROUGH.test(body), soft = count(body, COSTLY), patterns = dashesOf(body), uses = fromVariable(body);
+      if (passedOn(body)) return Infinity;
       for (const selector of selectors) {
         const reached = reach(selector);
         extra += (reached.length * (1 + count(selector, /\S[\s>+~]+(?=\S)/g) + 10 * count(selector, /:/g))) / 300;
@@ -251,16 +252,18 @@ function drawingCost(root: Element, all: Element[]): number {
         if (patterns.length) for (const e of reached) dashed(e, patterns);
         if (uses) for (const e of reached) varies(e, uses);
         if (soft) for (const e of reached) blurred(e, soft);
-        if (heir) for (const e of reached) heirs.add(e);
         if (/[~]|:has|:nth|:is|:where|:not/i.test(selector)) extra += (reached.length * all.length) / 5_000;
         if (layer) for (const e of reached) layered.add(e);
       }
     }
   }
 
-  const { held, parts, made, from, unclear } = variables, each = unclear ? blurs * MAX_SWELL : held * ([...made].some(name => from.has(name)) ? MAX_SWELL : parts);
-  for (const [el, uses] of usesVariable) blurred(el, each * uses);
-  if (blurs) for (const el of heirs) blurred(el, blurs);
+  const { held, refs, parts, made, from, unclear } = variables, grows = unclear || [...made].some(name => from.has(name));
+  for (const [el, uses] of usesVariable) {
+    if (grows || (held + refs.length) * parts * uses > MOST_PUT_IN) return Infinity;
+    blurred(el, held * parts * uses);
+    for (let i = 0; i < parts * uses; i++) for (const ref of refs) link(el, ref);
+  }
   // What is set on a copy reaches the shapes it copies, so the shortest pattern found on one counts for every shape.
   const copied = Math.min(Infinity, ...[...dashes].flatMap(([el, n]) => (nameOf(el) === 'use' || el.querySelector('use') ? [n] : [])));
   const dashCost = (el: Element): number => {
@@ -281,6 +284,37 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const e of animated(el)) if (nameOf(e).startsWith('fe')) { const list = later.get(e); if (list) list.push(values); else later.set(e, [values]); }
   }
 
+  const SHAPE = /^(path|poly|line$|rect|circle|ellipse|text$)/;
+  /** Patterns and markers of a group are painted by every shape in it: what one costs, and what it costs at every corner. */
+  const handed = new Map<Element, [once: number, corner: number]>(), givers = [...links].filter(([, refs]) => refs.some(r => /pattern|marker/.test(nameOf(r.target))));
+  const given = (el: Element): [number, number] => {
+    const parent = el.parentElement;
+    if (!parent || !givers.length) return [0, 0];
+    const done = handed.get(parent);
+    if (done) return done;
+    let [once, corner] = given(parent);
+    for (const { target, once: single } of links.get(parent) ?? []) {
+      // What stands inside the pattern itself cannot be painted with it.
+      if (!/pattern|marker/.test(nameOf(target)) || target.contains(el)) continue;
+      const n = PAINTED[nameOf(target)] + cost(target);
+      if (nameOf(target) === 'marker' && !single) corner += n; else once += n;
+    }
+    handed.set(parent, [once, corner]);
+    return [once, corner];
+  };
+  /** How many shapes and corners are in an element, with those it copies. */
+  const sizes = new Map<Element, [number, number]>(), counting = new Set<Element>();
+  const sizeOf = (el: Element): [number, number] => {
+    const done = sizes.get(el);
+    if (done || counting.has(el)) return done ?? [0, 0];
+    counting.add(el);
+    const sum: [number, number] = SHAPE.test(nameOf(el)) ? [1, points(el)] : [0, 0];
+    for (const part of [...el.children, ...(nameOf(el) === 'use' ? hrefsOf(el).flatMap(h => (h.startsWith('#') ? find(h.slice(1)) : [])) : [])]) { const [a, b] = sizeOf(part); sum[0] += a; sum[1] += b; }
+    counting.delete(el);
+    sizes.set(el, sum);
+    return sum;
+  };
+
   const known = new Map<Element, number>(), running = new Set<Element>();
   const cost = (el: Element): number => {
     const done = known.get(el);
@@ -296,6 +330,12 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const child of inside) n += cost(child);
     if (!/gradient$|^(animate|set|mpath|a$|textpath)/.test(name)) {
       for (const target of new Set(hrefsOf(el).flatMap(href => (href.startsWith('#') ? find(href.slice(1)) : [])))) { linked++; n += cost(target); }
+    }
+    // A copy brings its own surroundings, so its shapes are painted with what is set around the copy, or on it.
+    if (givers.length && (SHAPE.test(name) || name === 'use')) {
+      const [once, corner] = given(el), [shapes, all] = name === 'use' ? sizeOf(el) : [1, points(el)];
+      n += once * shapes + corner * all;
+      if (name === 'use') for (const { target, once: single } of links.get(el) ?? []) if (/pattern|marker/.test(nameOf(target))) n += (PAINTED[nameOf(target)] + cost(target)) * (nameOf(target) === 'marker' && !single ? all : shapes);
     }
     for (const { target, once } of links.get(el) ?? []) {
       const kind = nameOf(target);
