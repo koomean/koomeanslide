@@ -72,6 +72,8 @@ describe('pictures that would hold up the browser', () => {
     ...['var(--a#,--x:) var(--a#)', 'var(--a#,{;--y:1}) var(--a#)', 'var( --a#) VAR(--a#)'].map((value): [string, string] => [`blurs in variables that double as ${value}`, svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:${value.replaceAll('#', String(i))};`)}}.b{filter:var(--a12)}</style><g class="b"/>`)]),
     ...['a{x:({})} --x,:root', 'a{x:({})} -->:root'].map((head): [string, string] => [`blurs in variables that double after ${head}`, svg(`<style>${head.replace('>', '&gt;')}{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)]),
     ['blurs in variables that double, used by an attribute', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}</style><g filter="var(--a12)"/>`)],
+    ['blurs in the first value of a variable', svg(`<style>@property --a0{syntax:"*";inherits:true;initial-value:blur(2px)}:root{${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
+    ['blurs in variables, set by an animation', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}</style><g><set attributeName="filter" to="var(--a12)"/></g>`)],
     ['blurs in variables of rules inside rules', svg(`<style>.b{color:red;g{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}filter:var(--a12)}}</style><g class="b"><g/></g>`)],
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
@@ -102,6 +104,9 @@ describe('pictures that would hold up the browser', () => {
       'an outline beside many small scales': svg(`<filter id="f"><feMorphology radius="1" operator="dilate"/></filter><g transform="matrix(1.25 0 0 -1.25 0 400)">${'<g transform="scale(1.3)"><path d="M0 0h9"/></g>'.repeat(200)}<path filter="url(#f)" d="M0 0h9v9z"/></g>`),
       'one blur in a variable': svg(`<style>:root{--soft:blur(4px);--ink:#123}.a{filter:var(--soft);fill:var(--ink)}</style>${'<path class="a" d="M0 0h9"/>'.repeat(300)}`),
     };
+    // Colours in variables, and soft shadows, one of them in a variable too.
+    const inks = svg(`<style>:root{--ink:#123;--line:#456;--sun:#fc3;--soft:drop-shadow(0 2px 3px #0004)}.card{filter:drop-shadow(0 1px 2px var(--line))}.top{filter:var(--soft)}${times(40, i => `.c${i}{fill:var(--ink);stroke:var(--sun)}`)}</style>${times(120, i => `<g class="${i % 9 ? 'card' : 'top'}"><rect class="c${i % 40}" width="9" height="9"/><circle r="4"/></g>`)}`);
+    expect(verdict(inks), 'variables').toBe('kept');
     for (const [name, source] of Object.entries(drawings)) expect(verdict(source), name).toBe('kept');
   });
 
