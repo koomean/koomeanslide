@@ -37,8 +37,8 @@ const short = (text: string, most: number): string => (text.length > most ? `${t
 
 /** Nobody expects these on a slide who did not ask for them. */
 const UNFIT = /\b(?:nudes?|nudity|naked|topless|sex(?:ual)?|erotic\w*|porn\w*|penis|vulva|vagina|genital\w*|corpses?|autops\w+)\b/i;
-/** Papers, maps, drawings and statues share the words of a topic, and are hardly ever what a slide needs. */
-const FLAT = /\b(?:maps?|logos?|charts?|diagrams?|graphs?|flags?|coats? of arms|seals?|icons?|screenshots?|posters?|pages?|scans?|documents?|letters?|books?|newspapers?|stamps?|engravings?|lithographs?|pdf|efta\d+|drawings?|sketch(?:es)?|paintings?|illustrations?|cartoons?|comics?|clip ?art|line art|ai[- ]generated|watercolou?rs?|murals?|reliefs?|statues?|sculptures?|plaques?|coins?|medals?|text)\b/gi;
+/** Papers, maps, drawings, statues and fossils share the words of a topic, and are hardly ever what a slide needs. */
+const FLAT = /\b(?:maps?|logos?|charts?|diagrams?|graphs?|flags?|coats? of arms|seals?|icons?|screenshots?|posters?|pages?|scans?|documents?|letters?|books?|newspapers?|stamps?|engravings?|lithographs?|pdf|efta\d+|drawings?|sketch(?:es)?|paintings?|illustrations?|cartoons?|comics?|clip ?art|line art|ai[- ]generated|watercolou?rs?|murals?|reliefs?|statues?|sculptures?|plaques?|coins?|medals?|text|fossils?|paleontolog\w{1,4}|devonian|ordovician|silurian|jurassic|cretaceous)\b/gi;
 const CAMERA = /^(?:Make|Model|ExposureTime|FNumber|ISOSpeedRatings)$/;
 
 interface Raw { index?: number; title?: string; imageinfo?: { url?: string; thumburl?: string; width?: number; height?: number; mime?: string; descriptionurl?: string; commonmetadata?: { name?: unknown }[]; extmetadata?: Record<string, { value?: unknown } | undefined> }[] }
