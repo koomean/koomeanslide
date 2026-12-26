@@ -86,6 +86,11 @@ describe('pictures that would hold up the browser', () => {
     ['a filter passed on by an animation', svg(`<g filter="blur(2px)"><g><set attributeName="filter" to="inherit"/><path d="M0 0h9"/></g></g>`)],
     ['a filter passed on by a variable that is missing', svg(`<style>g{filter:blur(2px)}g g{filter:var(--none,inherit)}</style><g><g/></g>`)],
     ...['<g fill="url(#p)">#</g>', '<g style="stroke:url(#p)"><g>#</g></g>', '<defs><g id="all">#</g></defs><use href="#all" fill="url(#p)"/>', '<defs><g id="all">#</g></defs><g fill="url(#p)"><use href="#all"/></g>', '<g marker-mid="url(#p)">#</g>'].map((around): [string, string] => [`what a group hands to all its shapes: ${around}`, svg(`<${around.includes('marker') ? 'marker' : 'pattern'} id="p">${times(900, i => `<rect x="${i}"/>`)}</${around.includes('marker') ? 'marker' : 'pattern'}>${around.replace('#</', `${'<path d="M0 0h9v9"/>'.repeat(3000)}</`)}`)]),
+    ['everything passed on by a variable that is missing', svg(`<style>g{filter:blur(2px)}g g{all:var(--none,inherit)}</style><g><g/></g>`)],
+    ['variables that take from the group around them', svg(`<style>:root{--x:blur(2px)}g{--x:inherit(--x) inherit(--x)}path{filter:var(--x)}</style>${'<g>'.repeat(16)}<path d="M0 0h9"/>${'</g>'.repeat(16)}`)],
+    ['a pattern inside the group that uses it, met first by another shape', svg(`<g fill="url(#p)"><pattern id="p">${times(900, i => `<rect x="${i}"/>`)}</pattern>${'<path d="M0 0h9v9"/>'.repeat(3000)}</g><path fill="url(#p)" d="M0 0h9"/>`)],
+    ['a pattern met by another shape before the group that uses it', svg(`<path fill="url(#p)" d="M0 0h9"/><g fill="url(#p)"><pattern id="p">${times(900, i => `<rect x="${i}"/>`)}</pattern>${'<path d="M0 0h9v9"/>'.repeat(3000)}</g>`)],
+    ['a pattern on every part of a text', svg(`<pattern id="p">${times(900, i => `<rect x="${i}"/>`)}</pattern><text fill="url(#p)">${'<tspan>a</tspan>'.repeat(3000)}</text>`)],
     ['blurs in variables of rules inside rules', svg(`<style>.b{color:red;g{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}filter:var(--a12)}}</style><g class="b"><g/></g>`)],
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
@@ -124,7 +129,7 @@ describe('pictures that would hold up the browser', () => {
   });
 
   it('are measured in a moment, whatever their style sheets repeat', () => {
-    for (const css of [`a{${'-'.repeat(200_000)}}`, `a{x:${'filter:'.repeat(40_000)}}`, `a{${'--a'.repeat(60_000)}}`, `a{--${'\u00a0'.repeat(200_000)}}`, `a{${'filter '.repeat(40_000)}}`, `a{${'--a:('.repeat(40_000)}}`, `a{${' '.repeat(100_000)}--a:${'{}'.repeat(50_000)}}`, `a{filter:${' '.repeat(200_000)}x}`]) {
+    for (const css of [`a{${'-'.repeat(200_000)}}`, `a{x:${'filter:'.repeat(40_000)}}`, `a{${'--a'.repeat(60_000)}}`, `a{--${'\u00a0'.repeat(200_000)}}`, `a{${'filter '.repeat(40_000)}}`, `a{${'--a:('.repeat(40_000)}}`, `a{${' '.repeat(100_000)}--a:${'{}'.repeat(50_000)}}`, `a{filter:${' '.repeat(200_000)}x}`, `a{${'mask'.repeat(50_000)}}`, `a{${'mask-'.repeat(40_000)}}`, `a{${'mask-a '.repeat(30_000)}:x}`]) {
       const from = performance.now();
       verdict(svg(`<style>${css}</style><rect width="9" height="9" style="${css.slice(2, -1)}"/>`));
       expect(performance.now() - from, css.slice(0, 12)).toBeLessThan(700);

@@ -57,10 +57,14 @@ const VALUES = ['to', 'from', 'by', 'values'];
 
 const COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
 const GAP = '[ \\t\\n\\r\\f]*', NAME = '--[\\w\\u0080-\\u{10ffff}-]*';
-/** Everything that puts in what stands somewhere else. */
-const PUT_IN = new RegExp(`(?:\\b(?:var|attr|env|if)|(?<![\\w\\u0080-\\u{10ffff}-])${NAME})${GAP}\\(`, 'giu'), VARIABLE = new RegExp(`\\bvar${GAP}\\(${GAP}(${NAME})${GAP}[,)]`, 'giu'), DECLARED = new RegExp(`^${GAP}(${NAME})${GAP}:`, 'u');
+/** Functions that only say what they say. Any other one, such as var() or attr(), puts in what stands somewhere else. */
+const PLAIN = new Set(('url src rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark calc min max clamp round mod rem sin cos tan asin acos atan atan2 pow sqrt hypot log exp abs sign '
+  + 'blur drop-shadow brightness contrast grayscale hue-rotate invert opacity saturate sepia translate translatex translatey translatez translate3d scale scalex scaley scalez scale3d rotate rotatex rotatey rotatez rotate3d skew skewx skewy matrix matrix3d perspective '
+  + 'cubic-bezier steps linear linear-gradient radial-gradient conic-gradient repeating-linear-gradient repeating-radial-gradient repeating-conic-gradient circle ellipse inset polygon path rect xywh shape ray local format').split(' '));
+const CALLS = new RegExp(`(?<![\\w\\u0080-\\u{10ffff}-])([\\w\\u0080-\\u{10ffff}-]+)${GAP}\\(`, 'gu'), VARIABLE = new RegExp(`\\bvar${GAP}\\(${GAP}(${NAME})${GAP}[,)]`, 'giu'), DECLARED = new RegExp(`^${GAP}(${NAME})${GAP}:`, 'u');
+const putIn = (css: string): number => { let n = 0; for (const [, name] of css.matchAll(CALLS)) if (!PLAIN.has(name.toLowerCase())) n++; return n; };
 /** The properties that may ask for many layers at once. */
-const LAYERS = new RegExp(`(?:filter|mask[a-z-]*)${GAP}:`, 'iu'), HEIR = new RegExp(`(?:filter|mask[a-z-]*|all)${GAP}:${GAP}inherit`, 'iu');
+const LAYERS = new RegExp(`(?:filter|mask(?:-[a-z]+){0,4}|\\ball)${GAP}:`, 'iu'), HEIR = new RegExp(`(?:filter|mask(?:-[a-z]+){0,4}|\\ball)${GAP}:${GAP}inherit`, 'iu');
 /** More than this many blurs, filters or masks out of variables on one element are no drawing any more. */
 const MOST_PUT_IN = 60;
 /**
@@ -81,7 +85,7 @@ function readVariables(css: string, urls: string[], all: Variables): void {
     const part = css.slice(from, at);
     from = at + 1;
     if (!part.trimStart().startsWith('--')) continue;
-    const name = DECLARED.exec(part)?.[1], value = part.slice(part.indexOf(':') + 1), uses = count(value, PUT_IN), names = [...value.matchAll(VARIABLE)];
+    const name = DECLARED.exec(part)?.[1], value = part.slice(part.indexOf(':') + 1), uses = putIn(value), names = [...value.matchAll(VARIABLE)];
     if (mark === '{' || !name || names.length !== uses) { all.unclear = true; return; }
     all.held += count(value, COSTLY);
     all.refs.push(...refsIn(value, urls));
@@ -192,9 +196,9 @@ function drawingCost(root: Element, all: Element[]): number {
   const dashes = new Map<Element, number>(), dashed = (el: Element, patterns: string[]) => { const n = dashIn(patterns); if (n !== undefined) dashes.set(el, Math.min(n, dashes.get(el) ?? Infinity)); };
   /** What variables hold counts wherever a filter or a mask is made of them. */
   const usesVariable = new Map<Element, number>(), varies = (el: Element, n: number) => { if (n) usesVariable.set(el, (usesVariable.get(el) ?? 0) + n); };
-  const fromVariable = (css: string): number => { const at = css.search(LAYERS); return at < 0 ? 0 : count(css.slice(at), PUT_IN); };
+  const fromVariable = (css: string): number => { const at = css.search(LAYERS); return at < 0 ? 0 : putIn(css.slice(at)); };
   /** Parts that take the filter of what they are in, and give it on, repeat it at every level. No drawing program writes that. */
-  const passedOn = (css: string): boolean => /inherit/i.test(css) && (HEIR.test(css) || (LAYERS.test(css) && count(css, PUT_IN) > 0));
+  const passedOn = (css: string): boolean => /inherit/i.test(css) && (HEIR.test(css) || (LAYERS.test(css) && putIn(css) > 0));
   const variables: Variables = { held: 0, refs: [], parts: 1, made: new Set(), from: new Set(), unclear: false };
   const functions = new Map<Element, number>(), blurred = (el: Element, n: number) => { if (n) functions.set(el, (functions.get(el) ?? 0) + n); };
   let linked = 0, extra = 0, circle = false;
@@ -229,7 +233,7 @@ function drawingCost(root: Element, all: Element[]): number {
       // A variable reaches everything inside.
       const moves = /^(animate|set)/.test(name), on = moves ? animated(el) : [el];
       const css = localName === 'style' ? text : `${localName}:${text}`;
-      for (const e of on) { blurred(e, count(text, COSTLY)); varies(e, moves ? count(text, PUT_IN) : fromVariable(css)); }
+      for (const e of on) { blurred(e, count(text, COSTLY)); varies(e, moves ? putIn(text) : fromVariable(css)); }
       if (passedOn(moves ? `filter:${text}` : css)) return Infinity;
       if (localName === 'style') readVariables(text, urls, variables);
       if (localName === 'style') dashed(el, dashesOf(text));
@@ -284,7 +288,7 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const e of animated(el)) if (nameOf(e).startsWith('fe')) { const list = later.get(e); if (list) list.push(values); else later.set(e, [values]); }
   }
 
-  const SHAPE = /^(path|poly|line$|rect|circle|ellipse|text$)/;
+  const SHAPE = /^(path|poly|line$|rect|circle|ellipse|(?:text|tspan|textpath)$)/;
   /** Patterns and markers of a group are painted by every shape in it: what one costs, and what it costs at every corner. */
   const handed = new Map<Element, [once: number, corner: number]>(), givers = [...links].filter(([, refs]) => refs.some(r => /pattern|marker/.test(nameOf(r.target))));
   const given = (el: Element): [number, number] => {
@@ -295,7 +299,7 @@ function drawingCost(root: Element, all: Element[]): number {
     let [once, corner] = given(parent);
     for (const { target, once: single } of links.get(parent) ?? []) {
       // What stands inside the pattern itself cannot be painted with it.
-      if (!/pattern|marker/.test(nameOf(target)) || target.contains(el)) continue;
+      if (!/pattern|marker/.test(nameOf(target)) || target.contains(parent)) continue;
       const n = PAINTED[nameOf(target)] + cost(target);
       if (nameOf(target) === 'marker' && !single) corner += n; else once += n;
     }
