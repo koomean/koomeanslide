@@ -67,6 +67,7 @@ describe('pictures that would hold up the browser', () => {
     ['blurs beside a variable', svg(`<g style="--a:1;filter:${'blur(9px) '.repeat(200)}"/>`.repeat(25))],
     ['wide outlines in a small drawing', svg(`<filter id="f"><feMorphology radius="2"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`, 'viewBox="0 0 8 8"')],
     ['wide outlines measured by the shape', svg(`<filter id="f" primitiveUnits="objectBoundingBox"><feMorphology radius=".3"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`)],
+    ...['a', '\u00e9', 'x\u00e9', '\u{1f600}', '\\e9 '].map((name): [string, string] => [`blurs in variables that double, named --${name}`, svg(`<style>:root{--${name}0:blur(2px);${times(12, i => `--${name}${i + 1}:var(--${name}${i}) var(--${name}${i});`)}}.b{filter:var(--${name}12)}</style><g class="b"/>`)]),
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
     ['patterns in the steps of an animation', nested['pattern in a style sheet'](8).replace('.p7{', '@keyframes k{from{').replace(/(from\{fill:url\("#a7"\)\})/, '$1}.p7{animation:k 1s}')],

@@ -55,7 +55,7 @@ function dashIn(patterns: string[]): number | undefined {
 }
 const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s*:\s*([^;}]*)/gi)].map(m => m[1]);
 /** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
-const swellOf = (css: string): number => [...css.matchAll(/(?<![\w-])--[\w-]+\s*:([^;}]*)/g)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
+const swellOf = (css: string): number => [...css.matchAll(/(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*\s*:([^;}]*)/gu)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
 
 const VALUES = ['to', 'from', 'by', 'values'];
 
