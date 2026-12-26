@@ -43,17 +43,28 @@ function place(a: AiSlide, stored: (p: Picture | null) => Stored | undefined): A
   if (NO_ITEMS.has(s.layout) && s.items.length) { if (s.layout === 'quote') s.by = join(s.by, flat(s.items)); else s.text = join(s.text, flat(s.items)); s.items = []; }
   if (LEADS.has(s.layout) && (s.layout !== 'numbers' || s.items.length > 1)) { s.subtitle = join(s.subtitle, s.text); s.text = ''; }
   if (s.picture && !SHOWS_PICTURE.has(s.layout)) { if (stored(s.picture)) extra({ layout: 'picture', picture: s.picture, text: s.picture.describe }); s.picture = null; }
-  return [...split(s), ...more];
+  return [s, ...more].flatMap(split);
 }
 
+/** More columns than this make the letters of a table too small. */
+const MOST_COLUMNS = 8;
 const evenly = <T>(list: T[], most: number): T[][] => { const n = Math.ceil(list.length / most), size = Math.ceil(list.length / n); return Array.from({ length: n }, (_, i) => list.slice(i * size, (i + 1) * size)).filter(p => p.length); };
 
 /** Cuts slides that hold more than people can read into several. */
 function split(s: AiSlide): AiSlide[] {
-  const again = (parts: Partial<AiSlide>[]): AiSlide[] => parts.map((p, i) => ({ ...s, ...p, ...(i && { title: s.title && `${s.title} ${THAI.test(s.title) ? '(ต่อ)' : '(continued)'}`, notes: '', elements: [], ...(s.layout !== 'text' && { text: '' }), subtitle: '' }) }));
+  const again = (parts: Partial<AiSlide>[]): AiSlide[] => parts.map((p, i) => ({ ...s, ...p, ...(i && { title: s.title && `${s.title} ${THAI.test(s.title) ? '(ต่อ)' : '(continued)'}`, notes: '', elements: [], ...(s.layout !== 'text' && { text: '' }), subtitle: p.subtitle ?? '' }) }));
   if (s.layout === 'table' && s.table) {
-    const { head, rows } = s.table, long = rows.reduce((n, r) => n + r.join('').length, 0) / rows.length, most = long > 220 ? 5 : long > 130 ? 7 : MOST_ROWS;
-    return rows.length > most + 1 ? again(evenly(rows, most).map(part => ({ table: { head, rows: part } }))) : [s];
+    // With too many columns there are several tables, and each begins with the first column, which names the rows.
+    const { table } = s, ids = table.rows[0].map((_, i) => i), parts = (ids.length > MOST_COLUMNS ? evenly(ids.slice(1), MOST_COLUMNS - 1).map(p => [0, ...p]) : [ids]).flatMap(at => {
+      const pick = (r: string[]) => at.map(i => r[i]), head = table.head.length ? pick(table.head) : [], rows = table.rows.map(pick), long = rows.reduce((n, r) => n + r.join('').length, 0) / rows.length, most = long > 220 ? 5 : long > 130 ? 7 : MOST_ROWS;
+      return (rows.length > most + 1 ? evenly(rows, most) : [rows]).map(part => ({ table: { head, rows: part } }));
+    });
+    return parts.length > 1 ? again(parts) : [s];
+  }
+  if (s.layout === 'chart' && s.chart) {
+    // A pie shows one series, and more than six lines or groups are hard to tell apart.
+    const { chart } = s, pie = chart.type === 'pie' || chart.type === 'donut', most = pie ? 1 : 6;
+    return chart.series.length > most ? again(evenly(chart.series, most).map((series, i) => ({ chart: { ...chart, series }, ...(pie && { subtitle: join(i ? '' : s.subtitle, series[0].name) }), ...(i && { items: [] }) }))) : [s];
   }
   if (s.layout === 'text') {
     // By paragraph, or by sentence where one paragraph is too long by itself.
