@@ -81,7 +81,7 @@ describe('answers as assistants write them', () => {
 
   it('uncover the answer of a quiz above the choices, however the slide moves', () => {
     for (const animate of ['auto', 'click', 'none']) {
-      const slide = make([{ ...EVERY.quiz, layout: 'quiz', animate }]).deck.slides[0], clicked = slide.animations.filter(x => x.start === 'click').at(-1)!;
+      const slide = make([{ ...EVERY.quiz, layout: 'quiz', animate }]).deck.slides[0], clicked = slide.animations.filter(x => x.start.on === 'click').at(-1)!;
       const at = slide.elements.findIndex(e => e.id === clicked.target), choices = slide.elements.flatMap((e, i) => (JSON.stringify(e).includes('Blue') && e.id !== clicked.target ? [i] : []));
       expect([animate, at > Math.max(...choices)]).toEqual([animate, true]);
     }
