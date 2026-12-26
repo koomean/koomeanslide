@@ -7,6 +7,7 @@ import { LIMITS } from '../../model/validate';
 import { SHAPES } from '../../render/shapes';
 import icons from '../icons.json';
 import { guideText, SKILL_ENDS } from '../prompt';
+import { STYLES } from '../styles';
 import app from './app.md?raw';
 import finish from './finish.py?raw';
 import names from './names.md?raw';
@@ -26,12 +27,15 @@ const setting = (o: EffectDef['options'][number]): string => {
 const effects = (cls: 'entrance' | 'emphasis' | 'exit'): string => effectsFor(cls).map(e => `- \`${e.id}\`: ${e.label.en}${e.options.length ? `. ${e.options.map(setting).join('; ')}` : ''}`).join('\n');
 const GROUPS = { basic: 'Basic', polygon: 'Polygon', star: 'Stars', arrow: 'Arrows', bubble: 'Speech bubbles', flow: 'Flow charts', symbol: 'Symbols' };
 const shapes = (): string => Object.entries(GROUPS).map(([group, label]) => `- ${label}: ${SHAPES.filter(s => s.group === group).map(s => `\`${s.id}\`${s.adj.length ? ` (${s.adj.map(a => `\`${a.key}\` ${a.default}, ${a.min} to ${a.max}`).join('; ')})` : ''}`).join(', ')}`).join('\n');
+const COLOURS = ['bg', 'bg2', 'text', 'text2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'] as const;
+const styleColours = (): string => [`| style | ${COLOURS.join(' | ')} |`, `|${'---|'.repeat(COLOURS.length + 1)}`, ...STYLES.map(s => `| \`${s.id}\` | ${COLOURS.map(c => s.theme.colors[c]).join(' | ')} |`)].join('\n');
 const code = (list: readonly string[]): string => list.map(x => `\`${x}\``).join(', ');
 const count = (n: number): string => n.toLocaleString('en-US');
 
 const FACTS: Record<string, () => string> = {
   ENTRANCES: () => effects('entrance'), EMPHASES: () => effects('emphasis'), EXITS: () => effects('exit'), EASINGS: () => code(EASING_NAMES), PATHS: () => code(PATH_PRESETS.map(p => p.id)), SHAPES: shapes,
   TRANSITIONS: () => code(TRANSITIONS.map(t => t.type)), THAI_FONTS: () => FONTS.filter(f => f.thai).map(f => f.family).join(', '), OTHER_FONTS: () => FONTS.filter(f => !f.thai).map(f => f.family).join(', '),
+  STYLE_COLORS: styleColours,
   EFFECT_COUNT: () => count((['entrance', 'emphasis', 'exit'] as const).flatMap(effectsFor).length), PATH_COUNT: () => count(PATH_PRESETS.length), TRANSITION_COUNT: () => count(TRANSITIONS.length - 1),
   SHAPE_COUNT: () => count(SHAPES.length), FONT_COUNT: () => count(FONTS.length), THAI_COUNT: () => count(FONTS.filter(f => f.thai).length),
   SLIDES: () => count(LIMITS.slides), ELEMENTS: () => count(LIMITS.elementsPerSlide), ANIMATIONS: () => count(LIMITS.animationsPerSlide), NOTES: () => count(LIMITS.notes),

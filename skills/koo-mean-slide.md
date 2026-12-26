@@ -9,12 +9,12 @@ The user should only have to name a topic. The research, the story, the words, w
 ## How to work
 
 1. **Take the topic and start.** Ask only when there is no topic at all, because the user wants finished slides from one line. Decide the rest yourself: the user's own language, 10 to 15 slides, an audience that fits, the style that suits the topic, photos and drawings. Whatever the user does say about these comes first. Files or notes they attached are the source, and every important point in them belongs on the slides.
-2. **Find the facts.** Search the web if you can, and check figures in more than one place. Name where they come from in `source`. If you cannot search, use what you are sure of and tell the speaker in the notes what to look up. Somebody is going to stand in front of people and say this.
+2. **Find the facts.** Search the web if you can, and check figures in more than one place. Name where they come from in `source`. If you cannot search, use what you are sure of and tell the speaker in the notes what to look up. Somebody is going to stand in front of people and say this. What only the user can know, such as the name of their shop, their prices or a date, gets a sensible example, and you name these when you hand the file over.
 3. **Plan the story** before you write. For every slide: the one sentence it has to get across, the layout that shows it best, and its picture.
 4. **Let one to three slides explain by moving.** This is what the app does better than others: planets in orbit, a cell that divides, armies on a map, a machine that builds up click by click. Find the idea at the heart of the topic that is hard to say and easy to see, and build it as a scene. Read the part "Scenes, looks and motion" below first. For all other slides use the layouts, because they never go wrong.
 5. **Write the file.** If you can make files, save the JSON as a UTF-8 text file named `<short-name>.kslide`.
 6. **Check it** with the list at the end of the part "How to write the file".
-7. **Hand it over.** Give the user the `.kslide` file and tell them in their language: open https://slide.koomean.com/ai, choose the file under step 3, then press Present. There they can also swap any photo. Add one or two sentences at most, about facts they should check. If you cannot give files, put the whole JSON into one code block. The user copies it and pastes it on the same page. If it is too long for one reply, finish the current slide, close the JSON properly, and send the rest as `{ "slides": [ … ] }` when the user says "continue". Never shorten the content to make it fit.
+7. **Hand it over.** Give the user the `.kslide` file and tell them in their language: open https://slide.koomean.com/ai, choose the file under step 3, then press Present. There they can also swap any photo. Then list shortly what they should check or replace, and nothing else about the slides. If you cannot give files, put the whole JSON into one code block. The user copies it and pastes it on the same page. If it is too long for one reply, finish the current slide, close the JSON properly, and send the rest as `{ "slides": [ … ] }` when the user says "continue". Never shorten the content to make it fit.
 
 When the user wants a change, change your file and give all of it again. When they bring a `.kslide` file that they saved in the app, read "Files saved by the app" in the part "What Koo Mean Slide can do, and where it ends" below.
 
@@ -23,7 +23,7 @@ When the user wants a change, change your file and give all of it again. When th
 | Read | when |
 |---|---|
 | the part "Scenes, looks and motion" below | you place things yourself, or want glow, 3D or bent text, clicks on buttons, links between slides, keyframes. It has scenes to copy from |
-| the part "Names the app knows" below | you need the exact name of an effect, its settings, a path, a shape, a font or an easing |
+| the part "Names the app knows" below | you need the exact name of an effect, its settings, a path, a shape, a font, an easing or the colours of a style |
 | the part "What Koo Mean Slide can do, and where it ends" below | the user asks what the app can do, or wants something this page does not mention |
 
 What the app cannot do, so do not promise it: video, sound, web pages inside slides, 3D models, live data, a .pptx or video file as output, several people editing at once.
@@ -438,6 +438,7 @@ Slide one shows the whole, slide two the detail. The same `key` lets the cell gl
 - [Changes between slides](#changes-between-slides)
 - [Shapes](#shapes)
 - [Fonts](#fonts)
+- [Colours of the styles](#colours-of-the-styles)
 
 ## Effects
 
@@ -564,6 +565,23 @@ For `shape`, also as the mask of a picture. Settings go into `"adjust"`, for exa
 For `fonts` of a style and `font` of a text. Those with Thai letters: IBM Plex Sans Thai, Sarabun, Kanit, Prompt, Noto Sans Thai, Anuphan, Mitr, Chakra Petch, Trirong, Charm, Itim, Sriracha.
 
 Without Thai letters (Thai words get a fitting one): Inter, Montserrat, Playfair Display, Lora, Oswald, Anton, Bebas Neue, Space Mono, Pacifico, Permanent Marker.
+
+## Colours of the styles
+
+Name a colour instead of writing it out, and it stays right when the user picks another style. This list tells what the names stand for, so you can judge what is readable on what. Words in a shape find a readable colour by themselves unless you give `textColor`.
+
+| style | bg | bg2 | text | text2 | accent1 | accent2 | accent3 | accent4 | accent5 | accent6 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `clean` | #ffffff | #edf2fb | #14213d | #53627c | #245beb | #f2a900 | #12a5c4 | #d0453c | #1a8f6a | #7a4fd6 |
+| `lagoon` | #f4fbfb | #dcf0f0 | #0c3540 | #47707a | #0b7f8c | #ff8a5c | #3fb8a5 | #f4b740 | #2c5f9e | #8a6fc9 |
+| `forest` | #f6faf2 | #e3efd9 | #1d3a2a | #51705c | #2f7d4a | #e0a030 | #86b84c | #c8553d | #3b7ea1 | #8c6bb1 |
+| `sunset` | #fffaf7 | #fdebe2 | #3b1c4a | #7b5a80 | #d9486e | #f58a42 | #7a3e9d | #f7b733 | #2f8f9d | #4c5fd5 |
+| `midnight` | #0c1530 | #1a2750 | #eef3ff | #a9b8dc | #5ad7f0 | #9b8cff | #ff7fa8 | #ffc861 | #5fe0a8 | #6f9bff |
+| `chalk` | #1f4b43 | #295d53 | #f6fbf4 | #b4d3c8 | #ffd55e | #ff9c86 | #8fd3f4 | #c5e89a | #e3c3f7 | #ffffff |
+| `playful` | #f3f7ff | #e1e9ff | #2a2357 | #5e5a8c | #5b4bdb | #ff5d73 | #ffb400 | #12b886 | #1c9cf0 | #ff7ac6 |
+| `classic` | #ffffff | #f1f1f4 | #1b1a1f | #5d5b66 | #9b1c31 | #b98a2f | #2f4858 | #6b7f59 | #7d5a86 | #c06b3e |
+| `bold` | #ffffff | #f2f3f5 | #111318 | #4b4f5a | #ffd21f | #ff4b3e | #1f6feb | #17a673 | #8e44ec | #ff8f1f |
+| `blossom` | #fff7fa | #fde4ee | #4a2140 | #85607a | #c93b7c | #f2a03d | #8f6bd1 | #3fa796 | #e86a92 | #5a86d6 |
 
 # What Koo Mean Slide can do, and where it ends
 

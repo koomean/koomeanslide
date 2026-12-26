@@ -7,6 +7,7 @@
 - [Changes between slides](#changes-between-slides)
 - [Shapes](#shapes)
 - [Fonts](#fonts)
+- [Colours of the styles](#colours-of-the-styles)
 
 ## Effects
 
@@ -133,3 +134,20 @@ For `shape`, also as the mask of a picture. Settings go into `"adjust"`, for exa
 For `fonts` of a style and `font` of a text. Those with Thai letters: IBM Plex Sans Thai, Sarabun, Kanit, Prompt, Noto Sans Thai, Anuphan, Mitr, Chakra Petch, Trirong, Charm, Itim, Sriracha.
 
 Without Thai letters (Thai words get a fitting one): Inter, Montserrat, Playfair Display, Lora, Oswald, Anton, Bebas Neue, Space Mono, Pacifico, Permanent Marker.
+
+## Colours of the styles
+
+Name a colour instead of writing it out, and it stays right when the user picks another style. This list tells what the names stand for, so you can judge what is readable on what. Words in a shape find a readable colour by themselves unless you give `textColor`.
+
+| style | bg | bg2 | text | text2 | accent1 | accent2 | accent3 | accent4 | accent5 | accent6 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `clean` | #ffffff | #edf2fb | #14213d | #53627c | #245beb | #f2a900 | #12a5c4 | #d0453c | #1a8f6a | #7a4fd6 |
+| `lagoon` | #f4fbfb | #dcf0f0 | #0c3540 | #47707a | #0b7f8c | #ff8a5c | #3fb8a5 | #f4b740 | #2c5f9e | #8a6fc9 |
+| `forest` | #f6faf2 | #e3efd9 | #1d3a2a | #51705c | #2f7d4a | #e0a030 | #86b84c | #c8553d | #3b7ea1 | #8c6bb1 |
+| `sunset` | #fffaf7 | #fdebe2 | #3b1c4a | #7b5a80 | #d9486e | #f58a42 | #7a3e9d | #f7b733 | #2f8f9d | #4c5fd5 |
+| `midnight` | #0c1530 | #1a2750 | #eef3ff | #a9b8dc | #5ad7f0 | #9b8cff | #ff7fa8 | #ffc861 | #5fe0a8 | #6f9bff |
+| `chalk` | #1f4b43 | #295d53 | #f6fbf4 | #b4d3c8 | #ffd55e | #ff9c86 | #8fd3f4 | #c5e89a | #e3c3f7 | #ffffff |
+| `playful` | #f3f7ff | #e1e9ff | #2a2357 | #5e5a8c | #5b4bdb | #ff5d73 | #ffb400 | #12b886 | #1c9cf0 | #ff7ac6 |
+| `classic` | #ffffff | #f1f1f4 | #1b1a1f | #5d5b66 | #9b1c31 | #b98a2f | #2f4858 | #6b7f59 | #7d5a86 | #c06b3e |
+| `bold` | #ffffff | #f2f3f5 | #111318 | #4b4f5a | #ffd21f | #ff4b3e | #1f6feb | #17a673 | #8e44ec | #ff8f1f |
+| `blossom` | #fff7fa | #fde4ee | #4a2140 | #85607a | #c93b7c | #f2a03d | #8f6bd1 | #3fa796 | #e86a92 | #5a86d6 |

@@ -7,6 +7,7 @@
 - [Changes between slides](#changes-between-slides)
 - [Shapes](#shapes)
 - [Fonts](#fonts)
+- [Colours of the styles](#colours-of-the-styles)
 
 ## Effects
 
@@ -53,3 +54,9 @@ For `shape`, also as the mask of a picture. Settings go into `"adjust"`, for exa
 For `fonts` of a style and `font` of a text. Those with Thai letters: {{THAI_FONTS}}.
 
 Without Thai letters (Thai words get a fitting one): {{OTHER_FONTS}}.
+
+## Colours of the styles
+
+Name a colour instead of writing it out, and it stays right when the user picks another style. This list tells what the names stand for, so you can judge what is readable on what. Words in a shape find a readable colour by themselves unless you give `textColor`.
+
+{{STYLE_COLORS}}
