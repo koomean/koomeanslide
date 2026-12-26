@@ -54,8 +54,17 @@ function dashIn(patterns: string[]): number | undefined {
   return rounds.length ? Math.min(...rounds) : undefined;
 }
 const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s*:\s*([^;}]*)/gi)].map(m => m[1]);
+/** Where the value of a variable ends: at a semicolon that is not inside brackets. */
+function valueOf(text: string): string {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(' || c === '[' || c === '{') depth++; else if (c === ')' || c === ']' || c === '}') { if (!depth--) return text.slice(0, i); } else if (c === ';' && !depth) return text.slice(0, i);
+  }
+  return text;
+}
 /** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
-const swellOf = (css: string): number => [...css.matchAll(/(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*\s*:([^;}]*)/gu)].reduce((n, m) => Math.min(MAX_SWELL, n * Math.max(1, count(m[1], /var\s*\(/gi))), 1);
+const swellOf = (css: string): number => css.split(/(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*[ \t\n\r\f]*:/u).slice(1).reduce((n, text) => Math.min(MAX_SWELL, n * Math.max(1, count(valueOf(text), /var\s*\(/gi))), 1);
 
 const VALUES = ['to', 'from', 'by', 'values'];
 
@@ -159,7 +168,7 @@ function drawingCost(root: Element, all: Element[]): number {
   const dashes = new Map<Element, number>(), dashed = (el: Element, patterns: string[]) => { const n = dashIn(patterns); if (n !== undefined) dashes.set(el, Math.min(n, dashes.get(el) ?? Infinity)); };
   /** Blurs held by variables count wherever a filter is made of one. */
   const usesVariable = new Set<Element>();
-  const fromVariable = (css: string) => css.split(/[;}]/).some(rule => { const at = rule.search(/filter\s*:/i); return at >= 0 && /var\s*\(/i.test(rule.slice(at)); });
+  const fromVariable = (css: string) => { const at = css.search(/filter\s*:/i); return at >= 0 && /var\s*\(/i.test(css.slice(at)); };
   let swell = 1, held = 0;
   const functions = new Map<Element, number>(), COSTLY = /(?:blur|drop-shadow)\s*\(/gi;
   let linked = 0, extra = 0, circle = false;
