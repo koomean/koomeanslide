@@ -17,6 +17,8 @@ export interface Loose {
 const SPACE = /\s|\ufeff|\u200b|\u2060/;
 const CLOSERS: Record<string, string> = { '"': '"', "'": "'", '\u201c': '\u201d', '\u201d': '\u201d', '\u2018': '\u2019', '\u2019': '\u2019', '`': '`' };
 const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\n', b: '', f: '', v: '\v', '\n': '' };
+/** Marks around a block of code. What stands between the end of one block and the next, or the end of all, are words such as "Here is the rest". */
+const FENCES = /(?:^|\n)[ \t]*```(?:[ \t\r]*\n[^`{}[\]]*(?:```(?=\w)|$))?[\w.:+-]*[ \t\r]*(?=\n|$)/g;
 const WORDS: Record<string, unknown> = { true: true, false: false, null: null, True: true, False: false, None: null, undefined: undefined, NaN: null };
 
 class Reader {
@@ -29,6 +31,7 @@ class Reader {
     const { s } = this;
     for (;;) {
       while (this.at < s.length && SPACE.test(s[this.at])) this.at++;
+      if (s.startsWith('```', this.at)) { this.at += 3; while (/\w/.test(s[this.at] ?? '')) this.at++; continue; }
       if (s[this.at] !== '/') return;
       const end = s[this.at + 1] === '/' ? s.indexOf('\n', this.at) : s[this.at + 1] === '*' ? s.indexOf('*/', this.at + 2) : -2;
       if (end === -2) return;
@@ -141,9 +144,12 @@ class Reader {
   }
 }
 
+/** Takes off the strokes that a text gets when it is put into another text. */
+export const unescaped = (text: string): string => text.replace(/\\(?:u([\da-f]{4})|([\s\S]))/gi, (_, hex: string | undefined, c: string) => (hex ? String.fromCharCode(parseInt(hex, 16)) : ESCAPES[c] ?? c));
+
 /** Finds the objects in an answer. Words around them are skipped. */
 export function readLoose(text: string): Loose {
-  const s = text.length > MAX_AI_TEXT ? text.slice(0, MAX_AI_TEXT) : text, values: Record<string, unknown>[] = [];
+  const s = (text.length > MAX_AI_TEXT ? text.slice(0, MAX_AI_TEXT) : text).replace(FENCES, ''), values: Record<string, unknown>[] = [];
   // An object starts with a field name. A brace in a sentence does not.
   const start = /\{\s*(?:["'\u201c\u201d\u2018\u2019]|\/[/*]|[A-Za-z_]\w{0,40}\s*:)/g, reader = new Reader(s);
   let cut = false;
