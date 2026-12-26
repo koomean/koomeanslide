@@ -4,7 +4,8 @@ import { paintColor } from '../model/color';
 import { walk } from '../model/transform';
 import { DeckError, LIMITS } from '../model/validate';
 import type { AssetMeta, Deck, Slide, SlideElement, Transition, TransitionType } from '../model/types';
-import { drawFree, paintOf } from './free';
+import { paintOf } from './colors';
+import { drawFree } from './free';
 import { findIcon, type IconSet } from './icons';
 import { creditSlides, type Credit } from './credits';
 import { art, DRAW, MOST, MOST_ROWS, type Beat, type Job, type Stored } from './layouts';
@@ -171,9 +172,13 @@ function bring(s: Sheet, beats: Beat[], style: Style, how: AiSlide['animate']): 
 }
 
 const TRANSITIONS: TransitionType[] = ['none', 'fade', 'dissolve', 'push', 'cover', 'uncover', 'wipe', 'split', 'iris', 'clock', 'blinds', 'zoom', 'flip', 'cube', 'swing', 'blur', 'fadeBlack', 'morph'];
-function transitionOf(name: string, first: boolean): Partial<Transition> {
+function transitionOf({ transition: name, turn }: AiSlide, first: boolean): Partial<Transition> {
   const type = TRANSITIONS.find(t => t.toLowerCase() === name.toLowerCase().replace(/[^a-z]/g, ''));
-  return type && type !== 'morph' ? { type, duration: 700 } : first ? { type: 'fade', duration: 500 } : MORPH(800);
+  const direction = (['left', 'right', 'up', 'down', 'in', 'out'] as const).find(d => d === turn.direction), ms = turn.ms > 0 ? Math.min(20_000, turn.ms) : undefined;
+  return {
+    ...(type && type !== 'morph' ? { type, duration: ms ?? 700 } : first ? { type: 'fade', duration: 500 } : MORPH(ms ?? 800)), ...(direction && { direction }),
+    ...(turn.advance >= 0 && { autoAdvance: Math.min(3600, turn.advance) * 1000 }),
+  };
 }
 
 /* ------------------------------------------------------------------ deck */
@@ -189,7 +194,7 @@ function ownScene(s: Sheet, a: AiSlide): Scene | undefined {
 
 /** The deck for an answer. The same answer always gives the same slides, apart from their ids. */
 export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { deck: Deck; issues: Issue[] } {
-  const style = styleOf(ai.look, FONTS.map(f => f.family)), issues = [...ai.issues], assets: Deck['assets'] = {}, slides: Slide[] = [];
+  const style = styleOf(ai.look, FONTS.map(f => f.family)), issues = [...ai.issues], assets: Deck['assets'] = {}, slides: Slide[] = [], links: Job['links'] = [], firsts = new Map<number, string>();
   const stored = (p: Picture | null): Stored | undefined => {
     const meta = p ? pictures.get(pictureKey(p)) : undefined;
     if (!meta) return undefined;
@@ -201,7 +206,7 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { d
     const s = new Sheet(style.theme, icons), n = part + (a.layout === 'section' ? 1 : 0), whole = ownScene(s, a) ?? style.draw(s, KINDS[a.layout] ?? 'page', n), found: Omit<Issue, 'slide'>[] = [];
     const side = hasSide(a) && stored(a.picture), scene: Scene = side ? { ...whole, room: { ...whole.room, w: W - SIDE - 52 - whole.room.x } } : whole;
     let full = false;
-    const job: Job = { s, a, style, scene, part: n, least, stored, crowded: () => { full = true; }, issue: (code, detail) => found.push({ code, ...(detail && { detail }) }) };
+    const job: Job = { s, a, style, scene, part: n, least, stored, crowded: () => { full = true; }, issue: (code, detail) => found.push({ code, ...(detail && { detail }) }), links };
     const beats = DRAW[a.layout](job), box = { x: W - SIDE, y: 0, w: SIDE, h: H };
     if (side) beats.push({ els: art(job, side.vector ? inset(box, 24, 90) : box, 0), effect: 'fade' });
     return { job, beats, found, full };
@@ -220,9 +225,11 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { d
       if (a.layout === 'section') part++;
       if (a.elements.length) drawFree(job, a.animate === 'none', end);
       issues.push(...found.map(i => ({ slide: whole.n, ...i })));
-      slides.push(s.slide({ back: scene.back, notes: a.notes, transition: transitionOf(a.transition, !slides.length), name: oneLine(a.title).replaceAll('**', '').slice(0, 80) }));
+      slides.push(s.slide({ back: scene.back, notes: a.notes, transition: transitionOf(a, !slides.length), name: oneLine(a.title).replaceAll('**', '').slice(0, 80) }));
+      if (!firsts.has(whole.n)) firsts.set(whole.n, slides.at(-1)!.id);
     }
   }
+  for (const { link, n } of links) link.slideId = firsts.get(n) ?? '';
   /** On which slides each picture stands. Some had no room, and do not travel with the deck. */
   const shown = new Map<string, Set<number>>();
   slides.forEach((slide, i) => walk(slide.elements, el => { if (el.type === 'image') { const on = shown.get(el.assetId); if (on) on.add(i + 1); else shown.set(el.assetId, new Set([i + 1])); } }));
@@ -232,6 +239,6 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { d
     slides.push(...creditSlides(credits, () => new Sheet(style.theme, icons), style, ai.slides.some(a => THAI.test(a.title + a.text))));
     issues.push({ slide: 0, code: 'photos' });
   }
-  const deck = deckOf(ai.title, style.theme, slides, { showSlideNumbers: ai.numbers });
+  const deck = deckOf(ai.title, style.theme, slides, { showSlideNumbers: ai.numbers, loop: ai.loop });
   return { deck: { ...deck, assets }, issues };
 }

@@ -35,9 +35,11 @@ export interface AiSlide {
   background: unknown;
   animate: 'auto' | 'click' | 'none';
   transition: string;
+  /** more about the way to this slide: which side it comes from, how long that takes, and after how many seconds the next one follows */
+  turn: { direction: string; ms: number; advance: number };
 }
 export type Issue = { slide: number; code: 'no-content' | 'chart' | 'table' | 'picture' | 'picture-wanted' | 'icon' | 'split' | 'cut' | 'element' | 'overlap' | 'chart-value' | 'left-out' | 'quiz' | 'unknown-field' | 'example' | 'photos' | 'photos-offline' | 'long'; detail?: string };
-export interface AiDeck { title: string; look: Raw; slides: AiSlide[]; issues: Issue[]; numbers: boolean }
+export interface AiDeck { title: string; look: Raw; slides: AiSlide[]; issues: Issue[]; numbers: boolean; /** starts again after the last slide */ loop: boolean }
 
 const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 type Tell = (code: Issue['code'], detail?: string) => void;
@@ -197,7 +199,7 @@ function fromGrid(grid: unknown[][], labels: string[], names: string[]): { label
   return { labels: rows.map(row => line(row[0])), series: Array.from({ length: Math.min(wide, 200) }, (_, k) => ({ name: name(k, wide, top ?? names), values: rows.map(row => row[k + 1]) })) };
 }
 
-function readChart(r: Raw, tell: Tell): ChartData | null {
+export function readChart(r: Raw, tell: Tell): ChartData | null {
   const given = field(r, ...CHART), c = isRaw(given) ? given : r, data = field(c, 'data'), inner = isRaw(data) ? data : c, raw = field(inner, 'series', 'datasets');
   let labels = list(field(inner, 'labels', 'categories', 'x')).map(line), series: Series[] = [];
   if (Array.isArray(raw) && raw.some(isRaw)) {
@@ -321,6 +323,12 @@ function unpacked(r: Raw): Raw {
   return r;
 }
 
+/** The change to this slide: a name, or an object with its settings. */
+function turned(r: Raw): Pick<AiSlide, 'transition' | 'turn'> {
+  const v = field(r, 'transition'), own = isRaw(v) ? v : {}, advance = field(r, 'advance', 'autoadvance');
+  return { transition: line(isRaw(v) ? field(own, 'type', 'name', 'effect') : v), turn: { direction: line(field(own, 'direction', 'from')).toLowerCase(), ms: numberOf(field(own, 'ms', 'duration')), advance: advance === undefined ? NaN : numberOf(advance) } };
+}
+
 function readSlide(given: Raw, n: number, issues: Issue[]): AiSlide {
   const r = unpacked(given), tell: Tell = (code, detail) => { issues.push({ slide: n, code, ...(detail && { detail }) }); };
   const name = line(field(r, 'layout', 'type', 'template', 'kind')), lists = has(r, ...SLIDE_LISTS), spread = !lists && Array.isArray(peek(r, 'content', 'body')), listed = spread ? field(r, 'content', 'body') : field(r, ...SLIDE_LISTS);
@@ -352,7 +360,7 @@ function readSlide(given: Raw, n: number, issues: Issue[]): AiSlide {
     kind: line(field(r, 'kind', 'diagram', 'shape', 'diagramtype')).toLowerCase() || (layout === 'diagram' && line(field(r, 'type')).toLowerCase()) || name.toLowerCase(), picture: readPicture(field(r, ...SHOWN)),
     side: /full|back/.test(side) ? 'full' : /left/.test(side) ? 'left' : 'right', icon: line(field(r, 'icon')), chart, table,
     elements: list(field(r, 'elements', 'extra', 'objects')).filter(isRaw).slice(0, 400), background: field(r, 'background', 'backgroundcolor', 'bg'),
-    animate: animate === false || /none|off|no/i.test(line(animate)) ? 'none' : /click|step/i.test(line(animate)) ? 'click' : 'auto', transition: line(field(r, 'transition')),
+    animate: animate === false || /none|off|no/i.test(line(animate)) ? 'none' : /click|step/i.test(line(animate)) ? 'click' : 'auto', ...turned(r),
   };
   const lost = [...new Set(unread(r))];
   if (lost.length) tell('unknown-field', lost.slice(0, 6).join(', '));
@@ -419,7 +427,7 @@ function readParts(text: string): AiDeck | null {
   if (cut) issues.push({ slide: slides.length, code: 'cut' });
   const style = field(head, 'style', 'theme', 'look'), colors = field(head, 'colors'), fonts = field(head, 'fonts');
   return {
-    title: (line(field(head, 'title', 'name')) || read[0].title).replaceAll('**', ''), slides: read, issues, numbers: field(head, 'slidenumbers') === true,
+    title: (line(field(head, 'title', 'name')) || read[0].title).replaceAll('**', ''), slides: read, issues, numbers: field(head, 'slidenumbers') === true, loop: field(head, 'loop') === true,
     look: isRaw(style) ? { ...style, colors: style.colors ?? colors, fonts: style.fonts ?? fonts } : { style, colors, fonts },
   };
 }

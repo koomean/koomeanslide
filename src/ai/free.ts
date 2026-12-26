@@ -1,36 +1,18 @@
-import { ink, lin, LOOP, type Play } from '../home/templates/kit';
+import { ink, LOOP, type Play } from '../home/templates/kit';
 import { effectsFor } from '../engine/presets';
 import { NONE, solid } from '../model/factory';
-import type { Animation, Color, Paint, Rect, SlideElement, Stroke } from '../model/types';
+import type { Color, ElementBase, Rect, SlideElement, Stroke } from '../model/types';
 import { SHAPES } from '../render/shapes';
 import { parsePathData } from '../render/pathdata';
 import { textHeight, textWidth } from '../render/text/layout';
+import { drawChart } from './chart';
+import { colorOf, paintOf } from './colors';
+import { dress, keysOf, wayOf } from './extras';
 import { framed, type Job } from './layouts';
-import { numberOf, pictureIn, words, type Raw } from './read';
+import { numberOf, pictureIn, readChart, words, type Raw } from './read';
 import { bodyOf, H, W, type Sheet } from './sheet';
-import { hexOf } from './styles';
 
 /* Things an assistant places by itself, on a slide of its own or on top of a layout. */
-
-const NAMED: Record<string, string> = {
-  white: '#ffffff', black: '#000000', red: '#e03131', green: '#2f9e44', blue: '#1c7ed6', yellow: '#fcc419', orange: '#f76707', purple: '#7048e8', pink: '#e64980', gray: '#868e96', grey: '#868e96', brown: '#8b5e3c', teal: '#0c8599', gold: '#e0a82e', navy: '#1b2a4e',
-};
-const THEME = /^@?(bg2?|text2?|accent[1-6])$/i;
-
-export function colorOf(v: unknown): Color | undefined {
-  if (typeof v !== 'string') return undefined;
-  const text = v.trim().toLowerCase(), own = THEME.exec(text);
-  if (own) return `@${own[1]}`;
-  if (/^#[0-9a-f]{8}$/.test(text)) return text;
-  return hexOf(text) ?? (Object.hasOwn(NAMED, text) ? NAMED[text] : text === 'accent' ? '@accent1' : undefined);
-}
-/** One colour, or several for a blend from the first to the last. */
-export function paintOf(v: unknown, angle: unknown): Paint | undefined {
-  if (v === 'none' || v === 'transparent') return NONE;
-  if (Array.isArray(v)) { const stops = v.map(colorOf).filter(c => c !== undefined).slice(0, 8); return stops.length > 1 ? lin(angle === undefined ? 90 : numberOf(angle), ...stops) : stops.length ? solid(stops[0]) : undefined; }
-  const color = colorOf(v);
-  return color ? solid(color) : undefined;
-}
 
 const has = (r: Raw, name: string): boolean => r[name] !== undefined && r[name] !== null && r[name] !== '';
 const within = (v: unknown, low: number, high: number, other: number): number => (v === undefined || v === null || v === '' ? other : Math.min(high, Math.max(low, numberOf(v))));
@@ -43,7 +25,7 @@ function strokeOf(r: Raw, color: Color | undefined, width: number): Stroke {
 const PRESETS: Record<string, string> = { circle: 'ellipse', oval: 'ellipse', square: 'rect', rectangle: 'rect', rounded: 'roundRect', roundedrect: 'roundRect', roundrect: 'roundRect', arrow: 'arrowRight', checkmark: 'check' };
 const shapeName = (v: unknown): string => {
   const name = words(v), key = name.toLowerCase().replace(/[^a-z\d]/g, '');
-  return Object.hasOwn(PRESETS, key) ? PRESETS[key] : SHAPES.find(x => x.id.toLowerCase() === key)?.id ?? 'rect';
+  return Object.hasOwn(PRESETS, key) ? PRESETS[key] : SHAPES.find(x => x.id.toLowerCase() === key)?.id ?? SHAPES.find(x => key.length > 3 && x.id.toLowerCase().startsWith(key.replace(/\d+$/, '')))?.id ?? 'rect';
 };
 
 function make(job: Job, r: Raw): SlideElement | null {
@@ -58,7 +40,18 @@ function make(job: Job, r: Raw): SlideElement | null {
     case 'text': case 'heading': case 'title': {
       const text = words(r.text ?? r.content);
       if (!text) return null;
-      return s.say(text, x, y, w || Math.max(80, W - x - 60), { ...say(kind === 'text' ? 26 : 44), color: color ?? job.scene.ink, v: /middle|center/.test(words(r.valign)) ? 'middle' : 'top' }, h || undefined);
+      const el = s.say(text, x, y, w || Math.max(80, W - x - 60), { ...say(kind === 'text' ? 26 : 44), color: color ?? (Array.isArray(r.color) ? colorOf(r.color[0]) : undefined) ?? job.scene.ink, v: /middle|center/.test(words(r.valign)) ? 'middle' : 'top' }, h || undefined);
+      const back = paintOf(r.fill, r.angle), line = colorOf(r.stroke);
+      if (back) el.fill = back;
+      if (line) el.stroke = strokeOf(r, line, within(r.strokeWidth, 0.5, 80, 3));
+      if (has(r, 'radius')) el.radius = within(r.radius, 0, 2000, 0);
+      return el;
+    }
+    case 'chart': case 'graph': {
+      const chart = readChart(r, code => job.issue(code));
+      if (!chart) { job.issue('chart'); return null; }
+      const els = drawChart(s, chart, { x, y, w: w || 560, h: h || 360 }).flatMap(b => [...b.els, ...b.along ?? []]);
+      return els.length ? s.together(els) : null;
     }
     case 'line': case 'arrow': case 'connector': {
       const x1 = within(r.x1 ?? r.x, -4000, 5000, 72), y1 = within(r.y1 ?? r.y, -4000, 5000, 72), x2 = within(r.x2, -4000, 5000, x1 + w), y2 = within(r.y2, -4000, 5000, y1 + h), head = words(r.arrow) || (kind === 'arrow' ? 'end' : '');
@@ -126,7 +119,7 @@ function wordsAt(s: Sheet, el: SlideElement): Rect | null {
 function checkWords(job: Job, made: { el: SlideElement; r: Raw }[]): void {
   const seen: Rect[] = [];
   for (const { el, r } of made) {
-    if (['out', 'exit', 'move', 'orbit'].some(name => has(r, name))) continue;
+    if (['out', 'exit', 'until', 'on', 'move', 'orbit', 'keys', 'curve'].some(name => has(r, name))) continue;
     const a = wordsAt(job.s, el);
     if (!a) continue;
     const slack = 10, meets = seen.some(b => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > slack && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > slack);
@@ -135,38 +128,55 @@ function checkWords(job: Job, made: { el: SlideElement; r: Raw }[]): void {
   }
 }
 
-/** Draws them and gives them their motion. Things with `step` wait for a click: 1 for the first click, 2 for the next. */
+/** What happens at one moment of a slide: `at` ms after the click `step`, or after `on` was clicked. */
+interface Act { step: number; on?: SlideElement; at: number; run: (play: Play) => void }
+
+/**
+ * Draws them and gives them their motion. Things with `step` wait for a click: 1 for the first click, 2 for the next. `until` is the
+ * click that takes them away, and `on` names a thing that has to be clicked itself.
+ */
 export function drawFree(job: Job, still: boolean, from: number): void {
-  const { s } = job, made: { el: SlideElement; r: Raw; step: number }[] = [];
-  for (const r of job.a.elements) {
-    const el = make(job, r);
-    if (!el) continue;
+  const { s } = job, made: { el: SlideElement; r: Raw }[] = [], named = new Map<string, SlideElement>();
+  const toSlide = (n: number): NonNullable<ElementBase['link']> => { const link = { type: 'slide' as const, slideId: '' }; job.links.push({ link, n }); return link; };
+  const add = (r: Raw, depth = 0): SlideElement | null => {
+    const kids = Array.isArray(r.elements) || Array.isArray(r.children) ? (depth < 6 ? [r.elements, r.children].flat() : []).filter((k): k is Raw => typeof k === 'object' && k !== null && !Array.isArray(k)).slice(0, 400).flatMap(k => add(k, depth + 1) ?? []) : undefined;
+    const el = !kids ? make(job, r) : kids.length ? s.together(kids) : null;
+    if (!el) return null;
     if (has(r, 'rotate') || has(r, 'rotation')) el.rotation = numberOf(r.rotate ?? r.rotation) % 360;
     if (has(r, 'opacity')) { const o = numberOf(r.opacity); el.opacity = Math.min(1, Math.max(0, o > 1 ? o / 100 : o)); }
-    const key = words(r.key).slice(0, 60);
+    const key = words(r.key).slice(0, 60), name = words(r.name).slice(0, 80);
     if (key) el.morphKey = key;
-    made.push({ el, r, step: Math.min(99, Math.max(0, Math.round(numberOf(r.step ?? r.click)))) });
-  }
+    if (name && words(r.type).toLowerCase() !== 'icon') { el.name = name; if (!named.has(name)) named.set(name, el); }
+    dress(el, r, toSlide);
+    made.push({ el, r });
+    return el;
+  };
+  for (const r of job.a.elements) add(r);
   checkWords(job, made);
   if (still) return;
-  let clicked = 0;
-  const layout = s.animations.splice(0), first0 = layout.findIndex(a => a.start.on === 'click'), later = first0 < 0 ? [] : layout.splice(first0);
-  s.animations.push(...layout);
-  let placed = false;
-  for (const { el, r, step } of [...made].sort((a, b) => a.step - b.step)) {
-    // What needs no click comes before the clicks of the layout.
-    if (step && !placed) { s.animations.push(...later); placed = true; }
-    const wait = within(r.delay, 0, 60_000, 0), orbit = orbitOf(el, r.orbit), ms = !orbit && (has(r, 'ms') || has(r, 'duration')) ? within(r.ms ?? r.duration, 50, 60_000, 600) : undefined, enter = effectName('entrance', r.in ?? r.enter ?? r.entrance) ?? (step ? 'fade' : undefined);
-    const first = step > 0 && step !== clicked, base = step ? 0 : from;
-    let lead: Animation | undefined;
-    const play = (at: number): Play => (step ? lead ? { on: lead, delay: at } : { on: first ? 'click' : 'with', delay: at } : { at: base + at });
-    if (enter) { lead = s.enter(el, enter, { ...play(wait), ...(ms !== undefined && { ms }) }); clicked = step; }
-    const after = (enter ? ms ?? 600 : 0), move = moveOf(r.move), stress = effectName('emphasis', r.emphasis ?? r.effect), loop = effectName('emphasis', r.loop), gone = effectName('exit', r.out ?? r.exit);
-    if (move) s.move(el, move, { ...play(wait + after), ms: ms && !enter ? ms : 1600, ...(r.loop === true && { repeat: LOOP, auto: true }) });
-    if (orbit) s.move(el, orbit, { ...play(wait), ms: within(r.ms ?? r.duration, 500, 600_000, 12_000), ease: 'linear', repeat: LOOP });
-    if (stress) s.stress(el, stress, play(wait + after));
-    if (loop) s.stress(el, loop, { ...play(wait + after), repeat: LOOP });
-    if (gone) s.leave(el, gone, play(wait + after + 1600));
+
+  const acts: Act[] = [], click = (v: unknown): number => Math.min(99, Math.max(0, Math.round(numberOf(v) || 0)));
+  for (const { el, r } of made) {
+    const step = click(r.step ?? r.click), until = click(r.until), on = has(r, 'on') ? named.get(words(r.on)) : undefined, when = { step, ...(on && { on }) }, { coming, again, orient } = wayOf(r), keys = keysOf(r.keys);
+    const wait = within(r.delay, 0, 60_000, 0), orbit = orbitOf(el, r.orbit), ms = !orbit && (has(r, 'ms') || has(r, 'duration')) ? within(r.ms ?? r.duration, 50, 60_000, 600) : undefined, enter = effectName('entrance', r.in ?? r.enter ?? r.entrance) ?? (step || on ? 'fade' : undefined);
+    if (enter) acts.push({ ...when, at: wait, run: play => s.enter(el, enter, { ...play, ...coming, ...(ms !== undefined && { ms }) }) });
+    const after = wait + (enter ? ms ?? 600 : 0), move = moveOf(r.move), stress = effectName('emphasis', r.emphasis ?? (typeof r.effect === 'string' && !has(r, 'effects') ? r.effect : undefined)), loop = effectName('emphasis', r.loop), gone = effectName('exit', r.out ?? r.exit);
+    if (move) acts.push({ ...when, at: after, run: play => s.move(el, move, { ...play, ...again, orient, ms: ms && !enter ? ms : 1600, ...(r.loop === true && { repeat: LOOP, auto: true }) }) });
+    if (orbit) acts.push({ ...when, at: wait, run: play => s.move(el, orbit, { ...play, orient, ms: within(r.ms ?? r.duration, 500, 600_000, 12_000), ease: 'linear', repeat: LOOP }) });
+    if (keys) acts.push({ ...when, at: after, run: play => s.keys(el, keys, { ...play, ...again, ms: within(r.keysMs, 50, 600_000, ms && !enter ? ms : 1500), ...(r.loop === true && { repeat: LOOP }) }) });
+    if (stress) acts.push({ ...when, at: after, run: play => s.stress(el, stress, { ...play, ...again }) });
+    if (loop) acts.push({ ...when, at: after, run: play => s.stress(el, loop, { ...play, ...again, repeat: LOOP }) });
+    if (until > step) acts.push({ step: until, at: 0, run: play => s.leave(el, gone ?? 'fadeOut', { ...play, ...coming }) });
+    else if (gone) acts.push({ ...when, at: after + 1600, run: play => s.leave(el, gone, { ...play, ...coming }) });
   }
-  if (!placed) s.animations.push(...later);
+  const layout = s.animations.splice(0), first = layout.findIndex(a => a.start.on === 'click'), later = first < 0 ? [] : layout.splice(first);
+  s.animations.push(...layout);
+  const own = acts.filter(a => !a.on), byItself = own.filter(a => !a.step), clicked = own.filter(a => a.step).sort((a, b) => a.step - b.step || a.at - b.at);
+  for (const { at, run } of byItself) run({ at: from + at });
+  // What needs no click comes before the clicks of the layout.
+  s.animations.push(...later);
+  let last = 0;
+  for (const { step, at, run } of clicked) { run(step === last ? { at } : { on: 'click', delay: at }); last = step; }
+  // Things that are clicked themselves have a sequence of their own each.
+  for (const lead of new Set(acts.flatMap(a => a.on ?? []))) acts.filter(a => a.on === lead).sort((a, b) => a.at - b.at).forEach(({ at, run }, i) => run(i ? { at } : { on: lead, delay: at }));
 }

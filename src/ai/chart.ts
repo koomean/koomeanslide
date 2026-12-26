@@ -107,7 +107,11 @@ export function drawChart(s: Sheet, c: ChartData, box: Rect): Beat[] {
 }
 
 function round(s: Sheet, c: ChartData, { x, y, w, h }: Rect, hue: (i: number) => Color, number: (v: number) => string): Beat[] {
-  const values = c.series[0].values.map(v => (v > 0 ? v : 0)), total = values.reduce((a, b) => a + b, 0) || 1, r = Math.min(h, w * 0.52) / 2, cx = x + r, cy = y + h / 2, hole = c.type === 'donut' ? r * 0.58 : 0;
+  const values = c.series[0].values.map(v => (v > 0 ? v : 0)), total = values.reduce((a, b) => a + b, 0) || 1, percent = (v: number) => `${Math.round((v / total) * 100)}%`, sums = Math.abs(total - 100) < 0.6 || c.unit === '%';
+  const n = values.length, row = Math.min(70, h / n), size = Math.min(27, row * 0.46), gap = w < 700 ? 34 : 56, widest = Math.min(330, Math.max(...c.labels.map(l => s.width(l, { size }))) + 4);
+  // In a narrow box the shares alone stand beside the names, and the circle makes room for them.
+  const told = (v: number, i: number, short: boolean): string => (Number.isNaN(c.series[0].values[i]) ? '–' : sums ? number(v) + (c.unit === '%' ? '' : '%') : short ? percent(v) : `${number(v)} (${percent(v)})`), rest = (short: boolean) => 34 + widest + 14 + Math.max(...values.map((v, i) => s.width(told(v, i, short), { size, weight: 700 }))) + 6;
+  const usual = Math.min(h, w * 0.52), short = rest(false) > w - usual - gap, r = Math.max(Math.min(usual, w * 0.34), Math.min(usual, w - gap - rest(short))) / 2, cx = x + r, cy = y + h / 2, hole = c.type === 'donut' ? r * 0.58 : 0;
   const shade = (i: number): Color => (i < 6 ? hue(i) : s.mix(hue(i), '@bg', 0.45)), at = (a: number, d: number) => `${(cx + Math.cos(a) * d).toFixed(2)} ${(cy + Math.sin(a) * d).toFixed(2)}`;
   const slices: SlideElement[] = [];
   let turn = -Math.PI / 2;
@@ -118,12 +122,12 @@ function round(s: Sheet, c: ChartData, { x, y, w, h }: Rect, hue: (i: number) =>
     slices.push(s.draw(`M${at(turn, r)}A${r} ${r} 0 ${big} 1 ${at(end, r)}${hole ? `L${at(end, hole)}A${hole} ${hole} 0 ${big} 0 ${at(turn, hole)}Z` : `L${cx} ${cy}Z`}`, shade(i), { stroke: ink('@bg', 3) }));
     turn += sweep;
   });
-  const lead = c.highlight >= 0 ? c.highlight : values.indexOf(Math.max(...values)), percent = (v: number) => `${Math.round((v / total) * 100)}%`;
+  const lead = c.highlight >= 0 ? c.highlight : values.indexOf(Math.max(...values));
   const middle = hole ? [s.say(percent(values[lead]), cx - hole, cy - 46, hole * 2, { font: '@heading', size: Math.min(58, hole * 0.5), weight: 700, align: 'center', v: 'middle', lh: 1.2 }, 62), s.say(c.labels[lead], cx - hole * 0.8, cy + 16, hole * 1.6, { size: 18, color: '@text2', align: 'center', lh: 1.25 }, 46)] : [];
-  const n = values.length, row = Math.min(70, h / n), left = x + 2 * r + 56, size = Math.min(27, row * 0.46), top = y + (h - row * n) / 2, sums = Math.abs(total - 100) < 0.6 || c.unit === '%';
+  const left = x + 2 * r + gap, top = y + (h - row * n) / 2;
   const beats: Beat[] = [{ els: slices, effect: 'clock', ms: 1000, along: middle }];
   c.labels.forEach((label, i) => {
-    const cyr = top + (i + 0.5) * row, value = Number.isNaN(c.series[0].values[i]) ? '–' : sums ? number(values[i]) + (c.unit === '%' ? '' : '%') : `${number(values[i])} (${percent(values[i])})`, vw = s.width(value, { size, weight: 700 }) + 6, room = x + w - left - 34 - vw - 14;
+    const cyr = top + (i + 0.5) * row, value = told(values[i], i, short), vw = s.width(value, { size, weight: 700 }) + 6, room = x + w - left - 34 - vw - 14;
     beats.push({ els: [s.round(left, cyr - 9, 20, 20, 6, shade(i)), s.say(label, left + 34, cyr - row / 2, Math.max(60, room), { size, v: 'middle', lh: 1.25 }, row), s.say(value, Math.min(x + w - vw, left + 34 + Math.max(60, Math.min(room, 330)) + 14), cyr - row / 2, vw, { size, weight: 700, v: 'middle' }, row)] });
   });
   return beats;

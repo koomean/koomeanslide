@@ -20,6 +20,8 @@ export interface Job {
   /** Tells that the words do not fit, not even at the smallest size. */
   crowded(): void;
   issue(code: Issue['code'], detail?: string): void;
+  /** links to the slide that was the nth in the answer, whose id is known when all are drawn */
+  links: { link: { type: 'slide'; slideId: string }; n: number }[];
 }
 
 const THAI = /[\u0e00-\u0e7f]/;
