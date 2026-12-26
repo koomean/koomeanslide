@@ -54,17 +54,26 @@ function dashIn(patterns: string[]): number | undefined {
   return rounds.length ? Math.min(...rounds) : undefined;
 }
 const dashesOf = (css: string): string[] => [...css.matchAll(/stroke-dasharray\s*:\s*([^;}]*)/gi)].map(m => m[1]);
-/** Where the value of a variable ends: at a semicolon that is not inside brackets. */
-function valueOf(text: string): string {
-  let depth = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '(' || c === '[' || c === '{') depth++; else if (c === ')' || c === ']' || c === '}') { if (!depth--) return text.slice(0, i); } else if (c === ';' && !depth) return text.slice(0, i);
+const CLOSES: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+/**
+ * Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. Reads the
+ * declarations the way browsers do, where a semicolon or another name inside brackets is part of the value.
+ */
+function swellOf(css: string): number {
+  const open: string[] = [];
+  let from = 0, swell = 1, variable: boolean | undefined;
+  const own = (at: number): boolean => (variable ??= css.slice(from, at).trimStart().startsWith('--'));
+  const end = (at: number) => { if (own(at)) swell = Math.min(MAX_SWELL, swell * Math.max(1, count(css.slice(from, at), /var\s*\(/gi))); from = at + 1; variable = undefined; };
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (open.length) { if (c === open.at(-1)) open.pop(); else if (CLOSES[c]) open.push(CLOSES[c]); }
+    // A rule inside a rule has declarations of its own.
+    else if (c === ';' || c === '}' || (c === '{' && !own(i))) end(i);
+    else if (CLOSES[c]) open.push(CLOSES[c]);
   }
-  return text;
+  end(css.length);
+  return swell;
 }
-/** Variables made of other variables grow with every level: ten that each hold the next one twice are a thousand. */
-const swellOf = (css: string): number => css.split(/(?<![\w\u0080-\u{10ffff}-])--[\w\u0080-\u{10ffff}-]*[ \t\n\r\f]*:/u).slice(1).reduce((n, text) => Math.min(MAX_SWELL, n * Math.max(1, count(valueOf(text), /var\s*\(/gi))), 1);
 
 const VALUES = ['to', 'from', 'by', 'values'];
 

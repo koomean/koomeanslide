@@ -69,6 +69,8 @@ describe('pictures that would hold up the browser', () => {
     ['wide outlines measured by the shape', svg(`<filter id="f" primitiveUnits="objectBoundingBox"><feMorphology radius=".3"/></filter>${'<rect width="8" height="8" filter="url(#f)"/>'.repeat(4)}`)],
     ...['a', '\u00e9', 'x\u00e9', '\u{1f600}', '\\e9 '].map((name): [string, string] => [`blurs in variables that double, named --${name}`, svg(`<style>:root{--${name}0:blur(2px);${times(12, i => `--${name}${i + 1}:var(--${name}${i}) var(--${name}${i});`)}}.b{filter:var(--${name}12)}</style><g class="b"/>`)]),
     ['blurs in variables that double behind a semicolon in brackets', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i},[;]) var(--a${i});`)}}.b{filter:var(--none,[;]) var(--a12)}</style><g class="b"/>`)],
+    ...['var(--a#,--x:) var(--a#)', 'var(--a#,{;--y:1}) var(--a#)', 'var( --a#) VAR(--a#)'].map((value): [string, string] => [`blurs in variables that double as ${value}`, svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:${value.replaceAll('#', String(i))};`)}}.b{filter:var(--a12)}</style><g class="b"/>`)]),
+    ['blurs in variables of rules inside rules', svg(`<style>.b{color:red;g{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}filter:var(--a12)}}</style><g class="b"><g/></g>`)],
     ['blurs in variables that double', svg(`<style>:root{--a0:blur(2px);${times(12, i => `--a${i + 1}:var(--a${i}) var(--a${i});`)}}.b{filter:var(--a12)}</style><g class="b"/>`)],
     ['filters that look far around', svg(`<filter id="f"><feConvolveMatrix order="60"/><feMorphology radius="200"/></filter>${'<rect width="400" height="400" filter="url(#f)"/>'.repeat(5)}`)],
     ['patterns in the steps of an animation', nested['pattern in a style sheet'](8).replace('.p7{', '@keyframes k{from{').replace(/(from\{fill:url\("#a7"\)\})/, '$1}.p7{animation:k 1s}')],
@@ -102,7 +104,7 @@ describe('pictures that would hold up the browser', () => {
   });
 
   it('are measured in a moment, whatever their style sheets repeat', () => {
-    for (const css of [`a{${'-'.repeat(200_000)}}`, `a{x:${'filter:'.repeat(40_000)}}`, `a{${'--a'.repeat(60_000)}}`, `a{--${'\u00a0'.repeat(200_000)}}`, `a{${'filter '.repeat(40_000)}}`, `a{${'--a:('.repeat(40_000)}}`, `a{filter:${' '.repeat(200_000)}x}`]) {
+    for (const css of [`a{${'-'.repeat(200_000)}}`, `a{x:${'filter:'.repeat(40_000)}}`, `a{${'--a'.repeat(60_000)}}`, `a{--${'\u00a0'.repeat(200_000)}}`, `a{${'filter '.repeat(40_000)}}`, `a{${'--a:('.repeat(40_000)}}`, `a{${' '.repeat(100_000)}--a:${'{}'.repeat(50_000)}}`, `a{filter:${' '.repeat(200_000)}x}`]) {
       const from = performance.now();
       verdict(svg(`<style>${css}</style><rect width="9" height="9" style="${css.slice(2, -1)}"/>`));
       expect(performance.now() - from, css.slice(0, 12)).toBeLessThan(700);
