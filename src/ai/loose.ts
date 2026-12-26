@@ -5,7 +5,7 @@
 
 /** Deeper nesting than any real answer has. */
 const MAX_DEPTH = 40;
-export const MAX_AI_TEXT = 8_000_000;
+export const MAX_AI_TEXT = 48_000_000;
 
 export interface Loose {
   /** every object that stands by itself in the text, in order */

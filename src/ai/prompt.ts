@@ -4,6 +4,7 @@ import { SHAPES } from '../render/shapes';
 import guide from './guide.md?raw';
 import { STYLES } from './styles';
 
+export type Pictures = 'both' | 'photos' | 'drawings' | 'none';
 export interface Wish {
   topic: string; audience: string;
   /** about how many slides; 0 leaves it to the assistant */
@@ -12,7 +13,18 @@ export interface Wish {
   language: string;
   /** a style's id, or empty to leave it to the assistant */
   style: string;
+  pictures: Pictures;
 }
+
+/** The first and the last words of the instructions, by which they are known when somebody pastes them as an answer. */
+export const BEGINS = 'Make a complete, beautiful slide presentation as a file for the app Koo Mean Slide.', ENDS = 'nothing left as a placeholder.';
+
+const PICTURES: Record<Pictures, string> = {
+  both: 'yes, on at least half of the slides, the cover included. Take photos for things people can see, and draw yourself what a photo cannot show',
+  photos: 'photos on at least half of the slides, the cover included. Give the words to find them with, as the guide tells. No drawings of your own',
+  drawings: 'draw them yourself as SVG, on at least a third of the slides, the cover included. No photos',
+  none: 'none. Use icons, charts, numbers and diagrams instead',
+};
 
 const LOOPS = ['pulse', 'spin', 'float', 'heartbeat', 'swing', 'blink', 'jelly', 'wave'];
 /** The guide with the names this version of the app knows. */
@@ -25,9 +37,9 @@ export const guideText = (): string => guide
   .trim();
 
 /** Everything an assistant has to know, in one message. */
-export function promptFor({ topic, audience, count, language, style }: Wish): string {
+export function promptFor({ topic, audience, count, language, style, pictures }: Wish): string {
   const about = topic.trim();
-  return `Make a complete, beautiful slide presentation as a file for the app Koo Mean Slide. Write the whole file yourself, following the guide below.
+  return `${BEGINS} Write the whole file yourself, following the guide below.
 
 # What I want
 
@@ -35,6 +47,7 @@ export function promptFor({ topic, audience, count, language, style }: Wish): st
 - Language of the slides and notes: ${language}
 - Length: ${count ? `about ${count} slides, cover and end included` : 'as many slides as the topic needs, usually 8 to 16'}
 ${audience.trim() ? `- Audience and occasion: ${audience.trim()}\n` : ''}- Style: ${style ? `\`${style}\`` : 'choose the one that suits the topic'}
+- Pictures: ${PICTURES[pictures]}
 - If I attached files or wrote notes in this chat, build the slides from them and keep every important point.
 
 # How to give it to me
@@ -47,6 +60,6 @@ Do not show me a draft and do not ask questions first. Outside the file, write o
 
 ${guideText()}
 
-Before you send it, check: valid JSON with double quotes, no comments, every slide has a layout and notes, nothing left as a placeholder.
+Before you send it, check: valid JSON with double quotes, no comments, every slide has a layout and notes, ${pictures === 'none' ? '' : 'the pictures I asked for are there, '}${ENDS}
 `;
 }

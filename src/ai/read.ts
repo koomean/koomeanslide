@@ -8,8 +8,16 @@ export const LAYOUTS = [
 export type Layout = (typeof LAYOUTS)[number];
 
 export type Raw = Record<string, unknown>;
-export interface Picture { svg: string; data: string; describe: string }
-export interface Item { title: string; text: string; icon: string; value: string; when: string }
+export interface Picture {
+  /** a drawing the assistant made, or a file it put into its answer */
+  svg: string; data: string;
+  describe: string;
+  /** what to look for in the picture library */
+  search: string;
+  /** it gave the address of a picture on the web, which the page may not load */
+  link: boolean;
+}
+export interface Item { title: string; text: string; icon: string; value: string; when: string; picture?: Picture | null }
 export interface Block { title: string; text: string; icon: string; items: Item[] }
 /** A value that is missing is NaN. */
 export interface ChartData { type: 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut'; labels: string[]; series: { name: string; values: number[] }[]; unit: string; highlight: number }
@@ -28,7 +36,7 @@ export interface AiSlide {
   animate: 'auto' | 'click' | 'none';
   transition: string;
 }
-export type Issue = { slide: number; code: 'no-content' | 'chart' | 'table' | 'picture' | 'picture-wanted' | 'icon' | 'split' | 'cut' | 'element' | 'overlap' | 'chart-value' | 'left-out' | 'quiz' | 'unknown-field' | 'example'; detail?: string };
+export type Issue = { slide: number; code: 'no-content' | 'chart' | 'table' | 'picture' | 'picture-wanted' | 'icon' | 'split' | 'cut' | 'element' | 'overlap' | 'chart-value' | 'left-out' | 'quiz' | 'unknown-field' | 'example' | 'photos' | 'photos-offline' | 'long'; detail?: string };
 export interface AiDeck { title: string; look: Raw; slides: AiSlide[]; issues: Issue[]; numbers: boolean }
 
 const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,14 +85,18 @@ const tidy = (text: string): string => decoded(text.replace(/\r\n?/g, '\n').repl
   .replace(/^[ \t]*#{1,6}[ \t]+(?!of\b)/gm, '').replace(/`([^`\n]+)`/g, '$1').replace(/!?\[([^[\]\n]+)\]\((?:https?:|mailto:)[^\s()]*\)/g, '$1')
   .replace(/\*{3}([^*\n]+)\*{3}/g, '**$1**').replace(/(^|[^\p{L}\p{M}\p{N}*])\*(?=[^\s*])([^*\n]*[^\s*])\*(?![\p{L}\p{M}\p{N}*])/gmu, '$1$2');
 
+/** No slide can show more words than this in one text, and measuring them would take long. */
+const MAX_WORDS = 20_000;
 /** Any plain value as text. Lists become lines, and of an object its name and text are taken. Drawings and files stay as they are. */
 export function words(v: unknown): string {
-  if (typeof v === 'string') return (/<svg[\s>]|^\s*data:/i.test(v) ? v : tidy(v)).trim();
+  if (typeof v === 'string') return (/<svg[\s>]|^\s*data:/i.test(v) ? v : tidy(v).slice(0, MAX_WORDS)).trim();
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   if (Array.isArray(v)) return v.map(words).filter(Boolean).join('\n');
   return isRaw(v) ? [field(v, 'title', 'name', 'heading', 'label'), field(v, 'text', 'description', 'value')].map(words).filter(Boolean).join(': ') : '';
 }
-const line = (v: unknown): string => words(v).replace(/^[-–•*·▪]\s+/, '').replace(/\s*\n\s*/g, ' ');
+/** Several lines put into one. */
+export const oneLine = (text: string): string => (text.includes('\n') ? text.split('\n').map(l => l.trim()).filter(Boolean).join(' ') : text);
+const line = (v: unknown): string => oneLine(words(v).replace(/^[-–•*·▪]\s+/, ''));
 const say = (r: Raw, ...names: Bare[]): string => { const v = field(r, ...names); return typeof v === 'boolean' ? '' : words(v); };
 /** Everything these fields say, one below the other. */
 const gather = (r: Raw, ...names: Bare[]): string => [...new Set(names.map(n => say(r, n)))].filter(Boolean).join('\n');
@@ -92,6 +104,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : isRaw(v) ? Objec
 
 /* ------------------------------------------------------- points and sides */
 
+const SHOWN: Bare[] = ['picture', 'image', 'illustration', 'photo', 'svg', 'pictures', 'images', 'photos'];
 const NAMED: Bare[] = ['title', 'heading', 'name', 'label', 'term', 'head', 'header', 'event', 'question', 'topic', 'milestone', 'phase', 'stage'];
 const TOLD: Bare[] = ['subtitle', 'text', 'description', 'desc', 'body', 'detail', 'details', 'content', 'explanation', 'caption', 'summary', 'info', 'answer'];
 const POINTS: Bare[] = ['items', 'points', 'bullets', 'list', 'bulletpoints', 'keypoints'];
@@ -109,6 +122,7 @@ function readItem(v: unknown): Item {
   return {
     title: line(field(v, ...NAMED)), text: [long && unit, gather(v, ...TOLD), ...under].filter(Boolean).join('\n'), icon: line(field(v, 'icon')),
     value: figure && measured(line(field(v, 'prefix')) + figure + line(field(v, 'suffix')), long ? '' : unit), when: line(field(v, 'when', 'date', 'year', 'time', 'period')),
+    ...(has(v, ...SHOWN) && { picture: readPicture(field(v, ...SHOWN)) }),
   };
 }
 const readItems = (v: unknown): Item[] => list(v).slice(0, 200).map(readItem).filter(i => i.title || i.text || i.value || i.when);
@@ -230,13 +244,19 @@ function readTable(r: Raw, tell: Tell): AiSlide['table'] {
   return { head: head.length ? even(head) : [], rows: rows.map(even) };
 }
 
+const TELLS: Bare[] = ['describe', 'description', 'prompt', 'alt', 'caption', 'text'];
 export function readPicture(v: unknown): Picture | null {
-  const pack = (text: string): Picture => (/<svg[\s>]/i.test(text) ? { svg: text.slice(text.search(/<svg[\s>]/i)), data: '', describe: '' }
-    : /^data:image\/[a-z+.-]+[;,]/i.test(text) ? { svg: '', data: text, describe: '' } : { svg: '', data: '', describe: /^https?:/i.test(text) ? '' : text });
-  if (typeof v === 'string' && v.trim()) return pack(v.trim());
-  if (!isRaw(v)) return null;
-  const made = pack(say(v, 'svg', 'data', 'src', 'url', 'image') || say(v, 'describe', 'description', 'prompt', 'alt', 'caption', 'text'));
-  return { ...made, describe: say(v, 'describe', 'description', 'prompt', 'alt', 'caption', 'text') || made.describe };
+  if (Array.isArray(v)) return v.map(readPicture).find(Boolean) ?? null;
+  const r: Raw = isRaw(v) ? v : { data: v }, given = say(r, 'svg', 'data', 'src', 'url', 'image', 'picture', 'href', 'link'), at = given.search(/<svg[\s>]/i);
+  const drawn = at >= 0, file = !drawn && /^data:image\/[a-z+.-]+[;,]/i.test(given), link = !drawn && !file && /^(?:https?:|www\.|\/\/)/i.test(given);
+  const search = line(field(r, 'search', 'query', 'keywords', 'keyword', 'searchterms', 'searchquery', 'find')).slice(0, 200), describe = say(r, ...TELLS) || (drawn || file || link ? '' : given) || search;
+  return drawn || file || link || describe ? { svg: drawn ? given.slice(at) : '', data: file ? given : '', describe: describe.slice(0, 400), search, link } : null;
+}
+/** The picture of something an assistant placed itself. */
+export function pictureIn(e: Raw): Picture | null {
+  if (!has(e, 'svg', 'data', 'picture', 'src', 'search') && !/^(?:picture|image|photo|svg)$/i.test(words(e.type))) return null;
+  const inner = field(e, 'picture');
+  return readPicture(isRaw(inner) ? inner : e);
 }
 
 const NAMES: Record<string, Layout> = {
@@ -309,7 +329,7 @@ function readSlide(given: Raw, n: number, issues: Issue[]): AiSlide {
   if (!['bullets', 'agenda', 'quiz', 'end'].includes(layout)) items = headed(items);
   items = items.map(i => (layout === 'timeline' ? inFront(i, i.when ? 'when' : 'value') : layout === 'numbers' ? inFront(i, i.value ? 'value' : 'when') : layout === 'steps' && !i.icon && i.when.length < 4 ? i : inFront(i)));
   const sides = layout === 'columns' || layout === 'compare';
-  let blocks = sides ? list(field(r, 'columns', 'sides')).map(readBlock) : [];
+  let blocks = sides ? list(field(r, 'columns', 'sides', 'blocks')).map(readBlock) : [];
   if (sides && !blocks.length) blocks = sidesOf(r);
   if (sides && !blocks.length) { blocks = items.map(i => ({ title: i.title, icon: i.icon, items: [], text: i.text })); items = []; }
   if (layout === 'diagram' && !items.length) items = sidesOf(r).map(b => ({ title: b.title, icon: b.icon, value: '', when: '', text: [b.text, ...b.items.map(i => `• ${[i.title, i.text].filter(Boolean).join(': ')}`)].filter(Boolean).join('\n') }));
@@ -329,7 +349,7 @@ function readSlide(given: Raw, n: number, issues: Issue[]): AiSlide {
     title, subtitle: [gather(r, 'subtitle', 'subheading', 'tagline', 'intro'), caption !== title && caption].filter(Boolean).join('\n'), text: quoted || told,
     by: signed ? [gather(r, 'by', 'author', 'attribution', 'presenter', 'speaker', 'role', 'date', 'contact', 'email', 'phone', 'website', 'footer', 'meta'), isRaw(quotation) && say(quotation, 'by', 'author', 'attribution')].filter(Boolean).join('\n') : '',
     source: line(field(r, 'source', 'sources', 'reference', 'citation')).slice(0, 300), notes: gather(r, 'notes', 'speakernotes', 'script', 'note', 'speakernote', 'narration'), items, blocks, answer,
-    kind: line(field(r, 'kind', 'diagram', 'shape', 'diagramtype')).toLowerCase() || (layout === 'diagram' && line(field(r, 'type')).toLowerCase()) || name.toLowerCase(), picture: readPicture(field(r, 'picture', 'image', 'illustration', 'photo', 'svg')),
+    kind: line(field(r, 'kind', 'diagram', 'shape', 'diagramtype')).toLowerCase() || (layout === 'diagram' && line(field(r, 'type')).toLowerCase()) || name.toLowerCase(), picture: readPicture(field(r, ...SHOWN)),
     side: /full|back/.test(side) ? 'full' : /left/.test(side) ? 'left' : 'right', icon: line(field(r, 'icon')), chart, table,
     elements: list(field(r, 'elements', 'extra', 'objects')).filter(isRaw).slice(0, 400), background: field(r, 'background', 'backgroundcolor', 'bg'),
     animate: animate === false || /none|off|no/i.test(line(animate)) ? 'none' : /click|step/i.test(line(animate)) ? 'click' : 'auto', transition: line(field(r, 'transition')),
@@ -365,18 +385,21 @@ function slidesIn(v: unknown): Raw[] {
 }
 const isSlide = (v: Raw): boolean => has(v, 'layout') || (has(v, 'title', 'heading') && has(v, ...SLIDE_LISTS, ...SLIDE_TEXTS, 'content', 'body', 'chart', 'table', 'columns', 'left', 'quote', 'elements', 'picture'));
 
+/** Adds the fields of one object to another. A copy for every object would take time that grows with the square of their number. */
+const merge = (to: Raw, from: Raw): void => { for (const [key, value] of Object.entries(from)) if (key !== '__proto__') to[key] = value; };
+
 function readParts(text: string): AiDeck | null {
   const issues: Issue[] = [], titleOf = (r: Raw | undefined): string => (r ? words(peek(r, 'title', 'heading', 'question', 'headline')) : '');
   let head: Raw = {}, slides: Raw[] = [], cut = false, whole = false;
   const example = (r: Raw): void => { issues.push({ slide: 0, code: 'example', ...(titleOf(r) && { detail: titleOf(r) }) }); };
   for (const piece of text.split(PART).slice(0, 200)) {
     const listed: Raw[] = [], single: Raw[] = [], { values, cut: open } = readLoose(piece);
-    let top: Raw = {};
+    const top: Raw = {};
     for (const v of values) {
       const found = isSlide(v) && !has(v, 'slides', 'pages') ? undefined : deckIn(v);
-      if (found) { listed.push(...slidesIn(found.slides)); top = { ...top, ...v, ...found.deck }; }
+      if (found) { listed.push(...slidesIn(found.slides)); merge(top, v); merge(top, found.deck); }
       else if (isSlide(v)) single.push(v);
-      else if (has(v, 'style', 'theme', 'title')) top = { ...top, ...v };
+      else if (has(v, 'style', 'theme', 'title')) merge(top, v);
     }
     // Beside a whole list of slides, a slide that stands alone is an example of how to write one. Several together go on with the list.
     if ((listed.length || whole) && single.length === 1) example(single.pop()!);
@@ -396,7 +419,7 @@ function readParts(text: string): AiDeck | null {
   if (cut) issues.push({ slide: slides.length, code: 'cut' });
   const style = field(head, 'style', 'theme', 'look'), colors = field(head, 'colors'), fonts = field(head, 'fonts');
   return {
-    title: (line(field(head, 'title', 'name')) || read[0].title.replace(/\s*\n\s*/g, ' ')).replaceAll('**', ''), slides: read, issues, numbers: field(head, 'slidenumbers') === true,
+    title: (line(field(head, 'title', 'name')) || read[0].title).replaceAll('**', ''), slides: read, issues, numbers: field(head, 'slidenumbers') === true,
     look: isRaw(style) ? { ...style, colors: style.colors ?? colors, fonts: style.fonts ?? fonts } : { style, colors, fonts },
   };
 }

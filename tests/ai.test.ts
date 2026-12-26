@@ -79,6 +79,25 @@ describe('answers as assistants write them', () => {
     expect(performance.now() - start).toBeLessThan(5000);
   });
 
+  it('uncover the answer of a quiz above the choices, however the slide moves', () => {
+    for (const animate of ['auto', 'click', 'none']) {
+      const slide = make([{ ...EVERY.quiz, layout: 'quiz', animate }]).deck.slides[0], clicked = slide.animations.filter(x => x.start === 'click').at(-1)!;
+      const at = slide.elements.findIndex(e => e.id === clicked.target), choices = slide.elements.flatMap((e, i) => (JSON.stringify(e).includes('Blue') && e.id !== clicked.target ? [i] : []));
+      expect([animate, at > Math.max(...choices)]).toEqual([animate, true]);
+    }
+  });
+
+  it('are read and laid out soon, however they were made', { timeout: 20_000 }, () => {
+    const n = 100_000, page = 'A'.repeat(12_000_000), texts = [' \n '.repeat(n) + 'x', '"' + ' '.repeat(n) + 'x', '“'.repeat(n), '**a '.repeat(n), '1.'.repeat(n), `${'-'.repeat(n)}1`, '&#'.repeat(n), '['.repeat(n), '* '.repeat(n)];
+    const start = performance.now();
+    for (const text of texts) for (const slide of [{ layout: 'text', title: 'a', text }, { layout: 'numbers', title: text, items: [{ value: text }] }, { layout: 'chart', title: 'a', chart: { labels: ['a', 'b'], values: [text, 1] } }]) readAnswer(JSON.stringify({ slides: [slide] }));
+    for (const picture of ['<svg '.repeat(n), `<svg${' '.repeat(n)}`, { data: `data:image/png;base64,${page} !` }]) readAnswer(JSON.stringify({ slides: [{ title: 'a', text: 'b', picture }] }));
+    readAnswer(`{"slides":[{"title":"a","text":"b"},{"title":"c","picture":{"data":"data:image/png;base64,${page}`);
+    readAnswer(Array.from({ length: 20_000 }, (_, i) => `{"k${i}":1,"title":"x${i}"}`).join('\n'));
+    expect(performance.now() - start).toBeLessThan(6000);
+    expect(make([{ layout: 'text', title: 'a', text: 'word '.repeat(n) }]).issues.map(i => i.code)).toContain('long');
+  });
+
   it('do not reach the prototype of anything', () => {
     const { values } = readLoose('{"__proto__":{"evil":1},"slides":[{"layout":"constructor","title":"x","icon":"toString"}]}');
     expect(({} as Record<string, unknown>).evil).toBeUndefined();
@@ -144,7 +163,7 @@ describe('decks made from an answer', () => {
   it('use pictures that were read, and tell about those that were not', () => {
     const svg = '<svg viewBox="0 0 4 3"><rect/></svg>', id = 'a'.repeat(64), meta: AssetMeta = { id, kind: 'image', mime: 'image/svg+xml', name: 'x', size: 9, w: 800, h: 600 };
     const slide = { layout: 'picture', title: 'P', text: 'words', picture: { svg, describe: 'A box' } };
-    const good = make([slide], {}, new Map([[pictureKey({ svg, data: '', describe: '' }), meta]]));
+    const good = make([slide], {}, new Map([[pictureKey({ svg, data: '', describe: '', search: '', link: false }), meta]]));
     expect([good.issues, Object.keys(good.deck.assets)]).toEqual([[], [id]]);
     expect(all(good.deck.slides[0]).find(e => e.type === 'image')).toMatchObject({ assetId: id, alt: 'A box' });
     expect(make([slide]).issues.map(i => i.code)).toContain('picture');
@@ -189,16 +208,16 @@ describe('the message for an assistant', () => {
   it('holds examples that work', () => {
     const [, example] = /```json\n([\s\S]*?)```/.exec(guide)!;
     const { deck, issues } = build(read(example));
-    expect([deck.title, deck.slides.length, issues]).toEqual(['Why bees matter', 2, []]);
+    expect([deck.title, deck.slides.length, issues.map(i => i.code)]).toEqual(['Why bees matter', 2, ['picture-wanted']]);
     const elements = [...guide.matchAll(/`(\{ "type": "(?:text|shape|arrow|icon|path)".*?\})`/g)].map(m => JSON.parse(m[1]) as object);
     expect(elements).toHaveLength(5);
     // Each by itself, because the examples were not meant to stand together.
     for (const element of elements) expect(make([{ layout: 'free', elements: [element] }]).issues).toEqual([]);
   });
   it('carries what the person asked for', () => {
-    const text = promptFor({ topic: 'น้ำสะอาด', audience: 'ม.5', count: 12, language: 'Thai', style: 'lagoon' });
+    const text = promptFor({ topic: 'น้ำสะอาด', audience: 'ม.5', count: 12, language: 'Thai', style: 'lagoon', pictures: 'both' });
     for (const part of ['"น้ำสะอาด"', 'ม.5', 'about 12 slides', 'Thai', '`lagoon`', '.kslide']) expect(text).toContain(part);
-    expect(text.length).toBeLessThan(12_000);
-    expect(promptFor({ topic: ' ', audience: '', count: 0, language: 'English', style: '' })).toContain('ask me for the topic first');
+    expect(text.length).toBeLessThan(14_000);
+    expect(promptFor({ topic: ' ', audience: '', count: 0, language: 'English', style: '', pictures: 'none' })).toContain('ask me for the topic first');
   });
 });

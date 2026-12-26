@@ -1,17 +1,22 @@
 import { deckOf, MORPH } from '../home/templates/kit';
 import { FONTS } from '../fonts';
 import { paintColor } from '../model/color';
+import { walk } from '../model/transform';
+import { DeckError, LIMITS } from '../model/validate';
 import type { AssetMeta, Deck, Slide, SlideElement, Transition, TransitionType } from '../model/types';
 import { drawFree, paintOf } from './free';
 import { findIcon, type IconSet } from './icons';
-import { DRAW, MOST, MOST_ROWS, type Beat, type Job, type Stored } from './layouts';
-import type { AiDeck, AiSlide, Issue, Item, Layout, Picture } from './read';
-import { Sheet } from './sheet';
+import { creditSlides, type Credit } from './credits';
+import { art, DRAW, MOST, MOST_ROWS, type Beat, type Job, type Stored } from './layouts';
+import type { Photo } from './photos';
+import { oneLine, type AiDeck, type AiSlide, type Issue, type Item, type Layout, type Picture } from './read';
+import { H, inset, Sheet, W } from './sheet';
 import { styleOf, type Kind, type Scene, type Style } from './styles';
 
-/** A picture goes by the text it came as. */
-export const pictureKey = (p: Picture): string => p.svg || p.data;
-export interface Parts { icons: IconSet; pictures: ReadonlyMap<string, AssetMeta> }
+/** A picture goes by the text it came as, a photo by the words to find it with. */
+export const pictureKey = (p: Picture): string => p.svg || p.data || `photo:${(p.search || p.describe).toLowerCase()}`;
+/** `photos` tells who made the photos from the library, by the id of the asset. */
+export interface Parts { icons: IconSet; pictures: ReadonlyMap<string, AssetMeta>; photos?: ReadonlyMap<string, Photo> }
 
 const THAI = /[\u0e00-\u0e7f]/;
 const join = (...parts: string[]): string => parts.filter(Boolean).join('\n');
@@ -21,6 +26,9 @@ const flat = (items: Item[]): string => items.map(i => [i.value || i.when, i.tit
 
 const LISTS: ReadonlySet<Layout> = new Set(['agenda', 'bullets', 'cards', 'steps', 'timeline', 'numbers', 'diagram', 'quiz']);
 const SHOWS_PICTURE: ReadonlySet<Layout> = new Set(['bullets', 'text', 'picture', 'cover', 'section', 'end']);
+/** With little on them, these leave a side of the slide free for a picture. */
+const hasSide = (s: AiSlide): boolean => (s.layout === 'agenda' && s.items.length < 7) || (s.layout === 'quote' && s.text.length < 260) || (s.layout === 'numbers' && s.items.length < 3) || (s.layout === 'columns' && s.blocks.length === 2 && s.blocks.every(b => b.items.length < 5));
+const SIDE = 400;
 /** These have no place of their own for a paragraph, so it goes under the title. */
 const LEADS: ReadonlySet<Layout> = new Set(['agenda', 'cards', 'columns', 'steps', 'timeline', 'numbers']);
 const NO_ITEMS: ReadonlySet<Layout> = new Set(['cover', 'section', 'quote', 'table', 'columns', 'compare', 'free']);
@@ -46,7 +54,8 @@ function place(a: AiSlide, stored: (p: Picture | null) => Stored | undefined): A
   if (s.layout === 'quote' && !s.text && !s.title) s.layout = 'bullets';
   if (NO_ITEMS.has(s.layout) && s.items.length) { if (s.layout === 'quote') s.by = join(s.by, flat(s.items)); else s.text = join(s.text, flat(s.items)); s.items = []; }
   if (LEADS.has(s.layout) && (s.layout !== 'numbers' || s.items.length > 1)) { s.subtitle = join(s.subtitle, s.text); s.text = ''; }
-  if (s.picture && !SHOWS_PICTURE.has(s.layout)) { if (stored(s.picture)) extra({ layout: 'picture', picture: s.picture, text: s.picture.describe }); s.picture = null; }
+  // A drawing explains something, so it is never left out. A photo is.
+  if (s.picture && !SHOWS_PICTURE.has(s.layout) && !hasSide(s)) { if (stored(s.picture)?.vector) extra({ layout: 'picture', picture: s.picture, text: s.picture.describe }); s.picture = null; }
   // They go on counting on the next slide.
   if (COUNTED.has(s.layout)) s.items = s.items.map((item, i) => ({ ...item, when: item.when && item.when.length < 4 ? item.when : String(i + 1) }));
   return [s, ...more].flatMap(split);
@@ -140,6 +149,9 @@ function divide<T extends { full: boolean }>(s: AiSlide, draw: (a: AiSlide, leas
 function bring(s: Sheet, beats: Beat[], style: Style, how: AiSlide['animate']): number {
   const one = (els: SlideElement[]): SlideElement[] => { const seen = els.filter(e => !e.placeholder); return seen.length > 1 ? [s.together(seen)] : seen; };
   const ready = beats.map(b => ({ ...b, els: b.effect ? b.els.filter(e => !e.placeholder) : one(b.els), along: b.along?.length ? one(b.along) : [] })).filter(b => b.els.length);
+  // What a click uncovers lies over the rest, however the rest was put together.
+  const over = new Set(ready.flatMap(b => (b.click ? [...b.els, ...b.along] : [])));
+  if (over.size) s.elements.push(...s.elements.splice(0).sort((a, b) => Number(over.has(a)) - Number(over.has(b))));
   if (how === 'none') { for (const b of ready.filter(x => x.click)) { const [lead, ...rest] = [...b.els, ...b.along]; s.enter(lead, b.effect ?? 'fade', { on: 'click' }); for (const el of rest) s.enter(el, 'fade'); } return 0; }
   const gap = Math.min(240, Math.max(80, 1500 / Math.max(1, ready.length)));
   let at = 0;
@@ -176,7 +188,7 @@ function ownScene(s: Sheet, a: AiSlide): Scene | undefined {
 }
 
 /** The deck for an answer. The same answer always gives the same slides, apart from their ids. */
-export function buildAiDeck(ai: AiDeck, { icons, pictures }: Parts): { deck: Deck; issues: Issue[] } {
+export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { deck: Deck; issues: Issue[] } {
   const style = styleOf(ai.look, FONTS.map(f => f.family)), issues = [...ai.issues], assets: Deck['assets'] = {}, slides: Slide[] = [];
   const stored = (p: Picture | null): Stored | undefined => {
     const meta = p ? pictures.get(pictureKey(p)) : undefined;
@@ -186,23 +198,39 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures }: Parts): { deck: Dec
   };
   let part = 0;
   const draw = (a: AiSlide, least: number) => {
-    const s = new Sheet(style.theme, icons), n = part + (a.layout === 'section' ? 1 : 0), scene = ownScene(s, a) ?? style.draw(s, KINDS[a.layout] ?? 'page', n), found: Omit<Issue, 'slide'>[] = [];
+    const s = new Sheet(style.theme, icons), n = part + (a.layout === 'section' ? 1 : 0), whole = ownScene(s, a) ?? style.draw(s, KINDS[a.layout] ?? 'page', n), found: Omit<Issue, 'slide'>[] = [];
+    const side = hasSide(a) && stored(a.picture), scene: Scene = side ? { ...whole, room: { ...whole.room, w: W - SIDE - 52 - whole.room.x } } : whole;
     let full = false;
     const job: Job = { s, a, style, scene, part: n, least, stored, crowded: () => { full = true; }, issue: (code, detail) => found.push({ code, ...(detail && { detail }) }) };
-    return { job, beats: DRAW[a.layout](job), found, full };
+    const beats = DRAW[a.layout](job), box = { x: W - SIDE, y: 0, w: SIDE, h: H };
+    if (side) beats.push({ els: art(job, side.vector ? inset(box, 24, 90) : box, 0), effect: 'fade' });
+    return { job, beats, found, full };
   };
-  for (const whole of ai.slides) {
-    const pieces = place(whole, stored).flatMap(a => divide(a, draw));
+  const placed = ai.slides.map(whole => ({ whole, parts: place(whole, stored) })), full = () => { throw new DeckError('too-large'); };
+  if (placed.reduce((n, p) => n + p.parts.length, 0) > LIMITS.slides) full();
+  for (const { whole, parts } of placed) {
+    const pieces = parts.flatMap(a => divide(a, draw));
+    if (slides.length + pieces.length > LIMITS.slides) full();
     if (pieces.length > 1) issues.push({ slide: whole.n, code: 'split', detail: String(pieces.length) });
+    if (pieces.some(p => p.full)) issues.push({ slide: whole.n, code: 'long' });
     for (const name of new Set([whole.icon, ...[...whole.items, ...whole.blocks, ...whole.blocks.flatMap(b => b.items)].map(i => i.icon)])) if (name && !findIcon(icons, name)) issues.push({ slide: whole.n, code: 'icon', detail: name });
-    if (whole.picture && pictureKey(whole.picture) && !stored(whole.picture)) issues.push({ slide: whole.n, code: 'picture' });
+    for (const p of [whole.picture, ...whole.items.map(i => i.picture)]) if (p && (p.svg || p.data || p.link) && !stored(p)) issues.push({ slide: whole.n, code: 'picture' });
     for (const { job, beats, found } of pieces) {
       const { s, a, scene } = job, end = bring(s, beats, style, a.animate);
       if (a.layout === 'section') part++;
       if (a.elements.length) drawFree(job, a.animate === 'none', end);
       issues.push(...found.map(i => ({ slide: whole.n, ...i })));
-      slides.push(s.slide({ back: scene.back, notes: a.notes, transition: transitionOf(a.transition, !slides.length), name: a.title.replace(/\s*\n\s*/g, ' ').slice(0, 80) }));
+      slides.push(s.slide({ back: scene.back, notes: a.notes, transition: transitionOf(a.transition, !slides.length), name: oneLine(a.title).replaceAll('**', '').slice(0, 80) }));
     }
+  }
+  /** On which slides each picture stands. Some had no room, and do not travel with the deck. */
+  const shown = new Map<string, Set<number>>();
+  slides.forEach((slide, i) => walk(slide.elements, el => { if (el.type === 'image') { const on = shown.get(el.assetId); if (on) on.add(i + 1); else shown.set(el.assetId, new Set([i + 1])); } }));
+  for (const id of Object.keys(assets)) if (!shown.has(id)) delete assets[id];
+  const credits: Credit[] = [...photos ?? []].flatMap(([id, photo]) => { const on = shown.get(id); return on ? [{ slides: [...on], photo }] : []; }).sort((a, b) => a.slides[0] - b.slides[0]);
+  if (credits.length) {
+    slides.push(...creditSlides(credits, () => new Sheet(style.theme, icons), style, ai.slides.some(a => THAI.test(a.title + a.text))));
+    issues.push({ slide: 0, code: 'photos' });
   }
   const deck = deckOf(ai.title, style.theme, slides, { showSlideNumbers: ai.numbers });
   return { deck: { ...deck, assets }, issues };

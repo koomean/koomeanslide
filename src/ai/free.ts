@@ -1,12 +1,12 @@
 import { ink, lin, LOOP, type Play } from '../home/templates/kit';
 import { effectsFor } from '../engine/presets';
-import { makeImage, NONE, solid } from '../model/factory';
+import { NONE, solid } from '../model/factory';
 import type { Animation, Color, Paint, Rect, SlideElement, Stroke } from '../model/types';
 import { SHAPES } from '../render/shapes';
 import { parsePathData } from '../render/pathdata';
 import { textHeight, textWidth } from '../render/text/layout';
-import type { Job } from './layouts';
-import { numberOf, readPicture, words, type Raw } from './read';
+import { framed, type Job } from './layouts';
+import { numberOf, pictureIn, words, type Raw } from './read';
 import { bodyOf, H, W, type Sheet } from './sheet';
 import { hexOf } from './styles';
 
@@ -79,13 +79,12 @@ function make(job: Job, r: Raw): SlideElement | null {
       if (has(r, 'y')) el.y += y;
       return el;
     }
-    case 'picture': case 'image': case 'svg': {
-      const picture = readPicture(r.svg ?? r.data ?? r.picture ?? r.src ?? r.describe ?? r), file = job.stored(picture);
+    case 'picture': case 'image': case 'photo': case 'svg': {
+      const picture = pictureIn(r), file = job.stored(picture);
       if (!picture) return null;
       const bw = w || 420, bh = h || (file ? (bw * file.h) / file.w : 300);
       if (!file) { job.issue('picture-wanted', picture.describe); return picture.describe ? s.wanted({ x, y, w: bw, h: bh }, picture.describe, '@bg2') : null; }
-      const k = Math.min(bw / file.w, bh / file.h);
-      return s.add(makeImage(file.id, x + (bw - file.w * k) / 2, y + (bh - file.h * k) / 2, file.w * k, file.h * k, { alt: picture.describe || a.title }));
+      return s.add(framed(file, { x, y, w: bw, h: bh }, has(r, 'radius') ? numberOf(r.radius) || 0 : 0, picture.describe || a.title));
     }
     default: {
       const name = shapeName(kind === 'shape' ? r.shape ?? r.name ?? r.preset : r.shape ?? kind), line = colorOf(r.stroke), fill = paintOf(r.fill ?? r.color, r.angle) ?? (line ? NONE : solid('@accent1'));

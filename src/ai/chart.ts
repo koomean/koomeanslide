@@ -18,7 +18,9 @@ export function drawChart(s: Sheet, c: ChartData, box: Rect): Beat[] {
   const near = c.unit.length <= 1 || c.unit === '°C', money = /^[$€£¥฿₩₹]$/.test(c.unit);
   const number = (v: number) => `${v < 0 ? '-' : ''}${money ? c.unit : ''}${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 })}${near && !money ? c.unit : ''}`;
   // Colours too close to the paper would leave marks nobody sees.
-  const thin = c.type === 'line' || c.type === 'area', paint = PALETTE.filter(p => contrast(s.hex(p), s.hex('@bg')) >= (thin ? 1.9 : 1.35));
+  const thin = c.type === 'line' || c.type === 'area', paint = PALETTE.filter(p => contrast(s.hex(p), s.hex('@bg')) >= (thin ? 1.9 : 1.6));
+  // The other marks step back beside the one that matters, and are still seen.
+  const faint = (): Color => { for (const t of [0.58, 0.45, 0.3]) { const c = s.mix(hue(0), '@bg', t); if (contrast(c, s.hex('@bg')) >= 1.35) return c; } return s.mix(hue(0), '@bg', 0.2); };
   const hue = (i: number): Color => paint[i % paint.length] ?? '@text';
   const single = c.series.length === 1, beats: Beat[] = [], pie = c.type === 'pie' || c.type === 'donut';
   let { x, y, w, h } = box;
@@ -44,7 +46,7 @@ export function drawChart(s: Sheet, c: ChartData, box: Rect): Beat[] {
   // Columns carry their numbers. Where these would be too small to read, an axis tells the values instead.
   const figure = (v: number, room: number) => Math.min(27, (room * 0.94) / Math.max(1, s.width(number(v), { size: 1, weight: 700 }))), told = single && (c.type !== 'column' || all.every(v => figure(v, w / n) >= 16));
   const flat = c.type === 'bar', axis = ticks(low, high, 4, lifted), own = told && !lifted, top = own ? high || axis[axis.length - 1] : axis[axis.length - 1], bottom = own ? low : axis[0], span = top - bottom || 1;
-  const strong = (i: number, k: number): Color => (single && c.highlight >= 0 ? (i === c.highlight ? hue(0) : s.mix(hue(0), '@bg', 0.58)) : hue(k));
+  const strong = (i: number, k: number): Color => (single && c.highlight >= 0 ? (i === c.highlight ? hue(0) : faint()) : hue(k));
   const names = c.labels.some(Boolean);
 
   if (flat) {

@@ -1,5 +1,5 @@
 import { Shuffle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ensureFonts } from '../fonts';
 import type { Deck } from '../model/types';
 import { StillSlide } from '../player/StillSlide';
@@ -32,6 +32,9 @@ export function StylePicker({ value, onChange }: { value: string; onChange(id: s
     })();
     return () => { here = false; };
   }, []);
+  // On phones the styles are one long row, and the chosen one may be far along it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = row.current?.querySelector<HTMLElement>('input:checked')?.parentElement; if (el) row.current!.scrollLeft = el.offsetLeft - row.current!.offsetLeft - 40; }, []);
   const choice = (id: string, label: string, art: React.ReactNode) => (
     <label key={id} className="ai-style">
       <input type="radio" name="ai-style" value={id} checked={value === id} onChange={() => onChange(id)} />
@@ -40,7 +43,7 @@ export function StylePicker({ value, onChange }: { value: string; onChange(id: s
     </label>
   );
   return (
-    <div className="ai-styles" role="radiogroup" aria-label={t('Style', 'สไตล์')}>
+    <div ref={row} className="ai-styles" role="radiogroup" aria-label={t('Style', 'สไตล์')}>
       {choice('', t('AI chooses', 'ให้ AI เลือก'), <span className="ai-style-any"><Shuffle size={22} strokeWidth={1.7} aria-hidden /></span>)}
       {STYLES.map((s, i) => { const deck = i < ready ? coverOf(s.id, tl(s.label)) : null; return choice(s.id, tl(s.label), deck && <span aria-hidden><StillSlide slide={deck.slides[0]} deck={deck} /></span>); })}
     </div>

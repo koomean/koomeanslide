@@ -90,6 +90,13 @@ export class Sheet extends Page {
     for (let room = w * 0.95; best && room > w * 0.4; room -= w * 0.05) { const next = pack(room); if (!next) break; best = next; }
     return best ? best.join('\n') : words;
   }
+  /** A size a little below `size` at which no phrase of a Thai title is wider than the line, so none has to be broken inside. */
+  whole(words: string, w: number, type: Say, size: number): number {
+    const phrases = /[\u0e00-\u0e7f]/.test(words) ? words.split(/\s+/).filter(Boolean) : [];
+    if (phrases.length < 2) return size;
+    const widest = Math.max(...phrases.map(p => this.width(p, { ...type, size })));
+    return widest <= w ? size : widest * 0.72 <= w ? Math.floor((size * w) / widest) - 1 : size;
+  }
   /** The narrowest width that needs no more lines, so the last one is not left with a single word. */
   balance(words: string, w: number, type: Say): number {
     const h = this.height(words, w, type);

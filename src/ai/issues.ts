@@ -17,6 +17,9 @@ export const ISSUES: Record<Issue['code'], { text: Label; fix?: string }> = {
   element: { text: { en: 'Something placed on the slide could not be drawn', th: 'มีชิ้นส่วนบนสไลด์ที่วาดไม่ได้' }, fix: 'an element could not be drawn. Check its fields.' },
   overlap: { text: { en: 'Words that the AI placed itself lie on each other or leave the slide', th: 'ข้อความที่ AI วางเองทับกันหรือล้นสไลด์' }, fix: 'this text lies on another one or leaves the slide. Move it, make it narrower or use fewer words.' },
   'picture-wanted': { text: { en: 'A photo is waiting for you to add it. In the editor, select its box and add a picture', th: 'รอให้คุณใส่รูปเอง ในหน้าแก้ไขให้เลือกกรอบแล้วเพิ่มรูป' } },
+  photos: { text: { en: 'The photos come from the free library Wikimedia Commons, and the last slide names who made them. Look whether they fit before you present', th: 'รูปถ่ายมาจากคลังภาพฟรี Wikimedia Commons สไลด์สุดท้ายบอกชื่อผู้ถ่ายไว้แล้ว ดูก่อนนำเสนอว่ารูปตรงกับเนื้อหา' } },
+  'photos-offline': { text: { en: 'The picture library could not be reached, so some photos are missing. Go online and look for them again', th: 'เชื่อมต่อคลังภาพไม่ได้ จึงยังขาดรูปถ่ายบางรูป ต่ออินเทอร์เน็ตแล้วหารูปอีกครั้ง' } },
+  long: { text: { en: 'A slide holds more words than fit on it', th: 'มีสไลด์ที่ข้อความยาวเกินกว่าจะใส่ได้พอดี' }, fix: 'this slide has far more words than fit. Say it shorter, or divide it into several slides.' },
   split: { text: { en: 'Long slides were divided, so the text stays readable', th: 'แบ่งสไลด์ที่ยาวออก เพื่อให้ตัวหนังสือยังอ่านง่าย' } },
 };
 

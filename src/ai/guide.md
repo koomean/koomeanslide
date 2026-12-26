@@ -9,7 +9,7 @@ The app Koo Mean Slide does all the design work: layout, colours, fonts, charts,
   "style": "forest",
   "slides": [
     { "layout": "cover", "title": "Why bees matter", "subtitle": "Small insects behind a third of our food", "by": "Class 5/2", "notes": "What the speaker says on this slide." },
-    { "layout": "bullets", "title": "Bees are losing ground", "icon": "flower", "items": ["**Fewer meadows** leave them less to eat", "**Pesticides** weaken whole colonies", "**Mites** spread from hive to hive"], "notes": "…" }
+    { "layout": "bullets", "title": "Bees are losing ground", "picture": { "search": "honey bee flower", "describe": "A honey bee on a flower" }, "items": ["**Fewer meadows** leave them less to eat", "**Pesticides** weaken whole colonies", "**Mites** spread from hive to hive"], "notes": "…" }
   ]
 }
 ```
@@ -24,7 +24,7 @@ To use your own colours or fonts: `"style": { "name": "clean", "colors": { "acce
 
 ## Layouts
 
-Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"source"` (where facts come from); `bullets` and `text` also `"icon"` or `"picture"`, shown large beside the words. `**bold**` works in every text.
+Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"source"` (where facts come from), and many a `"picture"` (see Pictures). `bullets` and `text` may have an `"icon"` instead, shown large beside the words. `**bold**` works in every text.
 
 | layout | fields |
 |---|---|
@@ -33,7 +33,7 @@ Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"
 | `section` | title, subtitle. Opens a new part |
 | `bullets` | title, text (optional lead), items: 3 to 6 texts, or `{ "title", "text", "icon" }` |
 | `text` | title, text: one to three short paragraphs separated by `\n` |
-| `cards` | title, items: 2 to 6 `{ "icon", "title", "text" }` |
+| `cards` | title, items: 2 to 6 `{ "icon" or "picture", "title", "text" }` |
 | `columns` | title, columns: 2 to 4 `{ "title", "icon", "text" or "items" }` |
 | `steps` | title, items: 3 to 6 `{ "title", "text", "icon" }` in order |
 | `timeline` | title, items: 3 to 6 `{ "when", "title", "text" }` |
@@ -43,7 +43,7 @@ Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"
 | `table` | title, table: `{ "head": ["…"], "rows": [["…"]] }`, up to 6 columns and 8 rows, text |
 | `diagram` | title, kind: `cycle`, `pyramid`, `funnel`, `venn` (2 or 3) or `matrix` (4), items: `{ "title", "text", "icon" }`. Pyramid and funnel run from top to bottom |
 | `quote` | text, by |
-| `picture` | title, text or items, picture (see below), side: `left`, `right` or `full` |
+| `picture` | title, text or items, picture, side: `left`, `right` or `full` |
 | `quiz` | title (the question), items: 2 to 6 choices, answer: number of the right one counted from 1, text (why). The answer shows on a click |
 | `end` | title, subtitle, by |
 | `free` | title (optional), elements (see below), background |
@@ -54,7 +54,27 @@ Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"
 
 **Icons** are Lucide icon names. Every icon of the set is there, such as rocket, lightbulb, leaf, users, heart-pulse, brain, book-open, graduation-cap, trophy, target, trending-up, chart-column, calendar, clock, map-pin, globe, shield-check, triangle-alert, wallet, factory, truck, droplets, sun, flask-conical, cpu, bot, code, scale, landmark, utensils, music, camera, puzzle, message-circle. No emoji.
 
-**Pictures:** draw them yourself as SVG when a drawing explains something: `"picture": { "svg": "<svg viewBox='0 0 800 600'>…</svg>", "describe": "What it shows" }`. Use single quotes inside the SVG, solid shapes and few colours; the style's own go by name: `fill='accent1'`, also accent2 to accent6, bg, bg2, text, text2. A picture takes about half of the slide, so keep to a viewBox of 800 by 600, fill all of it, and set words in it at 30 units or larger. For a photo give only `"picture": { "describe": "Photo of a coral reef at noon" }`: the user adds it later, and until then an icon stands there. Never link to a picture on the web, it will not load.
+## Pictures
+
+Slides without pictures look unfinished. There are two kinds, and most talks need both.
+
+**A photo**, for everything people can see: places, animals, plants, food, machines, buildings, people at work, historic events, famous persons. You do not need the photo itself. Give the words to find it with, and the app looks for it in Wikimedia Commons, a free library, and names its maker on a last slide by itself:
+`"picture": { "search": "coral reef fish", "describe": "Fish above a coral reef" }`
+
+- `search`: 2 to 4 English words, whatever the language of the slides. Name the thing that is in the photo, as the caption under it would: "honey bee flower", "Bangkok traffic jam", "steam locomotive", "Marie Curie laboratory".
+- It cannot find ideas such as "success", "teamwork", "innovation" or "stress". Name a thing that stands for them: "mountain summit climber", "rowing team", "light bulb", "exam hall".
+- Words such as photo, beautiful or background do not help. Use other words on every slide, or the photos repeat.
+- `describe`: what it shows, in the language of the slides.
+
+**A drawing** you make yourself as SVG, for what no photo shows: how something works, a cross-section, a map, a simple scene:
+`"picture": { "svg": "<svg viewBox='0 0 800 600'>…</svg>", "describe": "What it shows" }`
+
+- Use single quotes inside the SVG, solid shapes and few colours; the style's own go by name: `fill='accent1'`, also accent2 to accent6, bg, bg2, text, text2.
+- It takes about half of the slide, so keep to a viewBox of 800 by 600, fill all of it, and set words in it at 30 units or larger.
+
+Where they go: `picture` on `cover`, `section`, `bullets`, `text`, `picture`, `quote` and `end`, on `agenda` with up to 6 items, on `numbers` and `columns` with one or two parts, and on **every item** of `cards`. The other layouts have no room for one. `"side": "full"` on a `picture` slide fills the whole slide with a photo.
+
+Never give the address of a picture on the web, it will not load. If you can run code and have picture files, such as those I attached, put them in as `"picture": { "data": "data:image/jpeg;base64,…" }`, at most 1600 pixels wide.
 
 ## Things you place yourself
 
@@ -65,7 +85,7 @@ A slide is 1280 wide and 720 high; `x` and `y` are the top left corner of an ele
 - `{ "type": "arrow", "x1": 300, "y1": 300, "x2": 480, "y2": 300, "color": "text", "strokeWidth": 5 }`, or `"line"`
 - `{ "type": "icon", "icon": "rocket", "x": 900, "y": 200, "size": 120, "color": "accent1" }`
 - `{ "type": "path", "d": "M100 500C300 400 500 600 700 500", "stroke": "accent3", "strokeWidth": 6, "fill": "none" }` in slide coordinates, with any SVG path commands
-- `{ "type": "picture", "svg": "…", "x": 700, "y": 160, "w": 480, "h": 420 }`
+- `{ "type": "picture", "search": "…", "x": 700, "y": 160, "w": 480, "h": 420 }`, or with `"svg"`
 
 Words need room: a letter is about half as wide as `size`, and each line takes 1.4 times `size`. Give every text its own free place, at `size` 24 or more, and check that no two lie on each other. Layouts do this for you, so use `free` only where a layout cannot show the idea.
 
@@ -86,6 +106,6 @@ Parts come in one after another by themselves. `"animate": "click"` brings them 
 1. Tell a story: a cover, why it matters, the main parts, what to take home, an end.
 2. Cover the topic fully. Give real names, numbers, causes, examples. A slide holds one idea and its title states it ("Bees pollinate a third of our crops", not "Pollination").
 3. Keep text on the slides short: an item is under 15 words. Everything else belongs in `notes`: two to five sentences the speaker can say aloud, on every slide.
-4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Give `bullets` and `text` slides an `icon` or a `picture`, or they look empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
+4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Give every `bullets` and `text` slide a `picture` or an `icon`, or it looks empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
 5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Where a plan needs assumptions, call them assumptions on the slide. Give `source` where you have one.
 6. Write in the language asked for, all of it, notes and chart labels too.

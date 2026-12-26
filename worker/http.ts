@@ -18,7 +18,7 @@ export const PAGE_HEADERS: Record<string, string> = {
     "img-src 'self' blob: data: https://lh3.googleusercontent.com",
     "font-src 'self' blob: data:",
     "media-src 'self' blob: data:",
-    "connect-src 'self' blob: data: https://accounts.google.com/gsi/",
+    "connect-src 'self' blob: data: https://accounts.google.com/gsi/ https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org",
     "worker-src 'self' blob:",
     'frame-src https://accounts.google.com/gsi/',
     "manifest-src 'self'",

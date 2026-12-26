@@ -64,7 +64,7 @@ export function analyse(p: Paragraph): ParaText {
   for (const r of p.runs) ends.push(at += r.text.length);
   const raw: string[] = [];
   // A soft break always stands alone, even next to a combining mark.
-  text.split(/(\v)/).forEach(part => { if (part === '\v') raw.push(part); else if (part) raw.push(...clustersOf(part)); });
+  text.split(/(\v)/).forEach(part => { if (part === '\v') raw.push(part); else if (part) for (const cluster of clustersOf(part)) raw.push(cluster); });
   const wordStarts = new Set<number>();
   if (COMPLEX.test(text)) for (const s of words.segment(text)) wordStarts.add(s.index);
 

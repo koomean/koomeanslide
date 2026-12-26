@@ -105,6 +105,14 @@ function loadUpload(meta: AssetMeta): Promise<boolean> {
 
 const settled = new Set<string>();
 
+/** Safari may use a font for a while before it says that it has loaded, so this looks. Gives up when nobody waits any more. */
+async function usable(set: FontFaceSet, font: string, text: string): Promise<void> {
+  for (const end = Date.now() + LOAD_TIMEOUT; !set.check?.(font, text);) {
+    if (Date.now() > end) return;
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
+
 /** Loads every family, weight and style the deck uses, including uploaded fonts. Never rejects: a missing font falls back. */
 export async function ensureFonts(deck: Deck): Promise<void> {
   registerFonts();
@@ -122,7 +130,8 @@ export async function ensureFonts(deck: Deck): Promise<void> {
       const key = `${family}|${use.weight}|${use.italic}|${text}`;
       if (settled.has(key)) continue;
       const font = `${use.italic ? 'italic ' : ''}${use.weight} 32px "${family}"`;
-      jobs.push(set.load(font, text).then(faces => { settled.add(key); if (faces.length) grew = true; }, () => undefined));
+      const loaded = set.load(font, text).then(faces => { settled.add(key); if (faces.length) grew = true; }, () => undefined);
+      jobs.push(Promise.race([loaded, usable(set, font, text).then(() => { grew = true; })]));
     }
   }
   let timer: ReturnType<typeof setTimeout> | undefined;

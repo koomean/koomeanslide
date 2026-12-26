@@ -10,10 +10,13 @@ const tell = (problem: Problem): Promise<null> => new Promise(resolve => showOpe
 const askPdfMode = (name: string): Promise<PdfMode | null> => new Promise(resolve => showOpenView({ type: 'pdf', name, onPick: mode => { showOpenView(null); resolve(mode); } }));
 
 /** The readers are large and rarely needed, so they are loaded with the first file of their kind. */
-async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] }> {
+async function read(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[]; ai?: boolean }> {
   if (kind === 'kslide') {
     // An assistant writes its .kslide as plain text. The app's own files are ZIP archives.
-    if (await file.slice(0, 2).text() !== 'PK') { const { deck, issues } = await (await import('../ai')).deckFromAnswer(await file.text()); return { deck, notes: issues }; }
+    if (await file.slice(0, 2).text() !== 'PK') {
+      const { deck, issues } = await (await import('../ai')).deckFromAnswer(await file.text(), { onPhotos: (done, all) => onProgress(done / all) });
+      return { deck, notes: issues, ai: true };
+    }
     const notes: ImportNote[] = [], { importDeckFile } = await import('../storage/file');
     return { deck: await importDeckFile(file, name => { notes.push({ slide: 0, code: 'picture-complex', ...(name && { detail: name }) }); }), notes };
   }
@@ -53,8 +56,8 @@ export async function openFile(file: File): Promise<Id | null> {
     clearTimeout(slow);
     showOpenView(null);
     if (!opened) return null;
-    const { deck, notes } = opened;
-    if (notes.length) await new Promise<void>(resolve => showOpenView({ type: 'notes', title: deck.title, groups: groupNotes(notes, deck.slides.length), onClose: () => { showOpenView(null); resolve(); } }));
+    const { deck, notes, ai } = opened;
+    if (notes.length) await new Promise<void>(resolve => showOpenView({ type: 'notes', title: deck.title, groups: groupNotes(notes, deck.slides.length), ai, onClose: () => { showOpenView(null); resolve(); } }));
     return deck.id;
   } catch (error) {
     clearTimeout(slow);
@@ -65,7 +68,7 @@ export async function openFile(file: File): Promise<Id | null> {
   }
 }
 
-async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[] } | null> {
+async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<{ deck: Deck; notes: ImportNote[]; ai?: boolean } | null> {
   const result = await read(file, kind, mode, onProgress, signal);
   const [{ deleteDeckForever, saveDeck }, { drawCover }] = await Promise.all([import('../storage/db'), import('./cover')]);
   if (signal.aborted) { if (kind === 'kslide') await deleteDeckForever(result.deck.id); return null; } // our own files are stored as they are read
@@ -73,5 +76,5 @@ async function store(file: File, kind: FileKind, mode: PdfMode, onProgress: (fra
   await saveDeck(deck);
   if (signal.aborted) { await deleteDeckForever(deck.id); return null; }
   void drawCover(deck);
-  return { deck, notes: result.notes };
+  return { deck, notes: result.notes, ai: result.ai };
 }

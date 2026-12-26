@@ -11,7 +11,7 @@ export type OpenView =
   | { type: 'progress'; name: string; fraction: number | null; onCancel(): void }
   | { type: 'pdf'; name: string; onPick(mode: PdfMode | null): void }
   | { type: 'problem'; problem: Problem; onClose(): void }
-  | { type: 'notes'; title: string; groups: NoteGroup[]; onClose(): void };
+  | { type: 'notes'; title: string; groups: NoteGroup[]; /** the slides were written by an assistant */ ai?: boolean; onClose(): void };
 
 let view: OpenView | null = null;
 const listeners = new Set<() => void>();
@@ -64,7 +64,7 @@ function OpenHost() {
     navigator.clipboard.writeText(notesAsText(now.title, now.groups)).then(() => toast(t('List copied.', 'คัดลอกรายการแล้ว')), () => toast(t('The browser did not allow copying. Select the text instead.', 'เบราว์เซอร์ไม่อนุญาตให้คัดลอก เลือกข้อความเองแทน'), { tone: 'error' }));
   };
   return (
-    <Dialog open onClose={now.onClose} title={t('Opened, with a few changes', 'เปิดแล้ว โดยมีบางอย่างเปลี่ยนไป')} description={t('Some things in “{title}” work differently here. The original file has not changed.', 'บางอย่างใน “{title}” ทำงานต่างออกไปที่นี่ ไฟล์ต้นฉบับไม่เปลี่ยนแปลง', { title: now.title })} width={560}
+    <Dialog open onClose={now.onClose} title={now.ai ? t('Opened. Some things to look at', 'เปิดแล้ว มีเรื่องที่ควรดูต่อ') : t('Opened, with a few changes', 'เปิดแล้ว โดยมีบางอย่างเปลี่ยนไป')} description={now.ai ? t('An AI wrote “{title}”. To have it fixed by the AI or to choose other photos, open the same file on the page “Make slides with AI”.', '“{title}” เขียนโดย AI ถ้าอยากให้ AI แก้หรืออยากเปลี่ยนรูป ให้เอาไฟล์เดิมไปเปิดในหน้า “ให้ AI ทำสไลด์”', { title: now.title }) : t('Some things in “{title}” work differently here. The original file has not changed.', 'บางอย่างใน “{title}” ทำงานต่างออกไปที่นี่ ไฟล์ต้นฉบับไม่เปลี่ยนแปลง', { title: now.title })} width={560}
       footer={<><Button icon={ClipboardCopy} onClick={copy}>{t('Copy list', 'คัดลอกรายการ')}</Button><Button variant="primary" autoFocus onClick={now.onClose}>{t('Go to the slides', 'ไปที่สไลด์')}</Button></>}>
       <div className="hm-notes">
         {now.groups.map(group => (

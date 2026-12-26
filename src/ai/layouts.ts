@@ -1,6 +1,6 @@
 import { ink } from '../home/templates/kit';
 import { makeImage } from '../model/factory';
-import type { Color, Rect, SlideElement } from '../model/types';
+import type { Color, ImageElement, Rect, SlideElement } from '../model/types';
 import { drawChart } from './chart';
 import { drawDiagram } from './diagram';
 import type { AiSlide, Block, Issue, Item, Layout, Picture } from './read';
@@ -61,17 +61,21 @@ function heading(job: Job, width = job.scene.room.w - 110): Rect {
   return { x, y: top, w, h: y + h - sourced(job) - top };
 }
 
-/** A picture, a box that waits for one, or a large icon. False when there is nothing to show. */
-function art(job: Job, box: Rect, round = job.style.radius): SlideElement[] {
-  const { s, a } = job, file = job.stored(a.picture);
-  if (file) {
-    if (file.vector) {
-      const k = Math.min(box.w / file.w, box.h / file.h), w = file.w * k, h = file.h * k;
-      return [s.add(makeImage(file.id, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h, { alt: a.picture!.describe }))];
-    }
-    const k = Math.max(box.w / file.w, box.h / file.h), w = box.w / (file.w * k), h = box.h / (file.h * k);
-    return [s.add(makeImage(file.id, box.x, box.y, box.w, box.h, { alt: a.picture!.describe, crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h }, mask: { kind: 'preset', preset: 'roundRect', adj: { r: Math.min(0.5, round / Math.min(box.w, box.h)) } } }))];
+/** A picture in a box. Drawings are shown whole, photos fill it. */
+export function framed(file: Stored, box: Rect, round: number, alt: string): ImageElement {
+  if (file.vector) {
+    const k = Math.min(box.w / file.w, box.h / file.h), w = file.w * k, h = file.h * k;
+    return makeImage(file.id, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h, { alt });
   }
+  const k = Math.max(box.w / file.w, box.h / file.h), w = box.w / (file.w * k), h = box.h / (file.h * k);
+  // What matters in an upright photo, such as a face, is above its middle.
+  return makeImage(file.id, box.x, box.y, box.w, box.h, { alt, crop: { x: (1 - w) / 2, y: (1 - h) * (file.h > file.w ? 0.3 : 0.4), w, h }, mask: { kind: 'preset', preset: 'roundRect', adj: { r: Math.min(0.5, round / Math.min(box.w, box.h)) } } });
+}
+
+/** A picture, a box that waits for one, or a large icon. False when there is nothing to show. */
+export function art(job: Job, box: Rect, round = job.style.radius): SlideElement[] {
+  const { s, a } = job, file = job.stored(a.picture);
+  if (file) return [s.add(framed(file, box, round, a.picture!.describe))];
   const wants = !!a.picture?.describe;
   if (!wants && !s.has(a.icon)) return [];
   const back = s.mix('@accent1', '@bg', 0.8), cx = box.x + box.w / 2, cy = box.y + box.h / 2, r = Math.min(box.w, box.h) / 2, name = s.has(a.icon) ? a.icon : 'image', size = r * 0.92;
@@ -116,7 +120,7 @@ const plainRows = (job: Job, box: Rect, items = job.a.items, number = false): Be
 function opening(job: Job): Beat[] {
   const { s, a, style, scene } = job, file = job.stored(a.picture), section = a.layout === 'section', w = file ? Math.min(scene.room.w, 660) : scene.room.w, room = { ...scene.room, h: scene.room.h - sourced(job, w) };
   const more = lines(a.by, ...(a.layout === 'end' ? a.items.map(inOne) : [])), under = lines(a.subtitle, a.text);
-  const size = s.fit([{ words: a.title, w, h: room.h * (under ? 0.62 : 0.8) }], { ...HEAD, weight: style.weight, lh: 1.2 }, section ? 76 : 86, 40), type = { ...HEAD, size, weight: style.weight, lh: 1.2 }, title = s.phrased(a.title, w, type), tw = s.balance(title, w, type), th = s.height(title, tw, { ...HEAD, size, weight: style.weight, lh: 1.2 });
+  const size = s.whole(a.title, w, { ...HEAD, weight: style.weight }, s.fit([{ words: a.title, w, h: room.h * (under ? 0.62 : 0.8) }], { ...HEAD, weight: style.weight, lh: 1.2 }, section ? 76 : 86, 40)), type = { ...HEAD, size, weight: style.weight, lh: 1.2 }, title = s.phrased(a.title, w, type), tw = s.balance(title, w, type), th = s.height(title, tw, { ...HEAD, size, weight: style.weight, lh: 1.2 });
   const small = under ? s.fit([{ words: under, w, h: Math.max(60, room.h - th - 60) }], { lh: 1.45 }, 32, Math.min(19, job.least)) : 30, uh = under ? s.height(under, w, { size: small }) + 20 : 0;
   const last = s.fit([{ words: more, w, h: Math.max(40, room.h - th - uh) }], { weight: 600 }, 24, job.least), mh = more ? s.height(more, w, { size: last, weight: 600 }) + 26 : 0;
   if (th + uh + mh > room.h + (a.source ? 0 : 26)) job.crowded();
@@ -164,31 +168,41 @@ function prose(job: Job): Beat[] {
   return [...(a.text ? [{ els: [s.say(a.text, text.x, text.y, w, { size, lh: 1.6, gap: 14 })] }] : []), ...beats];
 }
 
+/** Between the edge of a card and the photo on it. */
+const RIM = 10;
 function cards(job: Job): Beat[] {
-  const { s, a, style } = job, box = heading(job), n = a.items.length, cols = n <= 3 ? n : n === 4 ? 2 : 3, count = Math.ceil(n / cols), gap = 22, sideways = cols === 2 && count === 2, icons = a.items.some(i => s.has(i.icon));
+  const { s, a, style } = job, box = heading(job), n = a.items.length, cols = n <= 3 ? n : n === 4 ? 2 : 3, count = Math.ceil(n / cols), gap = 22, sideways = cols === 2 && count === 2, photos = a.items.map(i => job.stored(i.picture ?? null)), shown = photos.some(Boolean), icons = !shown && a.items.some(i => s.has(i.icon));
   const cellW = (box.w - gap * (cols - 1)) / cols, room = (box.h - gap * (count - 1)) / count, bold: Say = { ...HEAD, weight: 700 };
   const plan = (tight: boolean) => {
-    const pad = tight ? 22 : count === 1 ? 32 : 28, mark = tight ? 44 : count === 1 ? 84 : 60, aside = icons && (tight || sideways) ? mark + (tight ? 14 : 20) : 0, above = icons && !aside ? mark + 18 : 0, nw = cellW - 2 * pad - aside, tw = tight ? cellW - 2 * pad : nw;
+    const pad = tight ? 22 : count === 1 && !shown ? 32 : shown ? 24 : 28, mark = tight ? 44 : count === 1 ? 84 : 60, beside = icons && (tight || sideways) ? mark + (tight ? 14 : 20) : 0;
+    // Photos stand at the top of the cards, or at their left where the cards are wide.
+    const pw = shown && sideways ? Math.min(cellW * 0.36, room - 2 * RIM) : 0, ph = shown && !sideways ? room * (tight ? 0.36 : count === 1 ? 0.46 : 0.42) : 0;
+    const aside = beside + (pw && pw + RIM - pad + 22), above = icons && !beside ? mark + 18 : ph && ph + RIM - pad + 16, nw = cellW - 2 * pad - aside, tw = tight && !shown ? cellW - 2 * pad : nw;
     const big = s.fit(a.items.map(i => ({ words: i.title || i.value, w: nw, h: tight ? 62 : 84 })), bold, tight ? 25 : count === 1 ? 38 : 33, 19);
     // The icon and the name together, down to where the text begins.
     const heads = a.items.map(i => { const name = i.title || i.value; return Math.max(above + (name ? s.height(name, nw, { ...bold, size: big }) + 8 : 0), tight && icons ? mark + 8 : 0); }), most = Math.max(...heads);
     const size = s.fit(a.items.map(i => ({ words: i.text, w: tw, h: room - 2 * pad - most })), { lh: 1.45 }, tight ? 22 : count === 1 ? 32 : 28, job.least - 1);
-    return { pad, mark, aside, above, nw, tw, big, heads, size, need: 2 * pad + most + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0))) };
+    return { pad, mark, aside, above, nw, tw, big, heads, size, pw, ph, need: 2 * pad + most + Math.max(...a.items.map(i => (i.text ? s.height(i.text, tw, { size, lh: 1.45 }) : 0))) };
   };
   // With many words the icon stands small beside the name, and the text runs below both.
   let p = plan(false), tight = p.size < 18;
   if (tight) p = plan(true);
   if (p.size < job.least) job.crowded();
-  const { pad, mark, aside, above, nw, tw, big, heads, need } = p, size = Math.max(p.size, job.least);
-  const cell = Math.min(room, Math.max(need, Math.min(room, count === 1 ? 420 : 226))), drop = Math.min(40, (box.h - cell * count - gap * (count - 1)) / 3);
+  const { pad, mark, aside, nw, tw, big, need, pw } = p, size = Math.max(p.size, job.least);
+  const cell = Math.min(room, Math.max(need, Math.min(room, count === 1 ? 420 : 226))), spare = p.ph ? Math.min(cell - need, cell * 0.2) : 0, ph = p.ph + spare, above = p.above + spare, heads = p.heads.map(h => h + spare), drop = Math.min(40, (box.h - cell * count - gap * (count - 1)) / 3);
   return a.items.map((item, i) => {
     const row = Math.floor(i / cols), last = row === count - 1 ? n - row * cols : cols, x = box.x + (i % cols) * (cellW + gap) + (last < cols ? ((cols - last) * (cellW + gap)) / 2 : 0), y = box.y + drop + row * (cell + gap), els: SlideElement[] = [];
     const back: Color = '@bg2', hue = s.legible((['@accent1', '@accent2', '@accent3'] as const)[style.id === 'playful' ? i % 3 : 0], back, 2);
     els.push(s.round(x, y, cellW, cell, style.radius, back));
-    if (s.has(item.icon)) { els.push(s.round(x + pad, y + pad, mark, mark, Math.min(style.radius, 14), hue), s.icon(item.icon, x + pad + mark * 0.21, y + pad + mark * 0.21, mark * 0.58, s.on(hue), 2)!); }
+    if (shown) {
+      const place: Rect = pw ? { x: x + RIM, y: y + RIM, w: pw, h: cell - 2 * RIM } : { x: x + RIM, y: y + RIM, w: cellW - 2 * RIM, h: ph }, file = photos[i], round = Math.max(0, style.radius - RIM / 2);
+      if (!file || file.vector) els.push(s.round(place.x, place.y, place.w, place.h, round, s.mix(hue, back, 0.82)));
+      if (file) els.push(s.add(framed(file, file.vector ? inset(place, 10) : place, round, item.picture!.describe)));
+      else { const size = Math.min(place.w, place.h) * 0.5, icon = s.icon(s.has(item.icon) ? item.icon : 'image', place.x + (place.w - size) / 2, place.y + (place.h - size) / 2, size, hue, 1.6); if (icon) els.push(icon); }
+    } else if (s.has(item.icon)) { els.push(s.round(x + pad, y + pad, mark, mark, Math.min(style.radius, 14), hue), s.icon(item.icon, x + pad + mark * 0.21, y + pad + mark * 0.21, mark * 0.58, s.on(hue), 2)!); }
     const name = item.title || item.value, middle = tight && icons ? Math.max(0, (heads[i] - 8 - s.height(name, nw, { ...bold, size: big })) / 2) : 0;
     if (name) els.push(s.say(name, x + pad + aside, y + pad + above + middle, nw, { ...bold, size: big, color: s.legible('@text', back) }));
-    if (item.text) els.push(s.say(item.text, x + pad + (tight ? 0 : aside), y + pad + (tight ? Math.max(...heads) : heads[i]), tw, { size, lh: 1.45, color: name ? '@text2' : '@text' }));
+    if (item.text) els.push(s.say(item.text, x + pad + (tight && !shown ? 0 : aside), y + pad + (tight ? Math.max(...heads) : heads[i]), tw, { size, lh: 1.45, color: name ? '@text2' : '@text' }));
     return { els };
   });
 }
@@ -206,8 +220,10 @@ function columns(job: Job): Beat[] {
     if (b.items.length) els.push(...rows(job, b.items, { ...c, y, h: c.y + c.h - y }, { ink: '@text', soft: '@text2', mark, max: 32 }).flatMap(r => r.els));
     return { els };
   });
-  const foot = Math.min(box.y + box.h, Math.max(box.y + 200, ...beats.flatMap(b => b.els.map(e => e.y + e.h))));
-  cells.slice(1).forEach(c => s.line(c.x - gap / 2, box.y + 4, c.x - gap / 2, foot, ink(s.mix('@text2', '@bg', 0.7), 1.5)));
+  // Columns that leave much of the slide empty sit a little lower.
+  const used = Math.max(200, ...beats.flatMap(b => b.els.map(e => e.y + e.h - box.y))), drop = Math.min(90, Math.max(0, (box.h - used) * 0.35)), foot = Math.min(box.y + box.h, box.y + used + drop);
+  for (const e of beats.flatMap(b => b.els)) e.y += drop;
+  cells.slice(1).forEach(c => s.line(c.x - gap / 2, box.y + drop + 4, c.x - gap / 2, foot, ink(s.mix('@text2', '@bg', 0.7), 1.5)));
   return beats;
 }
 
@@ -324,7 +340,7 @@ function table(job: Job): Beat[] {
     if (heights.reduce((x, y) => x + y, 0) <= box.h) break;
     if (size <= job.least) { job.crowded(); break; }
   }
-  const used = heights.reduce((x, y) => x + y, 0), extra = Math.min(30, Math.max(0, (box.h - used) / all.length)), figures = Array.from({ length: n }, (_, i) => i > 0 && body.every(r => !r[i] || /^[-+−]?[\d.,\s]+\s*(%|°C|฿)?$/.test(r[i])));
+  const used = heights.reduce((x, y) => x + y, 0), extra = Math.min(30, Math.max(0, (box.h - used) / all.length)), figures = Array.from({ length: n }, (_, i) => i > 0 && body.every(r => !r[i] || /^[-+−]?[\d.,\s]+(?:%|°C|฿)?$/.test(r[i])));
   let y = box.y;
   const beats = all.map((r, k): Beat => {
     const top = head.length > 0 && k === 0, h = heights[k] + extra, back: Color = top ? '@accent1' : k % 2 ? '@bg2' : '@bg', color = top ? s.on(back) : '@text', els: SlideElement[] = [s.round(box.x, y, box.w, h, top ? Math.min(style.radius, 10) : 0, back)];
@@ -337,8 +353,9 @@ function table(job: Job): Beat[] {
   return beats;
 }
 
+const unquoted = (text: string): string => { let from = 0, to = text.length; while (from < to && '"“”\''.includes(text[from])) from++; while (to > from && '"“”\''.includes(text[to - 1])) to--; return text.slice(from, to); };
 function quote(job: Job): Beat[] {
-  const { s, a, scene, style } = job, said = (a.text || a.title).replace(/^["“”']+|["“”']+$/g, ''), { room } = scene, full = Math.min(room.w, 1040), type: Say = { ...HEAD, weight: 600, lh: 1.4 };
+  const { s, a, scene, style } = job, said = unquoted(a.text || a.title), { room } = scene, full = Math.min(room.w, 1040), type: Say = { ...HEAD, weight: 600, lh: 1.4 };
   // A title without a name beside it tells who said it. Whatever is not under the quote stands above it.
   const by = a.by || (a.text ? a.title : '') || a.subtitle, over = lines(...[a.text ? a.title : '', a.subtitle].filter(v => v !== by)), top = over ? s.height(over, full, { size: 24, weight: 600 }) + 28 : 0, under = by ? s.height(by, full, { size: 27, weight: 600 }) + 24 : 0, left = room.h - top - sourced(job);
   const size = s.fit([{ words: said, w: full, h: Math.min(330, left - 110 - under) }], type, 62, job.least), words = s.phrased(said, full, { ...type, size }), w = s.balance(words, full, { ...type, size }), h = s.height(words, w, { ...type, size }), y = room.y + top + Math.max(110, (left - h - 60) / 2);

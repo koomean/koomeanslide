@@ -12,7 +12,7 @@ const DASHES = 150, MAX_DASHES = 40_000_000;
 const MAX_COST = 400_000, MAX_LINKS = 2_000_000;
 /** A drawing that really has this many parts may take its time. */
 const FAIR = 4;
-/** Browsers leave out what refers to itself, each in its own place, so with a circle the count is only a guess. */
+/** Browsers leave out what refers to itself, each in its own place, so with a circle the count is only a guess. One guess for a whole group is not good enough. */
 const MAX_LINKS_IN_CIRCLES = 24;
 
 /** Drawn only where something refers to them, or never. */
@@ -288,22 +288,30 @@ function drawingCost(root: Element, all: Element[]): number {
     for (const e of animated(el)) if (nameOf(e).startsWith('fe')) { const list = later.get(e); if (list) list.push(values); else later.set(e, [values]); }
   }
 
-  const SHAPE = /^(path|poly|line$|rect|circle|ellipse|(?:text|tspan|textpath)$)/;
-  /** Patterns and markers of a group are painted by every shape in it: what one costs, and what it costs at every corner. */
-  const handed = new Map<Element, [once: number, corner: number]>(), givers = [...links].filter(([, refs]) => refs.some(r => /pattern|marker/.test(nameOf(r.target))));
-  const given = (el: Element): [number, number] => {
-    const parent = el.parentElement;
-    if (!parent || !givers.length) return [0, 0];
-    const done = handed.get(parent);
+  /** What is painted with a pattern of its surroundings. A link inside a text is a part of the text. */
+  const paints = (el: Element): boolean => /^(path|poly|line$|rect|circle|ellipse|(?:text|tspan|textpath)$)/.test(nameOf(el)) || (nameOf(el) === 'a' && el.closest('text') !== null);
+  /** Patterns and markers of a group are painted by every shape in it, a marker mostly at every corner. */
+  interface Gift { target: Element; corner: boolean }
+  const NONE: Gift[] = [], handed = new Map<Element, Gift[]>(), sums = new Map<Gift[], [number, number]>(), givers = [...links].filter(([, refs]) => refs.some(r => /pattern|marker/.test(nameOf(r.target))));
+  const giftsOf = (el: Element): Gift[] => {
+    const parent = el.parentElement, done = parent ? handed.get(parent) : NONE;
+    if (!parent || done) return done ?? NONE;
+    const above = giftsOf(parent), own = (links.get(parent) ?? []).flatMap(({ target, once }) => (/pattern|marker/.test(nameOf(target)) ? [{ target, corner: nameOf(target) === 'marker' && !once }] : [])), all = own.length ? [...above, ...own] : above;
+    handed.set(parent, all);
+    return all;
+  };
+  /** What the surroundings add to one shape, and what they add at every corner of it. */
+  const given = (el: Element): [once: number, corner: number] => {
+    const gifts = givers.length ? giftsOf(el) : NONE, done = sums.get(gifts);
     if (done) return done;
-    let [once, corner] = given(parent);
-    for (const { target, once: single } of links.get(parent) ?? []) {
-      // What stands inside the pattern itself cannot be painted with it.
-      if (!/pattern|marker/.test(nameOf(target)) || target.contains(parent)) continue;
+    let once = 0, corner = 0, whole = true;
+    for (const { target, corner: each } of gifts) {
+      // What stands inside the pattern itself cannot be painted with it, which says nothing about the other shapes.
+      if (target.contains(el)) { whole = false; continue; }
       const n = PAINTED[nameOf(target)] + cost(target);
-      if (nameOf(target) === 'marker' && !single) corner += n; else once += n;
+      if (each) corner += n; else once += n;
     }
-    handed.set(parent, [once, corner]);
+    if (whole) sums.set(gifts, [once, corner]);
     return [once, corner];
   };
   /** How many shapes and corners are in an element, with those it copies. */
@@ -312,7 +320,7 @@ function drawingCost(root: Element, all: Element[]): number {
     const done = sizes.get(el);
     if (done || counting.has(el)) return done ?? [0, 0];
     counting.add(el);
-    const sum: [number, number] = SHAPE.test(nameOf(el)) ? [1, points(el)] : [0, 0];
+    const sum: [number, number] = paints(el) ? [1, points(el)] : [0, 0];
     for (const part of [...el.children, ...(nameOf(el) === 'use' ? hrefsOf(el).flatMap(h => (h.startsWith('#') ? find(h.slice(1)) : [])) : [])]) { const [a, b] = sizeOf(part); sum[0] += a; sum[1] += b; }
     counting.delete(el);
     sizes.set(el, sum);
@@ -336,7 +344,7 @@ function drawingCost(root: Element, all: Element[]): number {
       for (const target of new Set(hrefsOf(el).flatMap(href => (href.startsWith('#') ? find(href.slice(1)) : [])))) { linked++; n += cost(target); }
     }
     // A copy brings its own surroundings, so its shapes are painted with what is set around the copy, or on it.
-    if (givers.length && (SHAPE.test(name) || name === 'use')) {
+    if (givers.length && (name === 'use' || paints(el))) {
       const [once, corner] = given(el), [shapes, all] = name === 'use' ? sizeOf(el) : [1, points(el)];
       n += once * shapes + corner * all;
       if (name === 'use') for (const { target, once: single } of links.get(el) ?? []) if (/pattern|marker/.test(nameOf(target))) n += (PAINTED[nameOf(target)] + cost(target)) * (nameOf(target) === 'marker' && !single ? all : shapes);
@@ -350,5 +358,5 @@ function drawingCost(root: Element, all: Element[]): number {
     return n;
   };
   const total = cost(root) + extra;
-  return circle && linked > MAX_LINKS_IN_CIRCLES ? Infinity : total;
+  return circle && (linked > MAX_LINKS_IN_CIRCLES || givers.some(([el]) => sizeOf(el)[0] > MAX_LINKS_IN_CIRCLES)) ? Infinity : total;
 }
