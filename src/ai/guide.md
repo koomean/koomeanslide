@@ -24,7 +24,7 @@ To use your own colours or fonts: `"style": { "name": "clean", "colors": { "acce
 
 ## Layouts
 
-Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"source"` (where facts come from), and many a `"picture"` (see Pictures). `bullets` and `text` may have an `"icon"` instead, shown large beside the words. `**bold**` works in every text.
+Every slide may also have `"subtitle"`, `"notes"` (what the speaker says) and `"source"` (where facts come from), and many a `"picture"` (see Pictures). `bullets` and `text` may have an `"icon"` instead, shown large beside the words. `**bold**` works in every text. Write formulas with plain signs, such as H₂O, x², √2 or ≥, because LaTeX and other Markdown stay as they are.
 
 | layout | fields |
 |---|---|

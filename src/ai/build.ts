@@ -226,6 +226,7 @@ export function buildAiDeck(ai: AiDeck, { icons, pictures, photos }: Parts): { d
       if (a.elements.length) drawFree(job, a.animate === 'none', end);
       issues.push(...found.map(i => ({ slide: whole.n, ...i })));
       slides.push(s.slide({ back: scene.back, notes: a.notes, transition: transitionOf(a, !slides.length), name: oneLine(a.title).replaceAll('**', '').slice(0, 80) }));
+      if (a.hidden) slides.at(-1)!.hidden = true;
       if (!firsts.has(whole.n)) firsts.set(whole.n, slides.at(-1)!.id);
     }
   }

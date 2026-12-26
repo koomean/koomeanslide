@@ -2,12 +2,11 @@ import { LOOP, UNTIL_CLICK, type Key, type Play } from '../home/templates/kit';
 import type { Animation, AnimProp, Easing, ElementBase, Repeat, SlideElement, TextEffects, TextSplit } from '../model/types';
 import { SHAPES } from '../render/shapes';
 import { colorOf } from './colors';
-import { numberOf, words, type Raw } from './read';
+import { isRaw, numberOf, words, type Raw } from './read';
 
 /* Looks and motion that go beyond what the short instructions tell. The skill describes them, see skills/koo-mean-slide.
  * Ranges are not looked after here, because validateDeck does that for the finished deck. */
 
-const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const plain = (v: unknown): string => words(v).toLowerCase().replace(/[^a-z\d]/g, '');
 const number = (v: unknown, other: number): number => { const n = typeof v === 'number' || (typeof v === 'string' && /\d/.test(v)) ? numberOf(v) : NaN; return Number.isFinite(n) ? n : other; };
 

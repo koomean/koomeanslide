@@ -37,11 +37,13 @@ export interface AiSlide {
   transition: string;
   /** more about the way to this slide: which side it comes from, how long that takes, and after how many seconds the next one follows */
   turn: { direction: string; ms: number; advance: number };
+  /** left out of the show, unless a link leads to it */
+  hidden: boolean;
 }
 export type Issue = { slide: number; code: 'no-content' | 'chart' | 'table' | 'picture' | 'picture-wanted' | 'icon' | 'split' | 'cut' | 'element' | 'overlap' | 'chart-value' | 'left-out' | 'quiz' | 'unknown-field' | 'example' | 'photos' | 'photos-offline' | 'long'; detail?: string };
 export interface AiDeck { title: string; look: Raw; slides: AiSlide[]; issues: Issue[]; numbers: boolean; /** starts again after the last slide */ loop: boolean }
 
-const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 type Tell = (code: Issue['code'], detail?: string) => void;
 const THAI = /[\u0e00-\u0e7f]/;
 
@@ -254,6 +256,8 @@ export function readPicture(v: unknown): Picture | null {
   const search = line(field(r, 'search', 'query', 'keywords', 'keyword', 'searchterms', 'searchquery', 'find')).slice(0, 200), describe = say(r, ...TELLS) || (drawn || file || link ? '' : given) || search;
   return drawn || file || link || describe ? { svg: drawn ? given.slice(at) : '', data: file ? given : '', describe: describe.slice(0, 400), search, link } : null;
 }
+/** Everything an assistant placed itself, the parts of groups included. */
+export const allElements = (elements: Raw[], depth = 0): Raw[] => (depth > 6 ? [] : elements.flatMap(e => [e, ...allElements([e.elements, e.children].flat().filter(isRaw), depth + 1)]));
 /** The picture of something an assistant placed itself. */
 export function pictureIn(e: Raw): Picture | null {
   if (!has(e, 'svg', 'data', 'picture', 'src', 'search') && !/^(?:picture|image|photo|svg)$/i.test(words(e.type))) return null;
@@ -360,7 +364,7 @@ function readSlide(given: Raw, n: number, issues: Issue[]): AiSlide {
     kind: line(field(r, 'kind', 'diagram', 'shape', 'diagramtype')).toLowerCase() || (layout === 'diagram' && line(field(r, 'type')).toLowerCase()) || name.toLowerCase(), picture: readPicture(field(r, ...SHOWN)),
     side: /full|back/.test(side) ? 'full' : /left/.test(side) ? 'left' : 'right', icon: line(field(r, 'icon')), chart, table,
     elements: list(field(r, 'elements', 'extra', 'objects')).filter(isRaw).slice(0, 400), background: field(r, 'background', 'backgroundcolor', 'bg'),
-    animate: animate === false || /none|off|no/i.test(line(animate)) ? 'none' : /click|step/i.test(line(animate)) ? 'click' : 'auto', ...turned(r),
+    animate: animate === false || /none|off|no/i.test(line(animate)) ? 'none' : /click|step/i.test(line(animate)) ? 'click' : 'auto', ...turned(r), hidden: field(r, 'hidden') === true,
   };
   const lost = [...new Set(unread(r))];
   if (lost.length) tell('unknown-field', lost.slice(0, 6).join(', '));

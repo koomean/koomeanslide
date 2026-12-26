@@ -8,7 +8,7 @@ import { loadIcons } from './icons';
 import { MAX_AI_TEXT, readLoose } from './loose';
 import { findPhotos, looksDrawn, takePhoto, type Photo } from './photos';
 import { BEGINS, ENDS } from './prompt';
-import { pictureIn, readAnswer, type AiDeck, type Issue, type Picture } from './read';
+import { allElements, isRaw, pictureIn, readAnswer, type AiDeck, type Issue, type Picture, type Raw } from './read';
 import { styleOf } from './styles';
 
 export type { Issue } from './read';
@@ -67,17 +67,18 @@ async function keep(p: Picture, colors: Theme['colors']): Promise<AssetMeta | un
 
 interface Wanted { slide: number; picture: Picture }
 /** Every picture of the answer, those of its cards and its own elements included. */
-const picturesOf = (ai: AiDeck): Wanted[] => ai.slides.flatMap(s => [s.picture, ...s.items.map(i => i.picture), ...s.elements.map(pictureIn)].flatMap(picture => (picture ? [{ slide: s.n, picture }] : [])));
+const picturesOf = (ai: AiDeck): Wanted[] => ai.slides.flatMap(s => [s.picture, ...s.items.map(i => i.picture), ...allElements(s.elements).map(pictureIn)].flatMap(picture => (picture ? [{ slide: s.n, picture }] : [])));
 const isPhoto = (p: Picture): boolean => !p.svg && !p.data;
 /** Words the library may understand. A description in another language is meant for people. */
 const askable = (p: Picture): string => p.search || (/^[\x20-\x7e\u2010-\u201f]+$/.test(p.describe) ? p.describe : '');
 
 /** Takes out the pictures that somebody does not want, so nothing waits for them. */
 function dropPictures(ai: AiDeck, gone: (p: Picture) => boolean): void {
+  const kept = (elements: Raw[], depth = 0): Raw[] => (depth > 6 ? [] : elements.filter(e => { const p = pictureIn(e); return !p || !gone(p); }).map(e => (Array.isArray(e.elements) ? { ...e, elements: kept(e.elements.filter(isRaw), depth + 1) } : e)));
   for (const s of ai.slides) {
     if (s.picture && gone(s.picture)) s.picture = null;
     s.items = s.items.map(i => (i.picture && gone(i.picture) ? { ...i, picture: null } : i));
-    s.elements = s.elements.filter(e => { const p = pictureIn(e); return !p || !gone(p); });
+    s.elements = kept(s.elements);
   }
 }
 

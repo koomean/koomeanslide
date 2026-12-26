@@ -1,15 +1,17 @@
 import { ink, LOOP, type Play } from '../home/templates/kit';
-import { effectsFor } from '../engine/presets';
+import { refitLine } from '../editor/inspector/lineKind';
+import { effectsFor, PATH_PRESETS } from '../engine/presets';
+import { FONTS } from '../fonts';
 import { NONE, solid } from '../model/factory';
-import type { Color, ElementBase, Rect, SlideElement, Stroke } from '../model/types';
+import type { Color, ElementBase, LineElement, Rect, SlideElement, Stroke } from '../model/types';
 import { SHAPES } from '../render/shapes';
-import { parsePathData } from '../render/pathdata';
+import { parsePathData, toPathData } from '../render/pathdata';
 import { textHeight, textWidth } from '../render/text/layout';
 import { drawChart } from './chart';
 import { colorOf, paintOf } from './colors';
 import { dress, keysOf, wayOf } from './extras';
 import { framed, type Job } from './layouts';
-import { numberOf, pictureIn, readChart, words, type Raw } from './read';
+import { isRaw, numberOf, pictureIn, readChart, words, type Raw } from './read';
 import { bodyOf, H, W, type Sheet } from './sheet';
 
 /* Things an assistant places by itself, on a slide of its own or on top of a layout. */
@@ -22,18 +24,31 @@ function strokeOf(r: Raw, color: Color | undefined, width: number): Stroke {
   return ink(color ?? '@text', width, dash === 'dot' || dash === 'dotted' ? { dash: 'dot' } : dash && dash !== 'none' && dash !== 'solid' && dash !== 'false' ? { dash: 'dash' } : {});
 }
 
+/** A line that bows to one side by `bend` px, or goes around corners. */
+function bent(x1: number, y1: number, x2: number, y2: number, r: Raw): Partial<LineElement> {
+  if (r.elbow === true) return { kind: 'elbow' };
+  const bend = within(r.bend, -2000, 2000, 0), dx = x2 - x1, dy = y2 - y1, long = Math.hypot(dx, dy);
+  if (!bend || !long) return {};
+  // Handles stand 4/3 as far out as the middle of the curve.
+  const out = { x: (dy / long) * bend * (4 / 3), y: (-dx / long) * bend * (4 / 3) }, left = Math.min(x1, x2), top = Math.min(y1, y2), at = (t: number) => ({ x: x1 + dx * t + out.x - left, y: y1 + dy * t + out.y - top });
+  return { kind: 'curve', c1: at(0.25), c2: at(0.75) };
+}
+
 const PRESETS: Record<string, string> = { circle: 'ellipse', oval: 'ellipse', square: 'rect', rectangle: 'rect', rounded: 'roundRect', roundedrect: 'roundRect', roundrect: 'roundRect', arrow: 'arrowRight', checkmark: 'check' };
 const shapeName = (v: unknown): string => {
   const name = words(v), key = name.toLowerCase().replace(/[^a-z\d]/g, '');
   return Object.hasOwn(PRESETS, key) ? PRESETS[key] : SHAPES.find(x => x.id.toLowerCase() === key)?.id ?? SHAPES.find(x => key.length > 3 && x.id.toLowerCase().startsWith(key.replace(/\d+$/, '')))?.id ?? 'rect';
 };
 
+/** "heading", "body" or the name of a font the app has. */
+const fontName = (v: unknown): string => { const name = words(v).toLowerCase(); return name.startsWith('head') ? '@heading' : FONTS.find(f => f.family.toLowerCase() === name)?.family ?? '@body'; };
+
 function make(job: Job, r: Raw): SlideElement | null {
   const { s, a } = job;
   const kind = (words(r.type) || (has(r, 'text') ? 'text' : has(r, 'd') ? 'path' : has(r, 'icon') ? 'icon' : has(r, 'shape') ? 'shape' : 'picture')).toLowerCase();
   const x = within(r.x, -4000, 5000, 72), y = within(r.y, -4000, 5000, 72), w = within(r.w ?? r.width, 1, 6000, 0), h = within(r.h ?? r.height, 1, 6000, 0), color = colorOf(r.color);
   const say = (size: number) => ({
-    size: within(r.size ?? r.fontSize, 6, 600, size), weight: has(r, 'weight') ? within(r.weight, 100, 900, 400) : r.bold === true ? 700 : 400, ...(r.italic === true && { italic: true }), font: /^head/i.test(words(r.font)) ? '@heading' : '@body',
+    size: within(r.size ?? r.fontSize, 6, 600, size), weight: has(r, 'weight') ? within(r.weight, 100, 900, 400) : r.bold === true ? 700 : 400, ...(r.italic === true && { italic: true }), font: fontName(r.font),
     align: /center|centre/.test(words(r.align)) ? 'center' as const : /right/.test(words(r.align)) ? 'right' as const : 'left' as const, lh: within(r.lineHeight, 0.7, 3, 1.35),
   });
   switch (kind) {
@@ -55,7 +70,9 @@ function make(job: Job, r: Raw): SlideElement | null {
     }
     case 'line': case 'arrow': case 'connector': {
       const x1 = within(r.x1 ?? r.x, -4000, 5000, 72), y1 = within(r.y1 ?? r.y, -4000, 5000, 72), x2 = within(r.x2, -4000, 5000, x1 + w), y2 = within(r.y2, -4000, 5000, y1 + h), head = words(r.arrow) || (kind === 'arrow' ? 'end' : '');
-      return s.line(x1, y1, x2, y2, strokeOf(r, color ?? colorOf(r.stroke), within(r.width ?? r.strokeWidth, 0.5, 80, 4)), { ...(/end|both|true/.test(head) && { endHead: 'triangle' }), ...(/start|both/.test(head) && { startHead: 'triangle' }) });
+      const el = s.line(x1, y1, x2, y2, strokeOf(r, color ?? colorOf(r.stroke), within(r.width ?? r.strokeWidth, 0.5, 80, 4)), { ...(/end|both|true/.test(head) && { endHead: 'triangle' }), ...(/start|both/.test(head) && { startHead: 'triangle' }), ...bent(x1, y1, x2, y2, r) });
+      if (el.c1) refitLine(el);
+      return el;
     }
     case 'icon': {
       const size = w || h || within(r.size, 8, 1500, 80), el = s.icon(words(r.icon ?? r.name), x, y, size, color ?? '@accent1', within(r.weight ?? r.strokeWidth, 0.5, 5, 2));
@@ -82,6 +99,7 @@ function make(job: Job, r: Raw): SlideElement | null {
     default: {
       const name = shapeName(kind === 'shape' ? r.shape ?? r.name ?? r.preset : r.shape ?? kind), line = colorOf(r.stroke), fill = paintOf(r.fill ?? r.color, r.angle) ?? (line ? NONE : solid('@accent1'));
       const text = words(r.text), sw = w || h || 160, sh = h || w || 160, round: Record<string, number> = has(r, 'radius') ? { r: Math.min(0.5, numberOf(r.radius) / Math.min(sw, sh)) } : {};
+      for (const [key, v] of isRaw(r.adjust) ? Object.entries(r.adjust).slice(0, 8) : []) if (Number.isFinite(v)) round[key] = v as number;
       const back = fill.type === 'solid' ? fill.color : '@accent1', ownInk = colorOf(r.textColor) ?? s.on(back.length === 9 ? '@bg' : back);
       const body = text ? { ...bodyOf(text, { ...say(24), align: has(r, 'align') ? say(24).align : 'center', color: ownInk, v: 'middle' }, true), padding: [10, 14, 10, 14] as [number, number, number, number] } : undefined;
       return s.shape(has(r, 'radius') && name === 'rect' ? 'roundRect' : name, x, y, sw, sh, fill, { ...(line && { stroke: strokeOf(r, line, within(r.strokeWidth, 0.5, 80, 3)) }), ...(body && { text: body }) }, round);
@@ -91,10 +109,12 @@ function make(job: Job, r: Raw): SlideElement | null {
 
 const effectName = (cls: 'entrance' | 'emphasis' | 'exit', v: unknown): string | undefined => { const key = words(v).toLowerCase().replace(/[^a-z]/g, ''); return key ? effectsFor(cls).find(e => e.id.toLowerCase() === key)?.id : undefined; };
 
-/** Movement written as a distance [dx, dy] or as an outline that starts where the thing rests. */
+/** Movement written as a distance [dx, dy], as several places [[dx, dy], …], as the name of a ready-made path, or as an outline that starts where the thing rests. */
 function moveOf(v: unknown): string | undefined {
+  if (Array.isArray(v) && v.some(Array.isArray)) { const stops = v.filter(Array.isArray).slice(0, 200).map(p => `${numberOf(p[0])} ${numberOf(p[1])}`).filter((p, i) => i || p !== '0 0'); return stops.length ? `M0 0L${stops.join('L')}` : undefined; }
   if (Array.isArray(v) && v.length >= 2) return `M0 0L${numberOf(v[0])} ${numberOf(v[1])}`;
-  const d = words(v);
+  const d = words(v), key = d.length < 30 ? d.toLowerCase().replace(/[^a-z]/g, '') : '', ready = PATH_PRESETS.find(p => p.id.toLowerCase() === key);
+  if (ready) return toPathData([ready]);
   return d.length < 5000 && /^\s*m/i.test(d) && parsePathData(d)[0]?.nodes.length > 1 ? d : undefined;
 }
 
@@ -139,7 +159,7 @@ export function drawFree(job: Job, still: boolean, from: number): void {
   const { s } = job, made: { el: SlideElement; r: Raw }[] = [], named = new Map<string, SlideElement>();
   const toSlide = (n: number): NonNullable<ElementBase['link']> => { const link = { type: 'slide' as const, slideId: '' }; job.links.push({ link, n }); return link; };
   const add = (r: Raw, depth = 0): SlideElement | null => {
-    const kids = Array.isArray(r.elements) || Array.isArray(r.children) ? (depth < 6 ? [r.elements, r.children].flat() : []).filter((k): k is Raw => typeof k === 'object' && k !== null && !Array.isArray(k)).slice(0, 400).flatMap(k => add(k, depth + 1) ?? []) : undefined;
+    const kids = Array.isArray(r.elements) || Array.isArray(r.children) ? (depth < 6 ? [r.elements, r.children].flat() : []).filter(isRaw).slice(0, 400).flatMap(k => add(k, depth + 1) ?? []) : undefined;
     const el = !kids ? make(job, r) : kids.length ? s.together(kids) : null;
     if (!el) return null;
     if (has(r, 'rotate') || has(r, 'rotation')) el.rotation = numberOf(r.rotate ?? r.rotation) % 360;

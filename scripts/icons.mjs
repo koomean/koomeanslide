@@ -1,6 +1,6 @@
 // Writes src/ai/icons.json: every Lucide icon as one outline, so a slide can hold it as a shape that stays editable.
 // Run `npm run icons` after updating lucide-react.
-import { readdir, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url), folder = new URL('node_modules/lucide-react/dist/esm/icons/', root);
 const n = v => String(Number(Number(v).toFixed(3)));
@@ -27,10 +27,10 @@ function outline([tag, a]) {
 const out = {};
 for (const file of (await readdir(folder)).filter(f => f.endsWith('.mjs')).sort()) {
   const name = file.slice(0, -4), { __iconData: icon } = await import(new URL(file, folder));
-  if (!icon) continue;
-  // An older name of an icon points at the new one.
-  out[name] = icon.name === name ? icon.node.map(outline).join('') : `=${icon.name}`;
+  if (icon) out[name] = icon.node.map(outline).join('');
 }
-for (const [name, d] of Object.entries(out)) if (d.startsWith('=') && !out[d.slice(1)]) delete out[name];
+// Assistants also know the names that icons had before. Those point at the new ones.
+const names = await readFile(new URL('../dynamicIconImports.mjs', folder), 'utf8');
+for (const [, name, file] of names.matchAll(/"([a-z\d-]+)": \(\) => import\('\.\/icons\/([a-z\d-]+)\.mjs'\)/g)) if (!out[name] && out[file]) out[name] = `=${file}`;
 await writeFile(new URL('src/ai/icons.json', root), `${JSON.stringify(out, null, 0).replace(/","/g, '",\n"')}\n`);
 console.log(`${Object.keys(out).length} icons`);

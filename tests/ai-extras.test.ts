@@ -4,7 +4,7 @@ import { buildAiDeck } from '../src/ai/build';
 import type { IconSet } from '../src/ai/icons';
 import { readAnswer } from '../src/ai/read';
 import { walk } from '../src/model/transform';
-import type { AssetMeta, Deck, Slide, SlideElement, TextElement } from '../src/model/types';
+import type { AssetMeta, Deck, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../src/model/types';
 import { validateDeck } from '../src/model/validate';
 import { timelineOf } from '../src/player/timelines';
 import { roughMeasurer, setMeasurer } from '../src/render/text/measure';
@@ -68,7 +68,27 @@ describe('looks', () => {
   });
 });
 
+describe('lines, shapes and letters', () => {
+  it('bends arrows to a side and leads them around corners', () => {
+    const slide = free({ type: 'arrow', name: 'a', x1: 100, y1: 300, x2: 500, y2: 300, bend: 60 }, { type: 'line', name: 'b', x1: 100, y1: 400, x2: 500, y2: 600, elbow: true });
+    const a = called(slide, 'a') as LineElement, y = (p?: { y: number }) => a.y + p!.y;
+    expect(a).toMatchObject({ kind: 'curve', endHead: 'triangle' });
+    // The middle of the curve is 60 px above the ends.
+    expect([y(a.a), y(a.b), Math.round((y(a.a) + 3 * y(a.c1) + 3 * y(a.c2) + y(a.b)) / 8)]).toEqual([300, 300, 240]);
+    expect(called(slide, 'b')).toMatchObject({ kind: 'elbow', x: 100, y: 400, w: 400, h: 200 });
+  });
+  it('takes the settings of a shape and the name of a font', () => {
+    const slide = free({ type: 'shape', shape: 'star', name: 'a', x: 100, y: 200, w: 200, h: 200, adjust: { points: 8, inner: 'x' } }, { ...text, name: 'b', y: 450, font: 'kanit' }, { ...text, name: 'c', y: 550, font: 'Comic Sans' });
+    expect((called(slide, 'a') as ShapeElement).geom).toMatchObject({ kind: 'preset', preset: 'star', adj: { points: 8 } });
+    expect([called(slide, 'b'), called(slide, 'c')].map(el => (el as TextElement).text.style.font)).toEqual(['Kanit', '@body']);
+  });
+});
+
 describe('motion', () => {
+  it('knows ready-made paths by name, and several places in a row', () => {
+    const slide = free({ ...text, move: 'arcUp' }, { ...text, name: 'b', y: 300, move: [[0, 0], [100, 0], [100, 50]] }, { ...text, name: 'c', y: 400, move: 'nowhere' });
+    expect(slide.animations.map(a => a.path!.nodes.map(n => [n.x, n.y]))).toEqual([[[0, 0], [300, 0]], [[0, 0], [100, 0], [100, 50]]]);
+  });
   it('counts times from the click, whatever the order', () => {
     const slide = free({ ...text, step: 1, delay: 900, in: 'flyIn', from: 'right', ease: 'backOut' }, { ...text, name: 'b', y: 300, step: 1, in: 'fade' }, { ...text, name: 'c', y: 400, step: 1, delay: 300, in: 'zoomIn', ms: 200, loop: 'pulse' });
     expect([starts(slide, 'b'), starts(slide, 'c'), starts(slide, 'a')]).toEqual([['1: fade at 0'], ['1: zoomIn at 300', '1: pulse at 500'], ['1: flyIn at 900']]);
@@ -106,9 +126,14 @@ describe('slides', () => {
     expect(deck.slides.map(s => s.transition)).toMatchObject([{ type: 'fade', autoAdvance: null }, { type: 'push', direction: 'up', duration: 1200, autoAdvance: 4000 }, { type: 'cube', duration: 700 }, { type: 'morph', duration: 800 }]);
     expect(deck.settings.loop).toBe(true);
   });
+  it('stay out of the show when they are hidden, and links still lead there', () => {
+    const { deck } = make([{ layout: 'free', title: 'Map', elements: [{ ...text, link: 2 }] }, { title: 'Detail', text: 'x', hidden: true }, { title: 'End', text: 'x' }]);
+    expect(deck.slides.map(s => s.hidden)).toEqual([false, true, false]);
+    expect(called(deck.slides[0], 'a').link).toEqual({ type: 'slide', slideId: deck.slides[1].id });
+  });
   it('survive nonsense in every field', () => {
     const odd: unknown[] = [null, true, -1, 'x', [], {}, [[]], { a: { b: 1 } }, 1e99, '1e999', ['a', 1, null]];
-    const fields = ['shadow', 'glow', 'glass', 'blur', 'blend', 'skewX', 'flip', 'link', 'effects', 'effect', 'curve', 'letterSpacing', 'fill', 'color', 'keys', 'ease', 'repeat', 'by', 'stagger', 'from', 'options', 'on', 'until', 'step', 'move', 'orbit', 'elements', 'filters', 'shape', 'name', 'key', 'loop', 'out', 'in', 'emphasis', 'chart', 'radius', 'angle'];
+    const fields = ['shadow', 'glow', 'glass', 'blur', 'blend', 'skewX', 'flip', 'link', 'effects', 'effect', 'curve', 'letterSpacing', 'fill', 'color', 'keys', 'ease', 'repeat', 'by', 'stagger', 'from', 'options', 'on', 'until', 'step', 'move', 'orbit', 'elements', 'filters', 'shape', 'name', 'key', 'loop', 'out', 'in', 'emphasis', 'chart', 'radius', 'angle', 'bend', 'elbow', 'adjust', 'font', 'x2'];
     for (const type of ['text', 'shape', 'picture', 'chart', 'line', 'path', 'icon', 'group', undefined]) for (const v of odd) for (const f of fields) {
       const made = make([{ layout: 'free', title: 'T', transition: v, advance: v, elements: [{ type, text: 'a', d: 'M0 0L9 9', icon: 'leaf', search: 'bee', x: 100, y: 200, [f]: v }, { ...text, [f]: v, in: 'fade' }] }]);
       expect(made.deck.slides).toHaveLength(1);
