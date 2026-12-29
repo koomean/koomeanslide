@@ -7,6 +7,9 @@ import { isRaw, numberOf, words, type Raw } from './read';
 /* Looks and motion that go beyond what the short instructions tell. The skill describes them, see skills/koo-mean-slide.
  * Ranges are not looked after here, because validateDeck does that for the finished deck. */
 
+export const has = (r: Raw, name: string): boolean => r[name] !== undefined && r[name] !== null && r[name] !== '';
+/** A number kept between two others, or `other` where nothing is written. */
+export const within = (v: unknown, low: number, high: number, other: number): number => (v === undefined || v === null || v === '' ? other : Math.min(high, Math.max(low, numberOf(v))));
 const plain = (v: unknown): string => words(v).toLowerCase().replace(/[^a-z\d]/g, '');
 const number = (v: unknown, other: number): number => { const n = typeof v === 'number' || (typeof v === 'string' && /\d/.test(v)) ? numberOf(v) : NaN; return Number.isFinite(n) ? n : other; };
 
@@ -119,7 +122,7 @@ export function keysOf(v: unknown): Partial<Record<AnimProp, Key[]>> | undefined
     // Times may also be written in percent or in milliseconds.
     const last = Math.max(1, ...raw.map(k => number(k[0], 0)));
     const keys = raw.flatMap(([at, value, ease]): Key[] => { const to = colour ? colorOf(value) : number(value, NaN), e = easeOf(ease); return to === undefined || Number.isNaN(to) ? [] : [[number(at, 0) / last, to, ...(e ? [e] as const : [])] as Key]; });
-    if (keys.length > 1) out[prop] = keys;
+    if (keys.length > 1) out[prop] = keys.sort((a, b) => a[0] - b[0]);
   }
   return Object.keys(out).length ? out : undefined;
 }

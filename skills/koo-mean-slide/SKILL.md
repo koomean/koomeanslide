@@ -14,10 +14,10 @@ The user should only have to name a topic. The research, the story, the words, w
 1. **Take the topic and start.** Ask only when there is no topic at all, because the user wants finished slides from one line. Decide the rest yourself: the user's own language, 10 to 15 slides, an audience that fits, the style that suits the topic, photos and drawings. Whatever the user does say about these comes first. Files or notes they attached are the source, and every important point in them belongs on the slides.
 2. **Find the facts.** Search the web if you can, and check figures in more than one place. Name where they come from in `source`. If you cannot search, use what you are sure of and tell the speaker in the notes what to look up. Somebody is going to stand in front of people and say this. What only the user can know, such as the name of their shop, their prices or a date, gets a sensible example, and you name these when you hand the file over.
 3. **Plan the story** before you write. For every slide: the one sentence it has to get across, the layout that shows it best, and its picture.
-4. **Let one to three slides explain by moving.** This is what the app does better than others: planets in orbit, a cell that divides, armies on a map, a machine that builds up click by click. Find the idea at the heart of the topic that is hard to say and easy to see, and build it as a scene. Read `references/scenes.md` first. For all other slides use the layouts, because they never go wrong.
+4. **Let one to three slides explain by moving.** This is what the app does better than others: planets in orbit, a cell that divides, armies on a map, a machine that builds up click by click. Find the idea at the heart of the topic that is hard to say and easy to see, and build it as a scene. One that goes on over two or three slides counts as one. Read `references/scenes.md` first. For all other slides use the layouts, because they never go wrong.
 5. **Write the file** as `<short-name>.json`, with any picture files beside it.
 6. **Check it**: `python3 scripts/finish.py <short-name>.json`, with the path to the script in this skill's folder. It finds mistakes you cannot see in the text, such as words that lie on each other, unknown icons and too much on a slide. Correct what it names and run it again. It puts the picture files in and writes `<short-name>.kslide`. Without Python, go through the list at the end of this page and name the file `.kslide` yourself.
-7. **Hand it over.** Give the user the `.kslide` file and tell them in their language: open https://slide.koomean.com/ai, choose the file under step 3, then press Present. There they can also swap any photo. Then list shortly what they should check or replace, and nothing else about the slides. If you cannot give files, put the whole JSON into one code block. The user copies it and pastes it on the same page. If it is too long for one reply, finish the current slide, close the JSON properly, and send the rest as `{ "slides": [ … ] }` when the user says "continue". Never shorten the content to make it fit.
+7. **Hand it over.** Give the user the `.kslide` file and tell them in their language: open https://slide.koomean.com/ai, choose the file under step 3, then press Present. There they can also swap any photo. You see neither the finished slides nor the photos the app finds, so say that, and ask them to look through everything once before they present. Then list shortly what they should check or replace, and nothing else about the slides. If you cannot give files, put the whole JSON into one code block. The user copies it and pastes it on the same page. If it is too long for one reply, finish the current slide, close the JSON properly, and send the rest as `{ "slides": [ … ] }` when the user says "continue". Never shorten the content to make it fit.
 
 When the user wants a change, change your file and give all of it again. When they bring a `.kslide` file that they saved in the app, read "Files saved by the app" in `references/app.md`.
 
@@ -63,7 +63,7 @@ Pick the one that suits the topic. `clean` is only for sober business reports; m
 - `bold`: heavy black type on yellow; pitches, campaigns, short strong messages
 - `blossom`: soft pink with petals; personal stories, thanks, portfolios, celebrations
 
-To use your own colours or fonts: `"style": { "name": "clean", "colors": { "accent1": "#0a7d5a", "accent2": "#f2a900", "bg": "#ffffff", "text": "#12211b" }, "fonts": { "heading": "Kanit", "body": "Sarabun" } }`. Fonts: IBM Plex Sans Thai, Sarabun, Kanit, Prompt, Noto Sans Thai, Anuphan, Mitr, Chakra Petch, Trirong, Charm, Itim, Sriracha, Inter, Montserrat, Playfair Display, Lora, Oswald, Anton, Bebas Neue, Space Mono, Pacifico, Permanent Marker.
+To use your own colours or fonts: `"style": { "name": "clean", "colors": { "accent1": "#0a7d5a", "accent2": "#f2a900", "bg": "#ffffff", "text": "#12211b" }, "fonts": { "heading": "Kanit", "body": "Sarabun" } }`. `colors` may set any of `accent1` to `accent6`, `bg`, `bg2`, `text` and `text2`; the rest comes from the style. Fonts: IBM Plex Sans Thai, Sarabun, Kanit, Prompt, Noto Sans Thai, Anuphan, Mitr, Chakra Petch, Trirong, Charm, Itim, Sriracha, Inter, Montserrat, Playfair Display, Lora, Oswald, Anton, Bebas Neue, Space Mono, Pacifico, Permanent Marker.
 
 ## Layouts
 
@@ -115,7 +115,7 @@ Slides without pictures look unfinished. There are two kinds, and most talks nee
 - Use single quotes inside the SVG, solid shapes and few colours; the style's own go by name: `fill='accent1'`, also accent2 to accent6, bg, bg2, text, text2.
 - It takes about half of the slide, so keep to a viewBox of 800 by 600, fill all of it, and set words in it at 30 units or larger.
 
-Where they go: `picture` on `cover`, `section`, `bullets`, `text`, `picture`, `quote` and `end`, on `agenda` with up to 6 items, on `numbers` and `columns` with one or two parts, and on **every item** of `cards`. The other layouts have no room for one. `"side": "full"` on a `picture` slide fills the whole slide with a photo.
+Where they go: `picture` on `cover`, `section`, `bullets`, `text`, `picture`, `quote` and `end`, on `agenda` with up to 6 items, on `numbers` and `columns` with one or two parts, and on **every item** of `cards`. On `free` it is one of the `elements`, and the other layouts have no room for one. `"side": "full"` on a `picture` slide fills the whole slide with a photo.
 
 Never give the address of a picture on the web, it will not load. If you have picture files, such as those the user attached or that you made with an image tool, name them instead: `"picture": { "file": "photos/site.jpg", "describe": "…" }`, in the folder of your JSON file or below. The script puts them in.
 
@@ -135,8 +135,9 @@ Words need room: a letter is about half as wide as `size`, and each line takes 1
 Colours: accent1 to accent6, bg, text, bg2, text2, or `#rrggbb`. Every element may have `rotate`, `opacity` and motion:
 
 - `"in"`: how it appears. appear, fade, flyIn, floatIn, zoomIn, growTurn, spinIn, wipe, split, iris, clock, blinds, checker, strips, bounceIn, swivel, flipIn, dropIn, stretch, rise, typewriter, blurIn, draw, peekIn, whip, expand, dissolve.
-- `"step"`: the click it waits for, 1 for the first click, 2 for the next. Elements with the same step come together. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
+- `"step"`: the click it comes on, 1 for the first click, 2 for the next; before that it is not there. Elements with the same step come together. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
 - `"move"`: `[300, 0]` for a distance, or an SVG path that starts at `M0 0`. `"loop"`: pulse, spin, float, heartbeat, swing, blink, jelly, wave, again and again.
+- `"then"`: what the same element does later, a part for each further click, from where it stands: `"then": [{ "move": [200, 0] }, { "move": [0, 150] }]`. Without a `step` or `in` of its own, it is there from the start and moves on the clicks.
 - `"orbit"`: `[640, 400]`, the point its centre circles without end, starting from its own place; `"ms"` is the time for one round. Elements with the same centre, point and `ms` stay together. Good for planets, electrons and cycles.
 - `"key"`: the same name on two slides in a row makes the element glide from one place to the other.
 
@@ -149,7 +150,7 @@ Parts come in one after another by themselves. `"animate": "click"` brings them 
 1. Tell a story: a cover, why it matters, the main parts, what to take home, an end.
 2. Cover the topic fully. Give real names, numbers, causes, examples. A slide holds one idea and its title states it ("Bees pollinate a third of our crops", not "Pollination").
 3. Keep text on the slides short: an item is under 15 words. Everything else belongs in `notes`: two to five sentences the speaker can say aloud, on every slide.
-4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Give every `bullets` and `text` slide a `picture` or an `icon`, or it looks empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
+4. Vary the layouts. Never use the same one three times in a row, except `free`, and use `bullets` for a third of the slides at most. Give every `bullets` and `text` slide a `picture` or an `icon`, or it looks empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
 5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Where a plan needs assumptions, call them assumptions on the slide. Give `source` where you have one.
 6. Write in the language asked for, all of it, notes and chart labels too.
 
@@ -157,7 +158,7 @@ Parts come in one after another by themselves. `"animate": "click"` brings them 
 
 - The file is valid JSON with double quotes and without comments, and no part is left as a placeholder.
 - Every slide has a layout and notes. The first is a `cover`, the last an `end`.
-- At least half of the slides have a picture, and no two search for the same words.
-- No layout comes three times in a row, and there is at least one slide that moves with a purpose.
+- At least half of the slides have a picture, a chart or a scene, and no two search for the same words. The words need no trying out: where the app finds no photo it keeps the place, says so, and lets the user pick one.
+- No layout comes three times in a row, except `free` slides that show different things. At least one slide moves with a purpose.
 - Figures, names and quotes are true, and uncertain ones are marked in the notes.
 - Things you placed yourself lie inside 1280 by 720, below the title, with no words on top of each other.

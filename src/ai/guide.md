@@ -20,7 +20,7 @@ Pick the one that suits the topic. `clean` is only for sober business reports; m
 
 {{STYLES}}
 
-To use your own colours or fonts: `"style": { "name": "clean", "colors": { "accent1": "#0a7d5a", "accent2": "#f2a900", "bg": "#ffffff", "text": "#12211b" }, "fonts": { "heading": "Kanit", "body": "Sarabun" } }`. Fonts: {{FONTS}}.
+To use your own colours or fonts: `"style": { "name": "clean", "colors": { "accent1": "#0a7d5a", "accent2": "#f2a900", "bg": "#ffffff", "text": "#12211b" }, "fonts": { "heading": "Kanit", "body": "Sarabun" } }`. `colors` may set any of `accent1` to `accent6`, `bg`, `bg2`, `text` and `text2`; the rest comes from the style. Fonts: {{FONTS}}.
 
 ## Layouts
 
@@ -72,7 +72,7 @@ Slides without pictures look unfinished. There are two kinds, and most talks nee
 - Use single quotes inside the SVG, solid shapes and few colours; the style's own go by name: `fill='accent1'`, also accent2 to accent6, bg, bg2, text, text2.
 - It takes about half of the slide, so keep to a viewBox of 800 by 600, fill all of it, and set words in it at 30 units or larger.
 
-Where they go: `picture` on `cover`, `section`, `bullets`, `text`, `picture`, `quote` and `end`, on `agenda` with up to 6 items, on `numbers` and `columns` with one or two parts, and on **every item** of `cards`. The other layouts have no room for one. `"side": "full"` on a `picture` slide fills the whole slide with a photo.
+Where they go: `picture` on `cover`, `section`, `bullets`, `text`, `picture`, `quote` and `end`, on `agenda` with up to 6 items, on `numbers` and `columns` with one or two parts, and on **every item** of `cards`. On `free` it is one of the `elements`, and the other layouts have no room for one. `"side": "full"` on a `picture` slide fills the whole slide with a photo.
 
 Never give the address of a picture on the web, it will not load. If you can run code and have picture files, such as those I attached, put them in as `"picture": { "data": "data:image/jpeg;base64,…" }`, at most 1600 pixels wide.
 
@@ -92,8 +92,9 @@ Words need room: a letter is about half as wide as `size`, and each line takes 1
 Colours: accent1 to accent6, bg, text, bg2, text2, or `#rrggbb`. Every element may have `rotate`, `opacity` and motion:
 
 - `"in"`: how it appears. {{ENTRANCES}}.
-- `"step"`: the click it waits for, 1 for the first click, 2 for the next. Elements with the same step come together. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
+- `"step"`: the click it comes on, 1 for the first click, 2 for the next; before that it is not there. Elements with the same step come together. Without it, it comes by itself. `"delay"` and `"ms"` in milliseconds.
 - `"move"`: `[300, 0]` for a distance, or an SVG path that starts at `M0 0`. `"loop"`: {{LOOPS}}, again and again.
+- `"then"`: what the same element does later, a part for each further click, from where it stands: `"then": [{ "move": [200, 0] }, { "move": [0, 150] }]`. Without a `step` or `in` of its own, it is there from the start and moves on the clicks.
 - `"orbit"`: `[640, 400]`, the point its centre circles without end, starting from its own place; `"ms"` is the time for one round. Elements with the same centre, point and `ms` stay together. Good for planets, electrons and cycles.
 - `"key"`: the same name on two slides in a row makes the element glide from one place to the other.
 
@@ -106,6 +107,6 @@ Parts come in one after another by themselves. `"animate": "click"` brings them 
 1. Tell a story: a cover, why it matters, the main parts, what to take home, an end.
 2. Cover the topic fully. Give real names, numbers, causes, examples. A slide holds one idea and its title states it ("Bees pollinate a third of our crops", not "Pollination").
 3. Keep text on the slides short: an item is under 15 words. Everything else belongs in `notes`: two to five sentences the speaker can say aloud, on every slide.
-4. Vary the layouts. Never use the same one three times in a row, and use `bullets` for a third of the slides at most. Give every `bullets` and `text` slide a `picture` or an `icon`, or it looks empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
+4. Vary the layouts. Never use the same one three times in a row, except `free`, and use `bullets` for a third of the slides at most. Give every `bullets` and `text` slide a `picture` or an `icon`, or it looks empty. Show numbers as `chart` or `numbers`, orders as `steps` or `timeline`, choices as `compare` or `table`.
 5. Never make up figures, quotes or sources. If you are not sure, leave the number out or say in the notes that it should be checked. Where a plan needs assumptions, call them assumptions on the slide. Give `source` where you have one.
 6. Write in the language asked for, all of it, notes and chart labels too.

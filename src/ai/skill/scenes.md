@@ -8,6 +8,7 @@ Everything here goes into the `elements` of a slide. The guide shows the basic k
 - [Effects on letters](#effects-on-letters)
 - [Time: when things happen](#time-when-things-happen)
 - [Movement](#movement)
+- [One thing that does several things](#one-thing-that-does-several-things)
 - [Clicks and links](#clicks-and-links)
 - [Whole slides](#whole-slides)
 - [Scenes to copy from](#scenes-to-copy-from)
@@ -17,7 +18,7 @@ Everything here goes into the `elements` of a slide. The guide shows the basic k
 You cannot see the slide while you write, so work with numbers. This is what makes scenes come out right:
 
 1. Say in one sentence what the audience understands after the last click. Whatever does not serve that stays out.
-2. Divide the slide first. The canvas runs from 0 to 1280 and from 0 to 720. With a title, use the part from y 140 to 680 and x 72 to 1208. Without one, use everything. Give each thing its rectangle, for example the drawing from x 72 to 760 and the words from x 800 to 1208.
+2. Divide the slide first. The canvas runs from 0 to 1280 and from 0 to 720. With a title, use the part from y 140 to 680 and x 72 to 1208. Without one, use everything. Give each thing its rectangle, for example the drawing from x 72 to 760 and the words from x 800 to 1208. The `source` of the slide stands in small type at the foot, from x 72 to 1088 and from y 640 to 666, or from y 617 when it takes two lines. Keep that strip free.
 3. Later elements lie on top of earlier ones. So write the background first, then arrows, then things, then labels.
 4. Compute places instead of guessing them. Parts of a row: x = 72 + i × (width + gap). Parts of a circle: x = cx + r × cos(a) − w ÷ 2, y = cy + r × sin(a) − h ÷ 2.
 5. Words need room. A letter is about half as wide as `size`, Thai letters as well when you leave out the vowels and tones above and below. A line is 1.4 × `size` high. `size` 24 is the least for labels, 30 and more reads better.
@@ -77,7 +78,7 @@ Take colours from the style (`accent1` to `accent6`, `bg`, `bg2`, `text`, `text2
 
 ## Time: when things happen
 
-Without any of these, an element is there from the start.
+Without any of these, an element is there from the start. With an `in` or a `step` it is not there before its time comes: a `step` alone lets it fade in on that click. For something that is there from the start and moves on a click, see [One thing that does several things](#one-thing-that-does-several-things).
 
 | Field | What it does |
 |---|---|
@@ -85,20 +86,21 @@ Without any of these, an element is there from the start.
 | `from` | the side it comes from: `left`, `right`, `top`, `bottom`, `upLeft` … |
 | `step` | the click it waits for: 1, 2, 3. Elements with the same step come on the same click |
 | `delay` | ms to wait after that click, or after the slide came. This is how things follow each other within one click |
-| `ms` | how long it takes |
+| `ms` | how long it takes. It belongs to the first of these the element has: `in` or the fade that comes with `step` (usually 600), `move` (1600) or `keys` (1500), `emphasis` or `loop`. The others keep their usual time |
 | `ease` | the feel of it: `backOut`, `easeInOut`, `spring`, `linear` … |
 | `by`, `stagger`, `order` | text that comes letter by letter, word by word or paragraph by paragraph |
 | `emphasis` | an effect once, after it has come: `pulse`, `tada`, `shake`, `flash` … |
 | `loop` | an effect again and again: `float`, `pulse`, `spin`, `swing`, `heartbeat` … |
-| `out` | the way it goes. Without `until` it goes by itself after a moment |
+| `out` | the way it goes. Without `until` it goes by itself after a moment, or when its movement is over |
 | `until` | the click that takes it away. For things that make room for others |
+| `then` | what the same element does on later clicks |
 | `options` | the settings of the effect |
 
 ## Movement
 
-An element rests at its `x` and `y`. Movement starts there.
+An element rests at its `x` and `y`. Movement starts there. An element that comes in does that first and moves when it has come, so nothing has to be added up. Only `orbit` starts at once.
 
-- `move`: a distance `[300, 0]`, several places `[[0, 0], [200, 0], [200, 120]]`, the name of a path such as `arcUp`, or an SVG path that starts at `M0 0`. It stays where it arrives. `ms` is the time, unless the element has an `in`, which then takes `ms` for itself. `"orient": true` turns it into the direction it goes. `"repeat": 3`, `"repeat": "loop"` or `"repeat": "until click"`, and `"alternate": true` for there and back.
+- `move`: a distance `[300, 0]`, several places `[[0, 0], [200, 0], [200, 120]]`, the name of a path such as `arcUp`, or an SVG path that starts at `M0 0`. It stays where it arrives. `"orient": true` turns it into the direction it goes. `"repeat": 3`, `"repeat": "loop"` or `"repeat": "until click"`, and `"alternate": true` for there and back.
 - `orbit`: `[cx, cy]`, once around that point in `ms`, without end.
 - `keys`: exact movement by keyframes. Each property has a list of `[time, value]` or `[time, value, easing]`, with times from 0 to 1 of `keysMs`:
   `"keys": { "x": [[0, 0], [0.5, 240, "easeOut"], [1, 0]], "rotate": [[0, 0], [1, 360]] }, "keysMs": 4000, "repeat": "loop"`.
@@ -106,9 +108,20 @@ An element rests at its `x` and `y`. Movement starts there.
 
 Loops with `repeat` have to end where they began, or they jump.
 
+## One thing that does several things
+
+`then` is a list of what an element does later, after its own `in` and `move`. Each part waits for the next click and begins where the element stands by then. So an army marches on, a ball goes from hand to hand, a part is shown, stressed and put back:
+
+`{ "type": "icon", "icon": "truck", "x": 90, "y": 300, "size": 80, "then": [{ "x": 560, "y": 300 }, { "move": [0, 160], "ms": 900 }, { "step": 4, "emphasis": "tada" }, { "out": "fadeOut" }] }`
+
+- A part takes `move`, `orbit`, `keys`, `emphasis`, `loop`, `out` and `in`, with `ms`, `delay`, `ease` and the other fields of motion. Instead of `move`, `x` and `y` give a new place on the slide for its top left corner, and it goes there straight. What stands in one part happens at the same time, such as a `move` and a change of colour by `keys`.
+- `step` is the number of the click on this slide, for a part that does not follow on the next one. Here the third click is left to something else. Parts with the same `step` follow each other within that click. Let several elements move on one click by giving their parts the same `step`.
+- The truck has neither `in` nor `step` of its own, so it is there from the start and drives off on the first click.
+- When the element itself waits for a click on something with `on`, each further click on that thing brings the next part. With `"on": "button"` in a part, this part and those after it wait for clicks on the button.
+
 ## Clicks and links
 
-- `"on": "button"`: the element comes when the one with `"name": "button"` is clicked, as often as somebody likes and in any order. Good for a map with places to press, a quiz, or labels that show on demand.
+- `"on": "button"`: the element comes when the one with `"name": "button"` is clicked, as often as somebody likes and in any order. Good for a map with places to press, a quiz, or labels that show on demand. A `step` beside `on` counts the clicks on that thing, so 2 comes on the second one.
 - `"link"`: `"next"`, `"prev"`, `"first"`, `"last"`, the number of a slide counted in your file, or an address with `https://` or `mailto:`. With `"hidden": true` on a slide, only a link leads there. So a menu can open details, and these link back.
 
 Say in the notes what can be clicked, because the speaker cannot tell by looking. Pictures and PDF do not show what waits for a click on something, so do not hide anything there that a handout needs.
@@ -117,7 +130,7 @@ Say in the notes what can be clicked, because the speaker cannot tell by looking
 
 - `"transition"`: a name or `{ "type": "push", "direction": "up", "ms": 900 }`. The usual one is `morph`: what has the same `key` on both slides glides over, so one drawing can grow from slide to slide, or the view can zoom into a detail.
 - `"advance"`: 5 goes on by itself 5 seconds after the last movement. For the whole deck, `"loop": true` beside `"slides"` starts again after the end, and `"slideNumbers": true` shows numbers.
-- `"background"` on `free`, `cover`, `section` and `end`: a colour, or a list of two or three for a gradient.
+- `"background"` on `free`, `cover`, `section` and `end`: a colour, or a list of two or three for a gradient. The title, the source and all words you place without a `color` turn light or dark by themselves, so that they can be read on it.
 - `"hidden": true` leaves a slide out of the show.
 
 ## Scenes to copy from
@@ -162,26 +175,28 @@ Each of these is one complete slide, except the pairs. Take the way they are bui
 
 ### Movement on a map
 
+Both corps are there from the start and march on the clicks.
+
 ```json
-{ "layout": "free", "title": "Two columns close the ring", "background": "#efe6d2",
+{ "layout": "free", "title": "Two corps close the ring in three moves", "background": "#efe6d2", "source": "An invented example",
   "elements": [
-    { "type": "path", "d": "M72 420C260 360 380 470 560 420S900 330 1208 390", "stroke": "#6fa3c7", "strokeWidth": 16, "fill": "none" },
+    { "type": "path", "d": "M72 440C260 380 380 490 560 440S900 350 1208 410", "stroke": "#6fa3c7", "strokeWidth": 16, "fill": "none" },
     { "type": "shape", "shape": "rect", "x": 600, "y": 280, "w": 90, "h": 60, "fill": "#a33b3b", "name": "fort", "shadow": true },
-    { "type": "text", "text": "Fortress", "x": 590, "y": 232, "w": 140, "size": 26, "bold": true, "color": "#3b2f23" },
-    { "name": "north", "step": 1, "in": "fade", "move": "M0 0C120 -20 200 20 250 70", "ms": 500,
+    { "type": "text", "text": "Fortress", "x": 575, "y": 232, "w": 140, "size": 26, "bold": true, "align": "center" },
+    { "name": "north", "then": [{ "step": 1, "move": "M0 0C70 -40 130 0 170 60", "ms": 1800 }, { "step": 3, "move": [60, 24], "ms": 900 }],
       "elements": [
         { "type": "shape", "shape": "rect", "x": 250, "y": 190, "w": 70, "h": 44, "fill": "#2f5d8a" },
         { "type": "text", "text": "I", "x": 250, "y": 192, "w": 70, "size": 28, "bold": true, "align": "center", "color": "#ffffff" }
       ] },
-    { "name": "south", "step": 2, "in": "fade", "move": "M0 0C-140 -30 -240 -90 -300 -190", "ms": 500,
+    { "name": "south", "then": [{ "step": 2, "move": "M0 0C-30 -90 -80 -170 -150 -210", "ms": 1800 }, { "step": 3, "move": [-70, -20], "ms": 900 }],
       "elements": [
         { "type": "shape", "shape": "rect", "x": 960, "y": 540, "w": 70, "h": 44, "fill": "#2f5d8a" },
         { "type": "text", "text": "II", "x": 960, "y": 542, "w": 70, "size": 28, "bold": true, "align": "center", "color": "#ffffff" }
       ] },
-    { "type": "shape", "shape": "ellipse", "x": 480, "y": 180, "w": 330, "h": 260, "fill": "none", "stroke": "#a33b3b", "strokeWidth": 5, "dash": "dash", "step": 3, "in": "zoomIn" },
-    { "type": "text", "text": "No way out by nightfall", "x": 800, "y": 160, "w": 400, "size": 30, "bold": true, "color": "#a33b3b", "step": 3, "delay": 300, "in": "fade" }
+    { "type": "shape", "shape": "ellipse", "x": 450, "y": 170, "w": 390, "h": 280, "fill": "none", "stroke": "#a33b3b", "strokeWidth": 5, "dash": "dash", "step": 3, "delay": 900, "in": "zoomIn" },
+    { "type": "text", "text": "No way out by nightfall", "x": 860, "y": 170, "w": 348, "size": 30, "bold": true, "color": "#a33b3b", "step": 3, "delay": 1200, "in": "fade" }
   ],
-  "notes": "First click: the first corps comes from the north-west. Second click: the second corps crosses the river from the south. Third click: the ring is closed." }
+  "notes": "First click: the first corps comes from the north-west. Second click: the second corps crosses the river from the south. Third click: both close up and the ring is shut." }
 ```
 
 ### Press a part to learn more

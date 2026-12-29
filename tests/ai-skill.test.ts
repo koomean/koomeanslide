@@ -110,6 +110,31 @@ describe.runIf(python)('its script', () => {
     expect(said).toMatch(/"Five" runs out/);
     expect(ok).toBe(true);
   });
+  it('follows what one element does later', () => {
+    const box = { type: 'shape', shape: 'rect', x: 100, y: 200, w: 200, h: 100, name: 'box' }, say = (...elements: object[]) => run(deck({ layout: 'free', title: 'x', elements, notes: 'n' }), '--check').said;
+    expect(say({ ...box, then: [{ move: [300, 0] }, { x: 900, y: 300, ms: 800 }, { on: 'box', emphasis: 'pulse' }, { out: 'fadeOut' }] })).toMatch(/2 slides are fine/);
+    expect(say({ ...box, then: [{ on: 'lamp', move: [9, 0] }] })).toMatch(/Correct .*waits for a click on "lamp"/);
+    expect(say({ ...box, then: 'move' })).toMatch(/Correct .*"then" has to be a list/);
+    expect(say({ ...box, then: [{ move: [9, 0], fill: 'red', w: 300 }] })).toMatch(/not known in "then" of "box": fill, w/);
+    expect(say({ ...box, then: [{ step: 2, ms: 300 }] })).toMatch(/a part of "then" does nothing/);
+    // Words that move away may share a place with others.
+    expect(say({ type: 'text', text: 'One two', x: 100, y: 200, w: 300, then: [{ move: [0, 300] }] }, { type: 'text', text: 'Three', x: 100, y: 200, w: 300, step: 1 })).toMatch(/are fine/);
+  });
+  it('counts the clicks of a slide, with those of things that move on', () => {
+    const say = (n: number, more = {}) => run(deck({ layout: 'free', title: 'x', elements: [{ type: 'icon', icon: 'leaf', name: 'leaf', x: 100, y: 200, size: 80, step: 1, then: Array.from({ length: n }, () => ({ move: [9, 0] })), ...more }], notes: 'n' }), '--check').said;
+    expect(say(6)).toMatch(/are fine/);
+    expect(say(7)).toMatch(/8 clicks on one slide/);
+    // Clicks on a thing itself are no clicks of the slide.
+    expect(say(12, { on: 'leaf' })).toMatch(/are fine/);
+  });
+  it('remarks on things that end outside the slide, and on words where the source stands', () => {
+    const box = { type: 'shape', shape: 'rect', x: 700, y: 200, w: 200, h: 100 }, say = (e: object, more = {}) => run(deck({ layout: 'free', title: 'x', elements: [e], notes: 'n', ...more }), '--check').said;
+    for (const far of [{ move: [700, 300] }, { then: [{ move: 'M0 0C100 0 200 0 400 0' }, { move: [[0, 0], [200, 0]] }] }, { then: [{ x: 1300, y: 200 }] }]) expect(say({ ...box, ...far })).toMatch(/ends outside the slide/);
+    for (const near of [{ move: [300, 300] }, { move: [700, 0], alternate: true }, { move: [700, 0], out: 'fadeOut' }, { move: 'arcUp' }, { then: [{ move: [500, 0] }, { x: 90, y: 200 }] }]) expect(say({ ...box, ...near })).toMatch(/are fine/);
+    const low = { type: 'text', text: 'Down here', x: 80, y: 630, w: 300 };
+    expect(say(low)).toMatch(/are fine/);
+    expect(say(low, { source: 'NASA 2024' })).toMatch(/"Down here" seems to lie on the source/);
+  });
   it('tells formulas from prices', () => {
     const say = (text: string) => run(deck({ layout: 'text', title: 'x', text, notes: 'n' }), '--check').said;
     expect(say('From $7.50\nto $9')).not.toMatch(/LaTeX/);

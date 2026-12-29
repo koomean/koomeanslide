@@ -5,7 +5,9 @@ import type { IconSet } from '../src/ai/icons';
 import { readAnswer } from '../src/ai/read';
 import { walk } from '../src/model/transform';
 import type { AssetMeta, Deck, LineElement, ShapeElement, Slide, SlideElement, TextElement } from '../src/model/types';
+import { headAt } from '../src/engine/timeline';
 import { validateDeck } from '../src/model/validate';
+import { framesAt } from '../src/player/painter';
 import { timelineOf } from '../src/player/timelines';
 import { roughMeasurer, setMeasurer } from '../src/render/text/measure';
 
@@ -102,6 +104,12 @@ describe('motion', () => {
     const slide = free({ type: 'shape', shape: 'roundRect', name: 'button', text: 'Show', x: 100, y: 600, w: 200, h: 60 }, { ...text, on: 'button', in: 'rise' }, { ...text, name: 'b', y: 300, on: 'button', delay: 400 }, { ...text, name: 'c', y: 400, on: 'nobody' });
     expect([starts(slide, 'a'), starts(slide, 'b'), starts(slide, 'c')]).toEqual([['on button: rise at 0'], ['on button: fade at 400'], []]);
   });
+  it('starts when an icon with a name of its own is clicked', () => {
+    const slide = free({ type: 'icon', icon: 'leaf', name: 'button', x: 100, y: 500, size: 90 }, { type: 'icon', name: 'rocket', x: 300, y: 500, size: 90 }, { ...text, on: 'button', in: 'rise' });
+    expect(starts(slide, 'a')).toEqual(['on button: rise at 0']);
+    // Where nothing else tells which icon it is, the name does, and is none.
+    expect(slide.elements.some(e => e.name === 'rocket')).toBe(false);
+  });
   it('lets text come letter by letter, and moves by keyframes', () => {
     const slide = free({ ...text, in: 'rise', by: 'letters', stagger: 20, order: 'center' }, { ...text, name: 'b', y: 400, ms: 3000, repeat: 'loop', alternate: true, keys: { x: [[0, 0], [50, 200, 'spring'], [100, 0]], textColor: [[0, 'accent1'], [100, 'red']], nothing: [[0, 1], [1, 2]] } });
     expect(slide.animations[0].split).toEqual({ by: 'letter', stagger: 20, order: 'center' });
@@ -110,6 +118,13 @@ describe('motion', () => {
       tracks: [{ prop: 'x', keys: [{ at: 0, value: 0 }, { at: 0.5, value: 200, easing: { type: 'spring' } }, { at: 1, value: 0 }] }, { prop: 'textColor', keys: [{ at: 0, value: '@accent1' }, { at: 1, value: '#e03131' }] }],
     });
   });
+  it('gives its time to the way in, else to the movement, else to what goes on and on', () => {
+    const lasts = (more: object) => free({ ...text, ms: 3000, ...more }).animations.map(a => a.duration), usual = free({ ...text, loop: 'pulse' }).animations[0].duration;
+    expect([lasts({ loop: 'pulse' }), lasts({ move: [9, 0], loop: 'pulse' }), lasts({ in: 'fade', move: [9, 0], loop: 'pulse' })]).toEqual([[3000], [3000, usual], [3000, 1600, usual]]);
+  });
+  it('goes by itself when it has arrived', () => {
+    expect([starts(free({ ...text, out: 'fadeOut' }), 'a'), starts(free({ ...text, move: [500, 0], ms: 5000, out: 'fadeOut' }), 'a')]).toEqual([['0: fadeOut at 1600'], ['0: path at 0', '0: fadeOut at 5000']]);
+  });
   it('comes after what the layout does by itself, and before its clicks', () => {
     const { deck } = make([{ layout: 'bullets', title: 'T', items: ['a', 'b'], animate: 'click', elements: [{ ...text, y: 560, in: 'fade' }, { ...text, name: 'b', y: 620, step: 1 }] }]), slide = deck.slides[0];
     expect(starts(slide, 'a')[0]).toMatch(/^0: fade/);
@@ -117,6 +132,65 @@ describe('motion', () => {
   });
   it('is left out where nothing may move', () => {
     expect(make([{ layout: 'free', title: 'T', animate: 'none', elements: [{ ...text, in: 'fade', step: 2, keys: { x: [[0, 0], [1, 9]] } }] }]).deck.slides[0].animations).toEqual([]);
+  });
+});
+
+describe('one thing that does several things', () => {
+  /** Where it stands `ms` after a click, as [x, y] away from its place on the slide. */
+  const placeAt = (slide: Slide, step: number, ms: number): [number, number] => {
+    const { deck } = make([{ layout: 'free', title: 'T', elements: [text] }]), f = framesAt(deck, slide, headAt(timelineOf(slide), step, ms)).get(called(slide, 'a').id)!;
+    return [Math.round(f.x), Math.round(f.y)];
+  };
+  const over = (slide: Slide, step: number): number => timelineOf(slide).steps[step].duration;
+
+  it('does the next one on each further click, and moves on from where it stands', () => {
+    const slide = free({ ...text, step: 1, move: [200, 0], ms: 400, then: [{ move: [0, 100] }, { emphasis: 'pulse' }, { move: [[50, 0], [50, -100]] }, { out: 'zoomOut' }] });
+    expect(starts(slide, 'a')).toEqual(['1: fade at 0', '1: path at 400', '2: path at 0', '3: pulse at 0', '4: path at 0', '5: zoomOut at 0']);
+    expect([1, 2, 3, 4].map(step => placeAt(slide, step, over(slide, step)))).toEqual([[200, 0], [200, 100], [200, 100], [250, 0]]);
+    // It does not jump when the next one begins.
+    expect([2, 4].map(step => placeAt(slide, step, 0))).toEqual([[200, 0], [200, 100]]);
+  });
+  it('is there from the start and waits, when only the later ones have a click', () => {
+    const slide = free({ ...text, then: [{ step: 2, move: [300, 0], ms: 1000 }] }, { ...text, name: 'b', y: 400, step: 1 });
+    expect(starts(slide, 'a')).toEqual(['2: path at 0']);
+    expect(timelineOf(slide).hidden.has(called(slide, 'a').id)).toBe(false);
+    expect(slide.animations.find(a => a.cls === 'path')!.duration).toBe(1000);
+  });
+  it('goes to a new place, counted on the slide', () => {
+    const slide = free({ ...text, move: [500, 50], then: [{ x: 700, y: 300 }, { y: 500 }, { x: 100, y: 200 }] });
+    expect([0, 1, 2, 3].map(step => placeAt(slide, step, over(slide, step)))).toEqual([[500, 50], [600, 100], [600, 300], [0, 0]]);
+  });
+  it('takes a bent way along with its handles, and knows where ways end that lead back', () => {
+    const bow = 'M0 0C30 -90 170 -90 200 0', handles = (slide: Slide) => slide.animations.filter(a => a.cls === 'path').map(a => a.path!.nodes.flatMap(n => [n.hin?.x, n.x, n.hout?.x]).filter(x => x !== undefined));
+    expect(handles(free({ ...text, move: bow, then: [{ move: bow }] }))).toEqual([[0, 30, 170, 200], [200, 230, 370, 400]]);
+    for (const back of [{ move: [200, 0], alternate: true }, { move: 'circle' }, { move: [200, 0], loop: true }]) expect(handles(free({ ...text, ...back, then: [{ move: [10, 0] }] }))[1]).toEqual([0, 10]);
+  });
+  it('waits for the one before when both have the same click', () => {
+    const slide = free({ ...text, step: 1, in: 'fade', ms: 500, then: [{ step: 1, delay: 200, move: [100, 0], ms: 300 }, { step: 1, emphasis: 'pulse', ms: 700 }, { move: [0, 9] }] });
+    expect(starts(slide, 'a')).toEqual(['1: fade at 0', '1: path at 700', '1: pulse at 1000', '2: path at 0']);
+    expect(slide.animations.find(a => a.effect === 'pulse')!.duration).toBe(700);
+  });
+  it('answers further clicks on the thing it waited for, or on another one', () => {
+    const button = { type: 'shape', shape: 'rect', name: 'button', x: 100, y: 600, w: 200, h: 60 };
+    const slide = free(button, { ...text, on: 'button', then: [{ move: [100, 0] }, { out: 'fadeOut' }] }, { ...text, name: 'b', y: 300, then: [{ on: 'button', move: [0, 50] }, { step: 1, emphasis: 'pulse' }] }, { ...text, name: 'c', y: 400, on: 'button', step: 2 });
+    const [{ steps }] = timelineOf(slide).sequences, names = new Map(['a', 'b', 'c'].map(name => [called(slide, name).id, name]));
+    expect(steps.map(s => s.items.map(i => `${names.get(i.anim.target)} ${i.anim.effect}`))).toEqual([['a fade', 'b path', 'b pulse'], ['a path', 'c fade'], ['a fadeOut']]);
+    expect(timelineOf(slide).hidden.has(called(slide, 'b').id)).toBe(false);
+  });
+  it('circles around a point from where it stands', () => {
+    const slide = free({ type: 'shape', shape: 'ellipse', name: 'a', x: 280, y: 380, w: 40, h: 40, move: [200, 0], then: [{ orbit: [600, 400], ms: 4000 }] });
+    const nodes = slide.animations.filter(a => a.cls === 'path')[1].path!.nodes;
+    expect([nodes[0].x, nodes[0].y]).toEqual([200, 0]);
+    for (const n of nodes) expect(Math.hypot(n.x - 300, n.y)).toBeCloseTo(100, 0);
+  });
+  it('counts where keyframes have left it', () => {
+    const slide = free({ ...text, keys: { x: [[1, 80], [0, 0]], y: [[0, 0], [1, 30]] }, then: [{ x: 300, y: 260 }, { move: [10, 0] }] });
+    expect([0, 1, 2].map(step => placeAt(slide, step, over(slide, step)))).toEqual([[80, 30], [200, 60], [210, 60]]);
+  });
+  it('is one thing after the other without a list, and nothing at all for nonsense', () => {
+    expect(starts(free({ ...text, then: { move: [9, 0] } }), 'a')).toEqual(['1: path at 0']);
+    expect(starts(free({ ...text, then: ['move', 7, null, {}, [{ move: [9, 0] }]] }), 'a')).toEqual([]);
+    expect(make([{ layout: 'free', title: 'T', animate: 'none', elements: [{ ...text, then: [{ move: [9, 0] }] }] }]).deck.slides[0].animations).toEqual([]);
   });
 });
 
@@ -133,11 +207,12 @@ describe('slides', () => {
   });
   it('survive nonsense in every field', () => {
     const odd: unknown[] = [null, true, -1, 'x', [], {}, [[]], { a: { b: 1 } }, 1e99, '1e999', ['a', 1, null]];
-    const fields = ['shadow', 'glow', 'glass', 'blur', 'blend', 'skewX', 'flip', 'link', 'effects', 'effect', 'curve', 'letterSpacing', 'fill', 'color', 'keys', 'ease', 'repeat', 'by', 'stagger', 'from', 'options', 'on', 'until', 'step', 'move', 'orbit', 'elements', 'filters', 'shape', 'name', 'key', 'loop', 'out', 'in', 'emphasis', 'chart', 'radius', 'angle', 'bend', 'elbow', 'adjust', 'font', 'x2'];
+    const fields = ['shadow', 'glow', 'glass', 'blur', 'blend', 'skewX', 'flip', 'link', 'effects', 'effect', 'curve', 'letterSpacing', 'fill', 'color', 'keys', 'ease', 'repeat', 'by', 'stagger', 'from', 'options', 'on', 'until', 'step', 'move', 'orbit', 'elements', 'filters', 'shape', 'name', 'key', 'loop', 'out', 'in', 'emphasis', 'chart', 'radius', 'angle', 'bend', 'elbow', 'adjust', 'font', 'x2', 'then'];
     for (const type of ['text', 'shape', 'picture', 'chart', 'line', 'path', 'icon', 'group', undefined]) for (const v of odd) for (const f of fields) {
       const made = make([{ layout: 'free', title: 'T', transition: v, advance: v, elements: [{ type, text: 'a', d: 'M0 0L9 9', icon: 'leaf', search: 'bee', x: 100, y: 200, [f]: v }, { ...text, [f]: v, in: 'fade' }] }]);
       expect(made.deck.slides).toHaveLength(1);
       expect(() => timelineOf(made.deck.slides[0])).not.toThrow();
     }
+    for (const v of odd) for (const f of ['move', 'orbit', 'keys', 'emphasis', 'loop', 'out', 'in', 'step', 'on', 'x', 'y', 'ms', 'delay', 'ease', 'repeat', 'then']) expect(() => timelineOf(free({ ...text, then: [{ move: [9, 9], [f]: v }, { [f]: v }] }))).not.toThrow();
   }, 60_000);
 });

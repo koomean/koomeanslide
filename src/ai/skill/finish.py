@@ -252,15 +252,85 @@ def box_of(e):
     return left, y, left + used, y + rows * size * number(e.get('lineHeight'), 1.35)
 
 
+def called(e):
+    return f'"{str(e.get("text") or e.get("name") or e.get("shape") or e.get("type") or "a group")[:30]}"'
+
+
+# What a part of `then` may do, and how.
+DOES = {'move', 'orbit', 'keys', 'emphasis', 'loop', 'out', 'in', 'x', 'y'}
+HOW = {'step', 'on', 'ms', 'keysMs', 'delay', 'ease', 'repeat', 'alternate', 'orient', 'from', 'options', 'by', 'stagger', 'order'}
+
+
+def later(e):
+    """What an element does on later clicks."""
+    then = e.get('then')
+    return [p for p in (then if isinstance(then, list) else [then]) if isinstance(p, dict)]
+
+
+def clicks_of(e):
+    """The clicks of the slide that an element waits for. Those on another thing are not among them."""
+    on, used = e.get('on'), set()
+    step = e['step'] if isinstance(e.get('step'), int) else 1 if on else 0
+    if step and not on:
+        used.add(step)
+    for p in later(e):
+        lead, asked = p.get('on', on), p.get('step') if isinstance(p.get('step'), int) else None
+        step = max(step, step + 1 if asked is None else asked) if lead == on else asked or 1
+        on = lead
+        if step and not on:
+            used.add(step)
+    return used
+
+
+def end_of(e):
+    """Where the top left corner stands in the end, or None where that takes more than adding up."""
+    if not all(isinstance(e.get(k), (int, float)) for k in 'xy'):
+        return None
+    x, y = float(e['x']), float(e['y'])
+    for i, p in enumerate([e] + later(e)):
+        move = p.get('move')
+        if p.get('keys') or p.get('out'):
+            return None
+        if move is None:
+            x, y = (number(p.get('x'), x), number(p.get('y'), y)) if i else (x, y)
+        elif not (p.get('alternate') or p.get('loop') is True):
+            if isinstance(move, str):
+                move = [float(n) for n in re.findall(r'-?\d+(?:\.\d+)?', move)] if re.fullmatch(r'[MLCSQT\d\s.,-]+', move) else []
+            elif move and isinstance(move[-1], list):
+                move = move[-1]
+            if len(move) < 2:
+                return None
+            x, y = x + number(move[-2]), y + number(move[-1])
+    return x, y
+
+
+def check_later(e, what, where):
+    then = e.get('then')
+    if then is not None and not (isinstance(then, dict) or isinstance(then, list) and all(isinstance(p, dict) for p in then)):
+        error(where, f'"then" has to be a list of objects with "move", "keys" and the like, in {what}.')
+    for p in later(e):
+        idle = sorted(set(p) - DOES - HOW)
+        if idle:
+            hint(where, f'not known in "then" of {what}: {", ".join(idle)}. "keys" changes size, colour or turn.')
+        if not DOES & set(p):
+            hint(where, f'a part of "then" does nothing in {what}. Give it "move", "keys", "emphasis" or "out".')
+
+
 def check_scene(slide, where, count):
     placed = [e for e in slide.get('elements') or [] if isinstance(e, dict)]
     everything = elements_in(slide)
     names, seen = {e.get('name') for e in everything if e.get('name')}, []
-    top = 140 if slide.get('title') and slide.get('layout') == 'free' else 0
+    free = slide.get('layout') == 'free'
+    top = 140 if slide.get('title') and free else 0
+    if slide.get('source') and free:
+        wide = width_of(f'Source: {slide["source"]}', 17)
+        seen.append(('the source at the foot of the slide', (72, 640 if wide < 1000 else 617, 72 + min(wide, 1016), 666)))
     for e in everything:
-        what = f'"{str(e.get("text") or e.get("name") or e.get("type"))[:30]}"'
-        if e.get('on') and e['on'] not in names:
-            error(where, f'{what} waits for a click on "{e["on"]}", but nothing has that name.')
+        what = called(e)
+        for on in {p['on'] for p in [e] + later(e) if p.get('on')}:
+            if on not in names:
+                error(where, f'{what} waits for a click on "{on}", but nothing has that name.')
+        check_later(e, what, where)
         if isinstance(e.get('link'), int) and not 1 <= e['link'] <= count:
             error(where, f'{what} leads to slide {e["link"]}, and there are {count}.')
         if e.get('type') == 'text' and number(e.get('size'), 26) < 20:
@@ -268,7 +338,7 @@ def check_scene(slide, where, count):
         if e.get('type') == 'chart':
             check_chart(e.get('chart'), where)
     for e in placed:
-        moves = any(k in e for k in ('move', 'orbit', 'keys', 'until', 'out', 'on'))
+        moves = any(k in e for k in ('move', 'orbit', 'keys', 'until', 'out', 'on', 'then'))
         box = box_of(e)
         if box:
             what, (x1, y1, x2, y2) = f'"{e["text"][:30]}"', box
@@ -285,7 +355,10 @@ def check_scene(slide, where, count):
             x, y, w, h = (number(e.get(k)) for k in 'xywh')
             if x >= 1280 or y >= 720 or x + w <= 0 or y + h <= 0:
                 hint(where, f'the {e.get("shape") or e.get("type")} at x {x:.0f}, y {y:.0f} lies outside the slide.')
-    steps = sorted({e['step'] for e in everything if isinstance(e.get('step'), int)})
+        x, y = end_of(e) or (0, 0)
+        if moves and (x >= 1280 or y >= 720 or x + number(e.get('w'), 80) <= 0 or y + number(e.get('h'), 80) <= 0):
+            hint(where, f'{called(e)} ends outside the slide, at about x {x:.0f}, y {y:.0f}. "move" is a distance from where it stands, not a place.')
+    steps = set().union(*(clicks_of(e) for e in everything))
     if len(steps) > 7:
         hint(where, f'{len(steps)} clicks on one slide. Two to five are easier to follow.')
 
